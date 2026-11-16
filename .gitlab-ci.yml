@@ -35,7 +35,7 @@ test:javascript:
   stage: test
   image: node:24
   script:
-    - node --check dist/app.js
+    - node --check assets/js/app.js
 
 deploy:
   stage: deploy
@@ -50,16 +50,17 @@ deploy:
     - install -d -m 700 ~/.ssh
     - |
       : "${PLESK_SSH_KEY:?Variable PLESK_SSH_KEY absente sur le Main}"
-      : "${PLESK_KNOWN_HOSTS:?Variable PLESK_KNOWN_HOSTS absente sur le Main}"
       if [ -f "$PLESK_SSH_KEY" ]; then
         tr -d '\r' < "$PLESK_SSH_KEY" > ~/.ssh/unishare
       else
         printf '%s\n' "$PLESK_SSH_KEY" | tr -d '\r' > ~/.ssh/unishare
       fi
-      if [ -f "$PLESK_KNOWN_HOSTS" ]; then
+      if [ -f "${PLESK_KNOWN_HOSTS:-}" ]; then
         install -m 600 "$PLESK_KNOWN_HOSTS" ~/.ssh/known_hosts
-      else
+      elif [ -n "${PLESK_KNOWN_HOSTS:-}" ]; then
         printf '%s\n' "$PLESK_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      else
+        install -m 600 deploy/known_hosts ~/.ssh/known_hosts
       fi
       chmod 600 ~/.ssh/unishare ~/.ssh/known_hosts
   script:
