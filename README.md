@@ -1,93 +1,151 @@
-# Plateforme De Covoiturage Des Enseignants - Main
+# UniShare · Plateforme de covoiturage des enseignants
 
+Projet de la SAÉ 501 « Développer pour le web » (BUT MMI, S5, Université de Strasbourg). UniShare facilite les déplacements des enseignants entre le parking-relais Rotonde à Strasbourg et l’IUT de Haguenau.
 
+## Fonctionnalités
 
-## Getting started
+- Consulter les présences et les trajets de la semaine.
+- Comparer les horaires, le score de compatibilité et le temps d’attente à l’aller et au retour.
+- Proposer un trajet, rejoindre une voiture ou annuler une réservation.
+- Consulter les places libres, l’équipage et ses propres trajets.
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+### Planifiées / en cours
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+- Connexion des enseignants et import des plannings ADE via iCal.
+- Stockage des comptes, des trajets et des réservations en base de données.
+- Notifications par e-mail déclenchées par les réservations et les annulations.
 
-## Add your files
+### Technologies
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+- **Serveur** — PHP 8.2 ou supérieur, Symfony 7.4 et Twig.
+- **Interface** — HTML, CSS, JavaScript et Bootstrap 5.
+- **Charte Unistra** — polices Unistra A et C, pictogrammes Unistra Symbol, nuancier et favicon officiels.
+- **Base de données** — MySQL / MariaDB (XAMPP ou Plesk), avec Doctrine ORM et migrations.
+- **Courriel et déploiement** — Symfony Mailer avec SMTP, GitLab CI et déploiement SSH vers Plesk.
+- **Tests** — PHPUnit pour les tests unitaires et d’intégration, dont les tests d’insertion en base.
 
-```
-cd existing_repo
-git remote add origin https://git.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1/Plateforme-de-covoiturage-des-enseignants-main.git
-git branch -M main
-git push -uf origin main
-```
+Symfony, Twig, l’interface HTML/CSS/JavaScript, les ressources Unistra, Mailer et la configuration GitLab CI sont déjà en place. Bootstrap, Doctrine, la base et PHPUnit restent à intégrer.
 
-## Integrate with your tools
+## Structure du projet
 
-* [Set up project integrations](https://git.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1/Plateforme-de-covoiturage-des-enseignants-main/-/settings/integrations)
-
-## Collaborate with your team
-
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
-
-## Test and Deploy
-
-Use the built-in continuous integration in GitLab.
-
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+| Dossier | Contenu |
+| --- | --- |
+| `src/` | Noyau Symfony et contrôleur du calendrier |
+| `config/` | Démarrage, routes et transport mail |
+| `dist/` | Interface, styles, JavaScript et favicons |
+| `public/` | Point d’entrée HTTP |
+| `deploy/` | Déploiement et point d’entrée Plesk |
+| `tests/` | Vérification du démarrage et des ressources servies |
 
 ## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+### Prérequis
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+PHP 8.2 ou supérieur et Composer. Node.js est utile pour vérifier la syntaxe JavaScript.
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+### 1. Cloner le dépôt
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+```sh
+git clone https://git.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1/Plateforme-de-covoiturage-des-enseignants-main.git
+cd Plateforme-de-covoiturage-des-enseignants-main
+```
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+### 2. Installer les dépendances PHP
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+```sh
+composer install
+```
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+### 3. Configurer l’environnement
 
-## License
-For open source projects, say how it is licensed.
+`.env` fournit les valeurs par défaut. Pour utiliser un relais SMTP en développement, définir `MAILER_DSN` dans `.env.dev.local`, ignoré par Git.
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+```dotenv
+MAILER_DSN=smtp://127.0.0.1:1025
+```
+
+La valeur par défaut `null://null` désactive l’envoi. Les identifiants SMTP restent dans l’environnement du serveur ou dans un fichier local ignoré par Git.
+
+### 4. Lancer l’application
+
+```sh
+php -S 127.0.0.1:8000 -t public public/index.php
+```
+
+Ouvrir [le calendrier local](http://127.0.0.1:8000/#calendrier). Depuis un autre poste du réseau, lancer le serveur en écoutant sur l’adresse privée du poste XAMPP, puis ouvrir cette adresse sur le port 8000.
+
+## Commandes utiles
+
+| Commande | Utilité |
+| --- | --- |
+| `php bin/console debug:router` | Afficher les routes |
+| `php bin/console cache:clear` | Vider le cache Symfony |
+| `php tests/smoke.php` | Vérifier la page, le CSS et le JavaScript servis |
+| `node --check dist/app.js` | Vérifier la syntaxe JavaScript |
+
+## Comptes de démonstration
+
+Dans **Connexion**, choisir **Se connecter en tant qu’Alex**. La semaine du 16 novembre 2026 contient les exemples de présence et de trajets. Les réservations et préférences actuelles restent dans le navigateur.
+
+## CI GitLab et Plesk
+
+La CI contrôle la configuration Composer, le démarrage de Symfony, la page et ses ressources, le transport mail de test et la syntaxe JavaScript. Elle tourne sur les merge requests et la branche par défaut.
+
+Le job de déploiement reprend le principe du projet de gestion de projets. Il synchronise le code et lance Composer et le cache Symfony en SSH. La cible applicative est `app-sae501-unishare`, et le point d’entrée public se trouve dans `httpdocs/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1`. Le job préserve les fichiers d’environnement déjà présents sur Plesk.
+
+Configurer dans le **dépôt principal UniShare** :
+
+- `UNISHARE_DEPLOY_PROJECT_ID` avec l’identifiant GitLab de ce dépôt.
+- `PLESK_SSH_KEY` avec la clé de déploiement privée, de préférence en variable GitLab de type fichier et protégée.
+- `PLESK_KNOWN_HOSTS` avec la clé hôte vérifiée de Plesk, de préférence en variable de type fichier et protégée.
+
+Le déploiement se lance après les tests sur la branche par défaut de ce dépôt uniquement. Sur Plesk, renseigner le SMTP dans `app-sae501-unishare/.env.local` ou via l’environnement du serveur. En développement, un `.env.dev.local` ignoré par Git permet de reprendre le DSN de l’ancien projet.
+
+## Tests
+
+```sh
+composer validate --strict
+php tests/smoke.php
+node --check dist/app.js
+```
+
+La CI vérifie également le transport Symfony Mailer avec `null://null`. Elle ne contacte aucun serveur SMTP pour ce test.
+
+La suite PHPUnit à ajouter couvrira deux niveaux.
+
+| Test | Cas à couvrir |
+| --- | --- |
+| Unitaire | Calcul de compatibilité, temps d’attente et classement des trajets |
+| Intégration avec MySQL / MariaDB | Appliquer les migrations sur une base de test, insérer un trajet et une réservation, relire les données et vérifier le nombre de places disponibles |
+
+## Liens utiles
+
+| Ressource | Lien |
+| --- | --- |
+| Sujet de la SAÉ | [Seafile](https://seafile.unistra.fr/f/a06c53c3315e499a87cd/) |
+| Tableau du groupe | [Trello](https://trello.com/b/Jjmzj5fy/sae-501-plateforme-de-covoiturage-des-enseignants-groupe-1) |
+| Design | [Figma](https://www.figma.com/design/1PKLEClD2ROMzHej00TBGY/SAE-501---covoiturage?node-id=0-1&t=F51oOKIfTjCYCcV2-1) |
+| Personas et scénarios | [Canva](https://canva.link/0hoqml0b5as94ez) |
+| Parcours utilisateurs | [Miro](https://miro.com/app/board/uXjVEN6-tdg=/?moveToWidget=3458764690604559843) |
+| Documents du groupe | [Google Drive](https://drive.google.com/drive/folders/1hTMwJzoAeln0fTUiyqizNTXXsIB3szlZ?usp=drive_link) |
+| Cahier des charges | [Google Docs](https://docs.google.com/document/d/1PM5futVe7ditFjYpGlD0SqMIRUi-UYzJ3QdbP_ELajc/edit) |
+| Adresse de déploiement | [Plesk](https://soares.etu.mmi-unistra.fr/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1/) |
+
+## Charte graphique
+
+- [Règles web Unistra](https://langagevisuel.unistra.fr/outils-numeriques/sites-internet) pour la typographie et les encadrés.
+- [Unistra A et C](https://langagevisuel.unistra.fr/polices-de-caracteres/unistra) pour le texte et les titres.
+- [Bibliothèque Unistra Symbol](https://di.pages.unistra.fr/pictogrammes/) pour les icônes.
+- [Nuancier officiel](https://langagevisuel.unistra.fr/couleurs) pour les couleurs.
+- [Signature IUT de Haguenau](https://langagevisuel.unistra.fr/signature-069), accessible via la connexion Unistra.
+
+UniShare utilise les polices web et pictogrammes servis par le CDN Unistra. L’inventaire des pages et liens de téléchargement se trouve dans `Téléchargements\Charte-Unistra` sur le poste de travail.
+
+## Contributeurs
+
+- Florian SEITZ
+- Daniels SOARES
+
+## Licence
+
+Travail étudiant dans le cadre de la SAÉ 501 de l’Université de Strasbourg, non distribué.
