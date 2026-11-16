@@ -49,6 +49,8 @@ deploy:
     - apt-get update -qq && apt-get install -y -qq openssh-client rsync ca-certificates
     - install -d -m 700 ~/.ssh
     - |
+      : "${PLESK_SSH_KEY:?Variable PLESK_SSH_KEY absente sur le Main}"
+      : "${PLESK_KNOWN_HOSTS:?Variable PLESK_KNOWN_HOSTS absente sur le Main}"
       if [ -f "$PLESK_SSH_KEY" ]; then
         tr -d '\r' < "$PLESK_SSH_KEY" > ~/.ssh/unishare
       else
@@ -73,4 +75,4 @@ deploy:
     name: production
     url: https://soares.etu.mmi-unistra.fr/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1/
   rules:
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $UNISHARE_DEPLOY_PROJECT_ID && $CI_PROJECT_ID == $UNISHARE_DEPLOY_PROJECT_ID && $PLESK_SSH_KEY && $PLESK_KNOWN_HOSTS'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PROJECT_ID == "61343"'

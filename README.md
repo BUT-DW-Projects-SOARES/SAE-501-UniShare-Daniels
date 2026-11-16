@@ -95,11 +95,10 @@ Le job de déploiement reprend le principe du projet de gestion de projets. Il s
 
 Configurer dans le **dépôt principal UniShare** :
 
-- `UNISHARE_DEPLOY_PROJECT_ID` avec l’identifiant GitLab de ce dépôt.
 - `PLESK_SSH_KEY` avec la clé de déploiement privée, de préférence en variable GitLab de type fichier et protégée.
 - `PLESK_KNOWN_HOSTS` avec la clé hôte vérifiée de Plesk, de préférence en variable de type fichier et protégée.
 
-Le déploiement se lance après les tests sur la branche par défaut de ce dépôt uniquement. Sur Plesk, renseigner le SMTP dans `app-sae501-unishare/.env.local` ou via l’environnement du serveur. En développement, un `.env.dev.local` ignoré par Git permet de reprendre le DSN de l’ancien projet.
+Le déploiement se lance après les tests sur la branche par défaut du dépôt UniShare Main (ID 61343) uniquement. Si les variables SSH manquent, le job le signale dans son journal. Sur Plesk, renseigner le SMTP dans `app-sae501-unishare/.env.local` ou via l’environnement du serveur. En développement, un `.env.dev.local` ignoré par Git permet de reprendre le DSN de l’ancien projet.
 
 ## Tests
 
