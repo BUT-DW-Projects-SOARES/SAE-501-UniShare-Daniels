@@ -30,9 +30,10 @@ Symfony, Twig, l’interface HTML/CSS/JavaScript, les ressources Unistra, Mailer
 
 | Dossier | Contenu |
 | --- | --- |
-| `src/` | Noyau Symfony et contrôleur du calendrier |
+| `src/Controller/` | Contrôleur du calendrier |
 | `config/` | Démarrage, routes et transport mail |
-| `dist/` | Interface, styles, JavaScript et favicons |
+| `templates/` | Vues Twig |
+| `assets/` | JavaScript, styles et favicons |
 | `public/` | Point d’entrée HTTP |
 | `deploy/` | Déploiement et point d’entrée Plesk |
 | `tests/` | Vérification du démarrage et des ressources servies |
@@ -81,7 +82,7 @@ Ouvrir [le calendrier local](http://127.0.0.1:8000/#calendrier). Depuis un autre
 | `php bin/console debug:router` | Afficher les routes |
 | `php bin/console cache:clear` | Vider le cache Symfony |
 | `php tests/smoke.php` | Vérifier la page, le CSS et le JavaScript servis |
-| `node --check dist/app.js` | Vérifier la syntaxe JavaScript |
+| `node --check assets/js/app.js` | Vérifier la syntaxe JavaScript |
 
 ## Comptes de démonstration
 
@@ -96,7 +97,7 @@ Le job de déploiement reprend le principe du projet de gestion de projets. Il s
 Configurer dans le **dépôt principal UniShare** :
 
 - `PLESK_SSH_KEY` avec la clé de déploiement privée, de préférence en variable GitLab de type fichier et protégée.
-- `PLESK_KNOWN_HOSTS` avec la clé hôte vérifiée de Plesk, de préférence en variable de type fichier et protégée.
+- `PLESK_KNOWN_HOSTS` pour remplacer la clé hôte vérifiée déjà épinglée dans `deploy/known_hosts`, si nécessaire. Utiliser de préférence une variable Fichier protégée.
 
 Le déploiement se lance après les tests sur la branche par défaut du dépôt UniShare Main (ID 61343) uniquement. Si les variables SSH manquent, le job le signale dans son journal. Sur Plesk, renseigner le SMTP dans `app-sae501-unishare/.env.local` ou via l’environnement du serveur. En développement, un `.env.dev.local` ignoré par Git permet de reprendre le DSN de l’ancien projet.
 
@@ -105,7 +106,7 @@ Le déploiement se lance après les tests sur la branche par défaut du dépôt 
 ```sh
 composer validate --strict
 php tests/smoke.php
-node --check dist/app.js
+node --check assets/js/app.js
 ```
 
 La CI vérifie également le transport Symfony Mailer avec `null://null`. Elle ne contacte aucun serveur SMTP pour ce test.
