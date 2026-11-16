@@ -1,0 +1,17 @@
+{
+  "name": "sae501/unishare",
+  "type": "project",
+  "license": "proprietary",
+  "description": "Plateforme de covoiturage des enseignants pour la SAÉ 501",
+  "require": {
+    "php": ">=8.2",
+    "symfony/framework-bundle": "7.4.*",
+    "twig/twig": "^3.0",
+    "symfony/dotenv": "7.4.*",
+    "symfony/mailer": "7.4.*",
+    "symfony/console": "7.4.*"
+  },
+  "autoload": {
+    "psr-4": {"App\\": "src/"}
+  }
+}

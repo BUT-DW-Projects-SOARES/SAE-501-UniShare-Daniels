@@ -1,0 +1,76 @@
+stages:
+  - test
+  - deploy
+
+.php-and-js-rules:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+test:
+  extends: .php-and-js-rules
+  stage: test
+  image: php:8.3-cli
+  variables:
+    APP_ENV: test
+    APP_DEBUG: "0"
+    MAILER_DSN: "null://null"
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq git unzip curl ca-certificates
+    - curl -fsSL https://getcomposer.org/installer -o /tmp/composer-setup.php
+    - curl -fsSL https://composer.github.io/installer.sig -o /tmp/composer.sig
+    - >-
+      php -r 'exit(hash_file("sha384", "/tmp/composer-setup.php") === trim(file_get_contents("/tmp/composer.sig")) ? 0 : 1);'
+    - php /tmp/composer-setup.php --install-dir=/usr/local/bin --filename=composer
+    - composer install --no-interaction --prefer-dist --no-progress
+  script:
+    - composer validate --strict
+    - find src config public deploy tests -name '*.php' -print0 | xargs -0 -r -n1 php -l
+    - php bin/console cache:warmup
+    - php tests/smoke.php
+    - php bin/console mailer:test recipient@example.invalid --from=unishare@example.invalid
+
+test:javascript:
+  extends: .php-and-js-rules
+  stage: test
+  image: node:24
+  script:
+    - node --check dist/app.js
+
+deploy:
+  stage: deploy
+  image: debian:bookworm
+  resource_group: plesk-unishare
+  variables:
+    PLESK_HOST: "87.98.128.228"
+    PLESK_USER: "soares"
+    REMOTE_APP: "/var/www/vhosts/soares.etu.mmi-unistra.fr/app-sae501-unishare"
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq openssh-client rsync ca-certificates
+    - install -d -m 700 ~/.ssh
+    - |
+      if [ -f "$PLESK_SSH_KEY" ]; then
+        tr -d '\r' < "$PLESK_SSH_KEY" > ~/.ssh/unishare
+      else
+        printf '%s\n' "$PLESK_SSH_KEY" | tr -d '\r' > ~/.ssh/unishare
+      fi
+      if [ -f "$PLESK_KNOWN_HOSTS" ]; then
+        install -m 600 "$PLESK_KNOWN_HOSTS" ~/.ssh/known_hosts
+      else
+        printf '%s\n' "$PLESK_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      fi
+      chmod 600 ~/.ssh/unishare ~/.ssh/known_hosts
+  script:
+    - |
+      set -eu
+      export RSYNC_RSH='ssh -i ~/.ssh/unishare -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20'
+      target="$PLESK_USER@$PLESK_HOST"
+      $RSYNC_RSH "$target" "mkdir -p '$REMOTE_APP'"
+      rsync -az --exclude '/.git/' --exclude '/vendor/' --exclude '/var/' --exclude '/.env' --exclude '/.env*.local' --exclude '/.env.local.php' ./ "$target:$REMOTE_APP/"
+      rsync -az --ignore-existing .env "$target:$REMOTE_APP/"
+      $RSYNC_RSH "$target" "cd '$REMOTE_APP' && bash deploy/deploy.sh '$CI_COMMIT_SHA'"
+  environment:
+    name: production
+    url: https://soares.etu.mmi-unistra.fr/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1/
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $UNISHARE_DEPLOY_PROJECT_ID && $CI_PROJECT_ID == $UNISHARE_DEPLOY_PROJECT_ID && $PLESK_SSH_KEY && $PLESK_KNOWN_HOSTS'
