@@ -87,7 +87,7 @@
   color: var(--muted);
   font-size: 0.9375rem;
 }
-.trip-history-entry h3 {
+.trip-history-entry h4 {
   margin-bottom: 4px;
 }
 .trip-history-entry dl {
