@@ -8,6 +8,44 @@
         </div>
         <div class="account-grid">
             <section class="panel">
+                <h2>Conseils de compatibilité</h2>
+                <p id="compatibility-help">
+                    Choisissez votre attente maximale conseillée pour chaque sens, de 15 à 240 minutes. Ces valeurs
+                    personnalisent vos scores et recommandations, sans bloquer une réservation, même à 0 %.
+                </p>
+                <form
+                    class="account-form"
+                    action="{{ path('unishare_account_compatibility') }}"
+                    method="post"
+                    aria-describedby="compatibility-help"
+                >
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_compatibility') }}">
+                    <label for="compatibility-morning">Attente maximale conseillée à l’aller (minutes)</label>
+                    <input
+                        id="compatibility-morning"
+                        name="attente_max_aller"
+                        type="number"
+                        min="15"
+                        max="240"
+                        step="1"
+                        value="{{ profile.attente_max_aller }}"
+                        required
+                    >
+                    <label for="compatibility-evening">Attente maximale conseillée au retour (minutes)</label>
+                    <input
+                        id="compatibility-evening"
+                        name="attente_max_retour"
+                        type="number"
+                        min="15"
+                        max="240"
+                        step="1"
+                        value="{{ profile.attente_max_retour }}"
+                        required
+                    >
+                    <button class="primary" type="submit">Enregistrer les conseils</button>
+                </form>
+            </section>
+            <section class="panel">
                 <h2>Profil enseignant</h2>
                 <p>
                     <strong>

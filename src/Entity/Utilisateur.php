@@ -69,6 +69,36 @@ class Utilisateur
     #[ORM\Column(name: 'notifications_push', type: 'boolean', options: ['default' => 0])]
     private bool $notificationsPush = false;
 
+    #[ORM\Column(name: 'attente_max_aller', type: 'integer', options: ['default' => 120])]
+    private int $attenteMaxAller = 120;
+
+    #[ORM\Column(name: 'attente_max_retour', type: 'integer', options: ['default' => 120])]
+    private int $attenteMaxRetour = 120;
+
+    public function getAttenteMaxAller(): int
+    {
+        return $this->attenteMaxAller;
+    }
+
+    public function setAttenteMaxAller(int $value): self
+    {
+        \App\Service\Covoiturage\CompatibilityScorer::validateTolerance($value);
+        $this->attenteMaxAller = $value;
+        return $this;
+    }
+
+    public function getAttenteMaxRetour(): int
+    {
+        return $this->attenteMaxRetour;
+    }
+
+    public function setAttenteMaxRetour(int $value): self
+    {
+        \App\Service\Covoiturage\CompatibilityScorer::validateTolerance($value);
+        $this->attenteMaxRetour = $value;
+        return $this;
+    }
+
     public function getNotificationsPush(): bool
     {
         return $this->notificationsPush;

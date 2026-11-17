@@ -222,7 +222,7 @@ final class RideTest extends TestCase
         $return = $this->rides->propose($other, $this->date, 'retour', '17:00', 2);
         $offers = $this->rides->offers($this->date, $viewer);
         self::assertSame([$mostCompatible, $return, $lessCompatible], array_map('intval', array_column($offers, 'id')));
-        self::assertSame([100, 100, 50], array_column($offers, 'score'));
+        self::assertSame([100, 100, 65], array_column($offers, 'score'));
         self::assertSame([true, true, false], array_column($offers, 'recommended'));
         $this->rides->changeReservation($viewer, $mostCompatible, true);
         $offers = $this->rides->offers($this->date, $viewer);
@@ -490,6 +490,94 @@ final class RideTest extends TestCase
         self::assertStringContainsString('Retour associé à 17 h 15', $page->filter('.ride')->first()->text());
         $page = $browser->request('GET', '/trajets');
         self::assertStringContainsString('Proposition aller-retour', $page->text());
+    }
+
+    public function testViewerTolerancesChangePresenceAndOfferOrderWithoutBlockingZeroScores(): void
+    {
+        $viewer = $this->teacher();
+        $morningPeer = $this->teacher();
+        $eveningPeer = $this->teacher();
+        $this->database->executeStatement(
+            'UPDATE creneau_cours c JOIN calendrier_ade a ON a.id = c.calendrier_id SET c.debut_utc = DATE_ADD(c.debut_utc, INTERVAL 30 MINUTE) WHERE a.utilisateur_id = ? AND c.uid_ical = ?',
+            [$morningPeer, 'fixture-' . $morningPeer . '-0'],
+        );
+        $this->database->executeStatement(
+            'UPDATE creneau_cours c JOIN calendrier_ade a ON a.id = c.calendrier_id SET c.fin_utc = DATE_ADD(c.fin_utc, INTERVAL 30 MINUTE) WHERE a.utilisateur_id = ? AND c.uid_ical = ?',
+            [$eveningPeer, 'fixture-' . $eveningPeer . '-1'],
+        );
+        $morningOffer = $this->rides->propose($morningPeer, $this->date, 'aller', '07:15', 2);
+        $eveningOffer = $this->rides->propose($eveningPeer, $this->date, 'retour', '17:00', 2);
+        $this->database->update(
+            'utilisateur',
+            ['attente_max_aller' => 30, 'attente_max_retour' => 120],
+            ['id' => $viewer],
+        );
+        $presence = $this->rides->presence($this->date, $viewer);
+        self::assertSame([$viewer, $eveningPeer, $morningPeer], array_keys($presence));
+        self::assertSame(0, $presence[$morningPeer]['comparison']['morning_score']);
+        self::assertSame(85, $presence[$eveningPeer]['comparison']['evening_score']);
+        self::assertSame(30, $presence[$morningPeer]['comparison']['morning_gap']);
+        self::assertSame(30, $presence[$eveningPeer]['comparison']['evening_gap']);
+        $offers = $this->rides->offers($this->date, $viewer, $presence);
+        self::assertSame([$eveningOffer, $morningOffer], array_map('intval', array_column($offers, 'id')));
+        self::assertSame([85, 0], array_column($offers, 'score'));
+        self::assertSame([true, false], array_column($offers, 'recommended'));
+        $this->database->update(
+            'utilisateur',
+            ['attente_max_aller' => 120, 'attente_max_retour' => 30],
+            ['id' => $viewer],
+        );
+        $presence = $this->rides->presence($this->date, $viewer);
+        self::assertSame([$viewer, $morningPeer, $eveningPeer], array_keys($presence));
+        $offers = $this->rides->offers($this->date, $viewer);
+        self::assertSame([$morningOffer, $eveningOffer], array_map('intval', array_column($offers, 'id')));
+        self::assertSame([85, 0], array_column($offers, 'score'));
+        self::assertSame([true, false], array_column($offers, 'recommended'));
+        self::assertSame(85, $this->rides->presence($this->date, $morningPeer)[$viewer]['comparison']['morning_score']);
+        self::assertSame(85, $this->rides->presence($this->date, $eveningPeer)[$viewer]['comparison']['evening_score']);
+        self::assertTrue($this->rides->changeReservation($viewer, $eveningOffer, true));
+        self::assertSame(
+            1,
+            (int) $this->database->fetchOne(
+                "SELECT COUNT(*) FROM reservation WHERE trajet_id = ? AND passager_id = ? AND statut = 'active'",
+                [$eveningOffer, $viewer],
+            ),
+        );
+    }
+
+    public function testEqualScoresUseDeterministicPresenceAndOfferTies(): void
+    {
+        $viewer = $this->teacher();
+        $first = $this->teacher();
+        $second = $this->teacher();
+        foreach ([$first => 15, $second => -15] as $id => $minutes) {
+            $this->database->executeStatement(
+                'UPDATE creneau_cours c JOIN calendrier_ade a ON a.id = c.calendrier_id SET c.debut_utc = TIMESTAMPADD(MINUTE, ?, c.debut_utc) WHERE a.utilisateur_id = ? AND c.uid_ical = ?',
+                [$minutes, $id, 'fixture-' . $id . '-0'],
+            );
+        }
+        $secondTrip = $this->rides->propose($second, $this->date, 'aller', '07:15', 2);
+        $firstTrip = $this->rides->propose($first, $this->date, 'aller', '07:15', 2);
+        self::assertSame([$viewer, $first, $second], array_keys($this->rides->presence($this->date, $viewer)));
+        $offers = $this->rides->offers($this->date, $viewer);
+        self::assertSame([$secondTrip, $firstTrip], array_map('intval', array_column($offers, 'id')));
+        self::assertSame([95, 95], array_column($offers, 'score'));
+        self::assertSame([true, false], array_column($offers, 'recommended'));
+        self::assertSame($offers, $this->rides->offers($this->date, $viewer));
+    }
+
+    public function testNoAdeMeansNoComparisonOrRecommendation(): void
+    {
+        $driver = $this->teacher();
+        $absent = $this->teacher(false);
+        $this->rides->propose($driver, $this->date, 'aller', '07:15', 1);
+        $presence = $this->rides->presence($this->date, $absent);
+        self::assertNull($presence[$driver]['comparison']);
+        $offers = $this->rides->offers($this->date, $absent);
+        self::assertCount(1, $offers);
+        self::assertNull($offers[0]['comparison']);
+        self::assertSame(-1, $offers[0]['score']);
+        self::assertFalse($offers[0]['recommended']);
     }
 
     private function securityUser(int $id): User

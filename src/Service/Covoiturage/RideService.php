@@ -58,10 +58,23 @@ final class RideService
             $teachers[$id]['first'] = min($teachers[$id]['first'] ?? $start, $start);
             $teachers[$id]['last'] = max($teachers[$id]['last'] ?? $end, $end);
         }
+        $preferences = $this->database->fetchAssociative(
+            'SELECT attente_max_aller, attente_max_retour FROM utilisateur WHERE id = ?',
+            [$viewer],
+        );
+        $morningTolerance = (int) ($preferences['attente_max_aller'] ?? CompatibilityScorer::DEFAULT_TOLERANCE);
+        $eveningTolerance = (int) ($preferences['attente_max_retour'] ?? CompatibilityScorer::DEFAULT_TOLERANCE);
         $own = $teachers[$viewer] ?? null;
         foreach ($teachers as &$teacher) {
             $teacher['comparison'] = $own
-                ? self::compatibility($own['first'], $own['last'], $teacher['first'], $teacher['last'])
+                ? self::compatibility(
+                    $own['first'],
+                    $own['last'],
+                    $teacher['first'],
+                    $teacher['last'],
+                    $morningTolerance,
+                    $eveningTolerance,
+                )
                 : null;
         }
         unset($teacher);
@@ -78,16 +91,22 @@ final class RideService
     }
 
     /** @return array{morning_gap: int, evening_gap: int, morning_score: int, evening_score: int} */
-    public static function compatibility(int $ownFirst, int $ownLast, int $otherFirst, int $otherLast): array
-    {
+    public static function compatibility(
+        int $ownFirst,
+        int $ownLast,
+        int $otherFirst,
+        int $otherLast,
+        int $morningTolerance = CompatibilityScorer::DEFAULT_TOLERANCE,
+        int $eveningTolerance = CompatibilityScorer::DEFAULT_TOLERANCE,
+    ): array {
         $morning = abs($ownFirst - $otherFirst);
         $evening = abs($ownLast - $otherLast);
 
         return [
             'morning_gap' => $morning,
             'evening_gap' => $evening,
-            'morning_score' => max(0, 100 - (int) round(($morning * 100) / 120)),
-            'evening_score' => max(0, 100 - (int) round(($evening * 100) / 120)),
+            'morning_score' => CompatibilityScorer::score($morning, $morningTolerance),
+            'evening_score' => CompatibilityScorer::score($evening, $eveningTolerance),
         ];
     }
 

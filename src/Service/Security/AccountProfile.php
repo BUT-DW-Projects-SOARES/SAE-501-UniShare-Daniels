@@ -35,7 +35,16 @@ final class AccountProfile
 
         return array_intersect_key(
             $row,
-            array_flip(['email', 'prenom', 'nom', 'ade_identifiant', 'notifications_email', 'notifications_push']),
+            array_flip([
+                'email',
+                'prenom',
+                'nom',
+                'ade_identifiant',
+                'notifications_email',
+                'notifications_push',
+                'attente_max_aller',
+                'attente_max_retour',
+            ]),
         ) + ['has_avatar' => $row['avatar'] !== null];
     }
 

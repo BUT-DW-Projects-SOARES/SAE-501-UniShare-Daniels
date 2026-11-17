@@ -263,6 +263,95 @@ final class AccountTest extends WebTestCase
         self::assertSelectorTextContains('.toast-success', 'Votre planning et son lien ADE ont été supprimés.');
     }
 
+    public function testCompatibilityPreferencesAreIsolatedValidatedAndCsrfProtected(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        $owner = $this->account();
+        $other = $this->account();
+        $client->loginUser($owner);
+        $read = fn(int $id): array => array_map(
+            'intval',
+            $this->database->fetchAssociative(
+                'SELECT attente_max_aller, attente_max_retour, notifications_email, notifications_push FROM utilisateur WHERE id = ?',
+                [$id],
+            ),
+        );
+        $initial = $read($owner->getId());
+        self::assertSame(120, $initial['attente_max_aller']);
+        self::assertSame(120, $initial['attente_max_retour']);
+        $client->request('POST', '/compte/compatibilite', [
+            '_csrf_token' => 'invalid',
+            'attente_max_aller' => '30',
+            'attente_max_retour' => '240',
+        ]);
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame($initial, $read($owner->getId()));
+        $page = $client->request('GET', '/compte');
+        self::assertStringContainsString('no-store', $client->getResponse()->headers->get('Cache-Control'));
+        $token = $page
+            ->filter('#compatibility-morning')
+            ->ancestors()
+            ->filter('form')
+            ->filter('input[name="_csrf_token"]')
+            ->attr('value');
+        foreach (
+            [[14, 120], [120, 241], ['30.5', 120], ['3e1', 120], ['', 120], [null, 120], [['30'], 120], [30, 'invalid']]
+            as [$morning, $evening]
+        ) {
+            $client->request('POST', '/compte/compatibilite', [
+                '_csrf_token' => $token,
+                'attente_max_aller' => $morning,
+                'attente_max_retour' => $evening,
+            ]);
+            self::assertResponseRedirects('/compte', 303);
+            self::assertSame($initial, $read($owner->getId()));
+            $client->followRedirect();
+            self::assertSelectorTextContains('.toast-error', '15 à 240 minutes');
+        }
+        $client->request('POST', '/compte/compatibilite', [
+            '_csrf_token' => $token,
+            'attente_max_aller' => '30',
+            'attente_max_retour' => '240',
+            'user_id' => $other->getId(),
+            'notifications_email' => 0,
+            'notifications_push' => 1,
+        ]);
+        self::assertResponseRedirects('/compte', 303);
+        $page = $client->followRedirect();
+        self::assertSelectorTextContains('.toast-success', 'Vos conseils de compatibilité ont été enregistrés.');
+        self::assertSame('30', $page->filter('#compatibility-morning')->attr('value'));
+        self::assertSame('240', $page->filter('#compatibility-evening')->attr('value'));
+        self::assertSame(
+            array_replace($initial, ['attente_max_aller' => 30, 'attente_max_retour' => 240]),
+            $read($owner->getId()),
+        );
+        self::assertSame($initial, $read($other->getId()));
+        $client->loginUser($other);
+        $page = $client->request('GET', '/compte');
+        self::assertSame('120', $page->filter('#compatibility-morning')->attr('value'));
+        self::assertSame('120', $page->filter('#compatibility-evening')->attr('value'));
+    }
+
+    public function testDatabaseRejectsOutOfRangeCompatibilityPreferences(): void
+    {
+        self::createClient();
+        $owner = $this->account();
+        foreach (['attente_max_aller' => 14, 'attente_max_retour' => 241] as $column => $value) {
+            try {
+                $this->database->update('utilisateur', [$column => $value], ['id' => $owner->getId()]);
+                self::fail('Database constraint must reject invalid tolerance.');
+            } catch (\Doctrine\DBAL\Exception\DriverException) {
+                self::assertSame(
+                    120,
+                    (int) $this->database->fetchOne('SELECT ' . $column . ' FROM utilisateur WHERE id = ?', [
+                        $owner->getId(),
+                    ]),
+                );
+            }
+        }
+    }
+
     private function account(): User
     {
         $this->database = self::getContainer()->get('doctrine')->getConnection();
