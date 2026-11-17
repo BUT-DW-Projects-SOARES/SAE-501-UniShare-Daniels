@@ -2,6 +2,9 @@ stages:
   - test
   - deploy
 
+variables:
+  GET_SOURCES_ATTEMPTS: "3"
+
 .php-and-js-rules:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
