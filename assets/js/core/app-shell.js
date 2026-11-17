@@ -31,7 +31,7 @@ export function initShell(signal) {
   shell.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !sidebar.inert) closeMenu();
     if (event.key === 'Tab' && !sidebar.inert) {
-      const last = [...nav.querySelectorAll('a')].at(-1);
+      const last = [...nav.querySelectorAll('a[href], button:not([disabled])')].at(-1);
       if (event.shiftKey && document.activeElement === close) {
         event.preventDefault();
         last.focus();

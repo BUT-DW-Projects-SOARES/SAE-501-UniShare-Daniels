@@ -349,6 +349,11 @@
 .sidebar-collapsed #close-menu {
   visibility: hidden;
 }
+#close-menu {
+  border: 0;
+  background: transparent;
+  color: var(--blue);
+}
 .sidebar {
   background: white;
   border-inline-end: 1px solid var(--blue-line);
