@@ -15,7 +15,7 @@ final class AdminDashboardService
         $this->connection = $orm->connection();
     }
 
-    public function dashboard(): array
+    public function dashboard(?\DateTimeImmutable $now = null): array
     {
         return $this->connection->fetchAssociative(
             <<<'SQL'
@@ -34,12 +34,16 @@ final class AdminDashboardService
                  WHERE email_verifie_le IS NOT NULL AND approuve_le IS NOT NULL AND suspendu_le IS NULL) AS comptes_actifs,
                 (SELECT COUNT(*) FROM utilisateur
                  WHERE email_verifie_le IS NOT NULL AND approuve_le IS NULL AND suspendu_le IS NULL) AS a_approuver,
-                (SELECT COUNT(*) FROM trajet WHERE statut = 'ouvert' AND date_locale >= ?) AS trajets_a_venir,
+                (SELECT COUNT(*) FROM trajet WHERE statut = 'ouvert' AND CONCAT(date_locale, ' ', heure_depart) >= ?) AS trajets_a_venir,
                 (SELECT COUNT(*) FROM calendrier_ade WHERE url_ical_chiffree <> '' AND statut_sync = 'echec') AS erreurs_ade,
                 (SELECT COUNT(*) FROM notification) AS notifications
             SQL
             ,
-            [$this->today()],
+            [
+                ($now ?? new \DateTimeImmutable('now'))
+                    ->setTimezone(new \DateTimeZone('Europe/Paris'))
+                    ->format('Y-m-d H:i:s'),
+            ],
         );
     }
 
@@ -48,10 +52,5 @@ final class AdminDashboardService
         return (bool) $this->connection->fetchOne(
             "SELECT 1 FROM creneau_cours WHERE uid_ical LIKE 'unishare-demo-%' LIMIT 1",
         );
-    }
-
-    private function today(): string
-    {
-        return (new \DateTimeImmutable('now', new \DateTimeZone('Europe/Paris')))->format('Y-m-d');
     }
 }

@@ -173,17 +173,20 @@ final class AdminDataTest extends TestCase
     public function testTripEditAndDeletionFollowTheCancellationState(): void
     {
         $driver = $this->insertUser('ROLE_ENSEIGNANT', true);
+        $original = $this->date('+2 days');
+        $destination = $this->date('+3 days');
+        $this->addPresence($driver, $destination);
         $this->connection->insert('trajet', [
             'conducteur_id' => $driver,
-            'date_locale' => '2026-11-19',
+            'date_locale' => $original,
             'sens' => 'aller',
             'heure_depart' => '07:30:00',
             'capacite' => 2,
             'statut' => 'ouvert',
         ]);
         $trip = (int) $this->connection->lastInsertId();
-        $this->admin->editTrip($trip, '2026-11-20', 'retour', '17:15', 3);
-        self::assertSame('2026-11-20', $this->admin->crew($trip)['trip']['date_locale']);
+        $this->admin->editTrip($trip, $destination, 'retour', '17:15', 3);
+        self::assertSame($destination, $this->admin->crew($trip)['trip']['date_locale']);
         self::assertSame('retour', $this->admin->crew($trip)['trip']['sens']);
         try {
             $this->admin->deleteTrip($trip);
@@ -264,22 +267,11 @@ final class AdminDataTest extends TestCase
     public function testTripEditRejectsDriverConflictWithoutMutatingTrip(): void
     {
         $driver = $this->insertUser('ROLE_ENSEIGNANT', true);
-        $first = $this->insertTrip($driver, '2027-01-05');
-        $this->insertTrip($driver, '2027-01-06');
-
-        try {
-            $this->admin->editTrip($first, '2027-01-06', 'aller', '08:00', 3);
-            self::fail('A driver cannot have two active trips in the same direction on the same day.');
-        } catch (AdminOperationException) {
-            self::assertSame('2027-01-05', $this->admin->crew($first)['trip']['date_locale']);
-            self::assertSame(
-                0,
-                (int) $this->connection->fetchOne(
-                    "SELECT COUNT(*) FROM notification WHERE utilisateur_id = ? AND type = 'trajet_modifie'",
-                    [$driver],
-                ),
-            );
-        }
+        $first = $this->insertTrip($driver, $this->date('+2 days'));
+        $destination = $this->date('+3 days');
+        $this->insertTrip($driver, $destination);
+        $this->addPresence($driver, $destination);
+        $this->assertRejectedEdit($first, $destination, '08:00', 'déjà un covoiturage');
     }
 
     public function testTripEditRejectsRetainedPassengerConflict(): void
@@ -287,13 +279,216 @@ final class AdminDataTest extends TestCase
         $driver = $this->insertUser('ROLE_ENSEIGNANT', true);
         $otherDriver = $this->insertUser('ROLE_ENSEIGNANT', true);
         $passenger = $this->insertUser('ROLE_ENSEIGNANT', true);
-        $first = $this->insertTrip($driver, '2027-01-05');
-        $other = $this->insertTrip($otherDriver, '2027-01-06');
+        $destination = $this->date('+3 days');
+        $first = $this->insertTrip($driver, $this->date('+2 days'));
+        $other = $this->insertTrip($otherDriver, $destination);
         $this->insertBooking($first, $passenger);
         $this->insertBooking($other, $passenger);
+        $this->addPresence($driver, $destination);
+        $this->addPresence($passenger, $destination);
+        $this->assertRejectedEdit($first, $destination, '08:00', 'déjà un covoiturage');
+    }
 
-        $this->expectException(AdminOperationException::class);
-        $this->admin->editTrip($first, '2027-01-06', 'aller', '08:00', 3);
+    public function testSuspensionCancelsFutureDriverAndPassengerActivitiesOnlyOnce(): void
+    {
+        $admin = $this->insertUser('ROLE_ADMIN', true);
+        $target = $this->insertUser('ROLE_ENSEIGNANT', true);
+        $driver = $this->insertUser('ROLE_ENSEIGNANT', true);
+        $passenger = $this->insertUser('ROLE_ENSEIGNANT', true);
+        $driven = $this->insertTrip($target, $this->date('+2 days'));
+        $joined = $this->insertTrip($driver, $this->date('+3 days'));
+        $pastDriven = $this->insertTrip($target, $this->date('-2 days'));
+        $pastJoined = $this->insertTrip($driver, $this->date('-3 days'));
+        $this->insertBooking($driven, $passenger);
+        $this->insertBooking($joined, $target);
+        $this->insertBooking($joined, $passenger);
+        $this->insertBooking($pastDriven, $passenger);
+        $this->insertBooking($pastJoined, $target);
+
+        self::assertTrue($this->admin->changeUser($admin, $target, 'suspendre'));
+        self::assertSame('annule', $this->admin->crew($driven)['trip']['statut']);
+        self::assertSame('annulee', $this->booking($driven, $passenger)['statut']);
+        self::assertSame('ouvert', $this->admin->crew($joined)['trip']['statut']);
+        self::assertSame('annulee', $this->booking($joined, $target)['statut']);
+        self::assertSame('active', $this->booking($joined, $passenger)['statut']);
+        self::assertSame(
+            2,
+            3 -
+                (int) $this->connection->fetchOne(
+                    "SELECT COUNT(*) FROM reservation WHERE trajet_id = ? AND statut = 'active'",
+                    [$joined],
+                ),
+        );
+        self::assertSame('ouvert', $this->admin->crew($pastDriven)['trip']['statut']);
+        self::assertSame('active', $this->booking($pastDriven, $passenger)['statut']);
+        self::assertSame('ouvert', $this->admin->crew($pastJoined)['trip']['statut']);
+        self::assertSame('active', $this->booking($pastJoined, $target)['statut']);
+        $notifications = $this->connection->fetchAllAssociative(
+            'SELECT utilisateur_id, type, contenu FROM notification WHERE utilisateur_id IN (?, ?) ORDER BY id',
+            [$driver, $passenger],
+        );
+        self::assertCount(2, $notifications);
+        foreach ($notifications as $notification) {
+            self::assertStringContainsString('suspension', $notification['contenu']);
+        }
+        self::assertFalse($this->admin->changeUser($admin, $target, 'suspendre'));
+        self::assertSame(
+            $notifications,
+            $this->connection->fetchAllAssociative(
+                'SELECT utilisateur_id, type, contenu FROM notification WHERE utilisateur_id IN (?, ?) ORDER BY id',
+                [$driver, $passenger],
+            ),
+        );
+        self::assertTrue($this->admin->changeUser($admin, $target, 'reactiver'));
+        self::assertSame('annule', $this->admin->crew($driven)['trip']['statut']);
+        self::assertSame('annulee', $this->booking($joined, $target)['statut']);
+    }
+
+    public function testReschedulingRejectsPastDepartureAndRequiresEveryActiveParticipantsAde(): void
+    {
+        $driver = $this->insertUser('ROLE_ENSEIGNANT', true);
+        $passenger = $this->insertUser('ROLE_ENSEIGNANT', true);
+        $canceledPassenger = $this->insertUser('ROLE_ENSEIGNANT', true);
+        $trip = $this->insertTrip($driver, $this->date('+5 days'));
+        $this->insertBooking($trip, $passenger);
+        $this->insertBooking($trip, $canceledPassenger);
+        $this->connection->update(
+            'reservation',
+            ['statut' => 'annulee', 'annule_le' => gmdate('Y-m-d H:i:s')],
+            ['trajet_id' => $trip, 'passager_id' => $canceledPassenger],
+        );
+        $past = (new \DateTimeImmutable('now', new \DateTimeZone('Europe/Paris')))->modify('-1 minute');
+        $this->assertRejectedEdit($trip, $past->format('Y-m-d'), $past->format('H:i'), 'départ à venir');
+        $destination = $this->date('+6 days');
+        $this->assertRejectedEdit($trip, $destination, '08:00', 'Chaque participant');
+        $this->addPresence($driver, $destination);
+        $this->assertRejectedEdit($trip, $destination, '08:00', 'Chaque participant');
+        $this->addPresence($passenger, $destination);
+        $this->admin->editTrip($trip, $destination, 'aller', '08:00', 3);
+        self::assertSame($destination, $this->admin->crew($trip)['trip']['date_locale']);
+        self::assertSame('active', $this->booking($trip, $passenger)['statut']);
+        self::assertSame('annulee', $this->booking($trip, $canceledPassenger)['statut']);
+        self::assertSame(
+            2,
+            (int) $this->connection->fetchOne(
+                "SELECT COUNT(*) FROM notification WHERE type = 'trajet_modifie' AND utilisateur_id IN (?, ?)",
+                [$driver, $passenger],
+            ),
+        );
+        self::assertSame(
+            0,
+            (int) $this->connection->fetchOne('SELECT COUNT(*) FROM notification WHERE utilisateur_id = ?', [
+                $canceledPassenger,
+            ]),
+        );
+    }
+
+    public function testSameDateEditingDoesNotRequireNewAdePresence(): void
+    {
+        $driver = $this->insertUser('ROLE_ENSEIGNANT', true);
+        $passenger = $this->insertUser('ROLE_ENSEIGNANT', true);
+        $date = $this->date('+5 days');
+        $trip = $this->insertTrip($driver, $date);
+        $this->insertBooking($trip, $passenger);
+        $this->admin->editTrip($trip, $date, 'aller', '09:00', 2);
+        self::assertSame('09:00:00', $this->admin->crew($trip)['trip']['heure_depart']);
+        self::assertSame('active', $this->booking($trip, $passenger)['statut']);
+    }
+
+    public function testDashboardCountsCombinedParisDepartureAtItsBoundary(): void
+    {
+        $service = $this->kernel
+            ->getContainer()
+            ->get('test.service_container')
+            ->get(\App\Service\Admin\AdminDashboardService::class);
+        $now = new \DateTimeImmutable('2031-06-14T21:00:00Z');
+        $baselines = [];
+        foreach ([0, 1, 2] as $seconds) {
+            $baselines[$seconds] = (int) $service->dashboard($now->modify('+' . $seconds . ' seconds'))[
+                'trajets_a_venir'
+            ];
+        }
+        $driver = $this->insertUser('ROLE_ENSEIGNANT', true);
+        foreach (
+            [
+                ['2031-06-13', '23:59:59', 'ouvert'],
+                ['2031-06-14', '22:59:59', 'ouvert'],
+                ['2031-06-14', '23:00:00', 'ouvert'],
+                ['2031-06-14', '23:00:01', 'ouvert'],
+                ['2031-06-15', '00:00:00', 'ouvert'],
+                ['2031-06-15', '00:00:00', 'annule'],
+            ]
+            as [$date, $time, $status]
+        ) {
+            $this->connection->insert('trajet', [
+                'conducteur_id' => $driver,
+                'date_locale' => $date,
+                'heure_depart' => $time,
+                'sens' => 'aller',
+                'capacite' => 3,
+                'statut' => $status,
+            ]);
+        }
+        foreach ([0 => 3, 1 => 2, 2 => 1] as $seconds => $expected) {
+            self::assertSame(
+                $baselines[$seconds] + $expected,
+                (int) $service->dashboard($now->modify('+' . $seconds . ' seconds'))['trajets_a_venir'],
+            );
+        }
+    }
+
+    private function assertRejectedEdit(int $id, string $date, string $time, string $message): void
+    {
+        $trip = $this->connection->fetchAssociative('SELECT * FROM trajet WHERE id = ?', [$id]);
+        $bookings = $this->connection->fetchAllAssociative(
+            'SELECT * FROM reservation WHERE trajet_id = ? ORDER BY id',
+            [$id],
+        );
+        $notifications = (int) $this->connection->fetchOne('SELECT COUNT(*) FROM notification');
+        try {
+            $this->admin->editTrip($id, $date, 'aller', $time, 3);
+            self::fail('Invalid administrative edit must fail.');
+        } catch (AdminOperationException $error) {
+            self::assertStringContainsString($message, $error->getMessage());
+            self::assertSame($trip, $this->connection->fetchAssociative('SELECT * FROM trajet WHERE id = ?', [$id]));
+            self::assertSame(
+                $bookings,
+                $this->connection->fetchAllAssociative('SELECT * FROM reservation WHERE trajet_id = ? ORDER BY id', [
+                    $id,
+                ]),
+            );
+            self::assertSame($notifications, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM notification'));
+        }
+    }
+
+    private function date(string $relative): string
+    {
+        return (new \DateTimeImmutable('today', new \DateTimeZone('Europe/Paris')))->modify($relative)->format('Y-m-d');
+    }
+
+    private function booking(int $trip, int $passenger): array
+    {
+        return $this->connection->fetchAssociative(
+            'SELECT statut, annule_le FROM reservation WHERE trajet_id = ? AND passager_id = ?',
+            [$trip, $passenger],
+        );
+    }
+
+    private function addPresence(int $id, string $date): void
+    {
+        $this->connection->executeStatement(
+            "INSERT INTO calendrier_ade (utilisateur_id, url_ical_chiffree, statut_sync) VALUES (?, '', 'en_attente') ON DUPLICATE KEY UPDATE utilisateur_id = utilisateur_id",
+            [$id],
+        );
+        $calendar = $this->connection->fetchOne('SELECT id FROM calendrier_ade WHERE utilisateur_id = ?', [$id]);
+        $this->connection->insert('creneau_cours', [
+            'calendrier_id' => $calendar,
+            'uid_ical' => bin2hex(random_bytes(16)),
+            'identifiant_occurrence' => 'once',
+            'date_locale' => $date,
+            'debut_utc' => $date . ' 08:00:00',
+            'fin_utc' => $date . ' 09:00:00',
+        ]);
     }
 
     private function insertTrip(int $driver, string $date): int

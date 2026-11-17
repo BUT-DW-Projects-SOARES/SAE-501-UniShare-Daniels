@@ -5,7 +5,6 @@ namespace App\Entity;
 use Doctrine\ORM\Mapping as ORM;
 use App\Repository\ParametreRepository;
 
-/** Représente une ligne du schéma UniShare existant. */
 #[ORM\Entity(repositoryClass: ParametreRepository::class)]
 #[ORM\Table(name: 'parametre')]
 class Parametre

@@ -12,7 +12,6 @@ export default class extends Controller {
         initCalendar(signal);
         initIutPresence(signal);
         initToasts(signal);
-        document.addEventListener('turbo:before-cache', () => this.listeners.abort(), { signal });
     }
 
     disconnect() {

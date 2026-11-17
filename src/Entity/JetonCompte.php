@@ -5,7 +5,6 @@ namespace App\Entity;
 use Doctrine\ORM\Mapping as ORM;
 use App\Repository\JetonCompteRepository;
 
-/** Représente une ligne du schéma UniShare existant. */
 #[ORM\Entity(repositoryClass: JetonCompteRepository::class)]
 #[ORM\Table(name: 'jeton_compte')]
 #[ORM\UniqueConstraint(name: 'uq_jeton_compte_jeton_hash', columns: ['jeton_hash'])]

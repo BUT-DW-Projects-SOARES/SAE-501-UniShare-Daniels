@@ -5,7 +5,6 @@ namespace App\Entity;
 use Doctrine\ORM\Mapping as ORM;
 use App\Repository\CreneauCoursRepository;
 
-/** Représente une ligne du schéma UniShare existant. */
 #[ORM\Entity(repositoryClass: CreneauCoursRepository::class)]
 #[ORM\Table(name: 'creneau_cours')]
 #[ORM\UniqueConstraint(name: 'uq_creneau_occurrence', columns: ['calendrier_id', 'uid_ical', 'identifiant_occurrence'])]

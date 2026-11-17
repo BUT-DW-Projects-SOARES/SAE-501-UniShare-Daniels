@@ -78,6 +78,69 @@ final class AdminSettingsTest extends TestCase
         }
     }
 
+    public function testSavingSmtpFormPreservesTheConfiguredTlsPolicyAndCredentials(): void
+    {
+        $settings = new AdminSettings(
+            new \App\Service\Persistence\OrmStore($this->kernel->getContainer()->get('doctrine')),
+            'smtp://fallback:secret@smtp.example.invalid:587?require_tls=true&local_domain=iut.example.invalid',
+            'sender@example.invalid',
+            'unit-test-application-secret',
+        );
+        $settings->save([
+            'mail_host' => 'smtp.example.invalid',
+            'mail_port' => '587',
+            'mail_user' => 'fallback',
+            'mail_password' => '',
+        ]);
+        $transport = \Symfony\Component\Mailer\Transport::fromDsn($settings->mailerDsn());
+        self::assertInstanceOf(\Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport::class, $transport);
+        self::assertTrue($transport->isTlsRequired());
+        self::assertSame('iut.example.invalid', $transport->getLocalDomain());
+        self::assertSame('fallback', $transport->getUsername());
+        self::assertSame('secret', $transport->getPassword());
+    }
+
+    public function testImplicitTlsAndItsDefaultPortSurviveSavingMailSettings(): void
+    {
+        foreach (
+            ['smtps://user:secret@smtp.example.invalid:4465', 'smtps://user:secret@smtp.example.invalid']
+            as $dsn
+        ) {
+            $settings = new AdminSettings(
+                new \App\Service\Persistence\OrmStore($this->kernel->getContainer()->get('doctrine')),
+                $dsn,
+                'sender@example.invalid',
+                'unit-test-application-secret',
+            );
+            $values = $settings->values();
+            $settings->save([
+                'mail_host' => $values['mail_host'],
+                'mail_port' => $values['mail_port'],
+                'mail_user' => 'user',
+            ]);
+            $effective = \Symfony\Component\Mailer\Transport\Dsn::fromString($settings->mailerDsn());
+            self::assertSame('smtps', $effective->getScheme());
+            self::assertSame((int) (parse_url($dsn, PHP_URL_PORT) ?: 465), $effective->getPort());
+            $this->database->delete('parametre', ['cle' => 'mail_host']);
+            $this->database->delete('parametre', ['cle' => 'mail_port']);
+        }
+    }
+
+    public function testUnauthenticatedRelayDoesNotIncludeAPreviousPasswordInItsDsn(): void
+    {
+        $this->settings->save([
+            'mail_host' => 'relay.example.invalid',
+            'mail_port' => '25',
+            'mail_user' => '',
+            'mail_password' => 'retained-secret',
+        ]);
+        $dsn = $this->settings->mailerDsn();
+        self::assertSame('smtp://relay.example.invalid:25', $dsn);
+        $transport = \Symfony\Component\Mailer\Transport::fromDsn($dsn);
+        self::assertSame('', $transport->getUsername());
+        self::assertSame('', $transport->getPassword());
+    }
+
     public function testThemeAndReadableMailColorAreValidated(): void
     {
         $this->settings->save(['mail_couleur' => '#273486', 'theme' => 'clair']);

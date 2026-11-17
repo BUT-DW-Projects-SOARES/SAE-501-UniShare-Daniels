@@ -78,6 +78,9 @@ stylesheet="$(grep -Eo '/[^" ]*/assets/styles/style-[^" ]+\.css' <<< "$page" | s
 test -n "$stylesheet"
 curl -fsS --retry 3 --retry-delay 2 --max-time 15 -o /dev/null "https://soares.etu.mmi-unistra.fr$stylesheet"
 
+phase="purges planifiées"
+bash deploy/install-cron.sh
+
 phase="enregistrement de la version"
 printf '%s\n' "$revision" > "$app/.deployed-sha"
 log "Déploiement vérifié ($revision) : $url/"

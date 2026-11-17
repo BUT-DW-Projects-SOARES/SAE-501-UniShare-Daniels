@@ -5,7 +5,6 @@ namespace App\Entity;
 use Doctrine\ORM\Mapping as ORM;
 use App\Repository\TrajetRepository;
 
-/** Représente une ligne du schéma UniShare existant. */
 #[ORM\Entity(repositoryClass: TrajetRepository::class)]
 #[ORM\Table(name: 'trajet')]
 #[ORM\Index(name: 'fk_trajet_conducteur_id', columns: ['conducteur_id'])]

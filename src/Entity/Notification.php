@@ -5,7 +5,6 @@ namespace App\Entity;
 use Doctrine\ORM\Mapping as ORM;
 use App\Repository\NotificationRepository;
 
-/** Représente une ligne du schéma UniShare existant. */
 #[ORM\Entity(repositoryClass: NotificationRepository::class)]
 #[ORM\Table(name: 'notification')]
 #[ORM\Index(name: 'ix_notification_destinataire_non_lue', columns: ['utilisateur_id', 'masquee_le', 'lue_le'])]

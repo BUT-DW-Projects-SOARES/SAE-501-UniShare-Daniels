@@ -153,6 +153,14 @@ final class AdminTripService
         ) {
             throw new AdminOperationException('Vérifiez la date, le sens, l’heure et le nombre de places (1 à 8).');
         }
+        $departure = \DateTimeImmutable::createFromFormat(
+            '!Y-m-d H:i',
+            $date . ' ' . $time,
+            new \DateTimeZone('Europe/Paris'),
+        );
+        if (!$departure || $departure->format('Y-m-d H:i') !== $date . ' ' . $time) {
+            throw new AdminOperationException('La date et l’heure de départ sont invalides.');
+        }
         $snapshot = $this->orm->one('trajet', ['id' => $id]);
         if (!$snapshot) {
             throw new AdminOperationException('Ce trajet est introuvable.');
@@ -171,13 +179,20 @@ final class AdminTripService
             $time,
             $capacity,
             $participantIds,
+            $departure,
         ): array {
             foreach ($participantIds as $userId) {
                 $db->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$userId]);
             }
-            $trip = $db->fetchAssociative('SELECT conducteur_id, statut FROM trajet WHERE id = ? FOR UPDATE', [$id]);
+            $trip = $db->fetchAssociative(
+                'SELECT conducteur_id, date_locale, statut FROM trajet WHERE id = ? FOR UPDATE',
+                [$id],
+            );
             if (!$trip || $trip['statut'] !== 'ouvert') {
                 throw new AdminOperationException('Seul un trajet ouvert peut être modifié.');
+            }
+            if ($departure <= new \DateTimeImmutable('now', new \DateTimeZone('Europe/Paris'))) {
+                throw new AdminOperationException('Choisissez un départ à venir.');
             }
             $passengers = $db->fetchFirstColumn(
                 "SELECT passager_id FROM reservation WHERE trajet_id = ? AND statut = 'active' ORDER BY passager_id FOR UPDATE",
@@ -208,6 +223,20 @@ final class AdminTripService
                         'Un participant a déjà un covoiturage pour cette date et ce sens.',
                     );
                 }
+                if (
+                    $date !== $trip['date_locale'] &&
+                    !$db->fetchOne(
+                        'SELECT c.id FROM creneau_cours c JOIN calendrier_ade a ON a.id = c.calendrier_id WHERE a.utilisateur_id = ? AND c.date_locale = ? LIMIT 1 FOR UPDATE',
+                        [$userId, $date],
+                    )
+                ) {
+                    throw new AdminOperationException(
+                        'Chaque participant doit avoir un créneau ADE à Haguenau à la nouvelle date.',
+                    );
+                }
+            }
+            if ($departure <= new \DateTimeImmutable('now', new \DateTimeZone('Europe/Paris'))) {
+                throw new AdminOperationException('Choisissez un départ à venir.');
             }
             $this->orm->update(
                 'trajet',

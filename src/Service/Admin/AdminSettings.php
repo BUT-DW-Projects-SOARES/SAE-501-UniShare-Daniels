@@ -53,7 +53,7 @@ final class AdminSettings
         $defaults = self::DEFAULTS + [
             'mail_from' => $this->defaultSender,
             'mail_host' => $parts['host'] ?? '',
-            'mail_port' => (string) ($parts['port'] ?? 587),
+            'mail_port' => (string) ($parts['port'] ?? (($parts['scheme'] ?? '') === 'smtps' ? 465 : 587)),
             'mail_user' => rawurldecode($parts['user'] ?? ''),
         ];
         $values = [];
@@ -121,20 +121,21 @@ final class AdminSettings
             return $this->defaultDsn;
         }
         $parts = parse_url($this->defaultDsn) ?: [];
-        $port = $this->integer('mail_port', 587);
+        $smtp = in_array($parts['scheme'] ?? '', ['smtp', 'smtps'], true);
+        $defaultScheme = $smtp ? $parts['scheme'] : 'smtp';
+        $defaultPort = $parts['port'] ?? ($defaultScheme === 'smtps' ? 465 : 587);
+        $port = $this->integer('mail_port', $defaultPort);
         $user = $this->text('mail_user', rawurldecode($parts['user'] ?? ''));
         $encrypted = $this->text('mail_password_encrypted');
         $password = $encrypted !== '' ? $this->decrypt($encrypted) : rawurldecode($parts['pass'] ?? '');
 
-        return ($port === 465 ? 'smtps' : 'smtp') .
-            '://' .
-            rawurlencode($user) .
-            ':' .
-            rawurlencode($password) .
-            '@' .
-            $host .
-            ':' .
-            $port;
+        $credentials =
+            $user === '' ? '' : rawurlencode($user) . ($password === '' ? '' : ':' . rawurlencode($password)) . '@';
+        // Enregistrer le même serveur ne doit pas supprimer sa politique TLS.
+        $scheme = $port === $defaultPort ? $defaultScheme : ($port === 465 ? 'smtps' : 'smtp');
+        $options = $smtp && isset($parts['query']) ? '?' . $parts['query'] : '';
+
+        return $scheme . '://' . $credentials . $host . ':' . $port . $options;
     }
 
     public function projectId(): string

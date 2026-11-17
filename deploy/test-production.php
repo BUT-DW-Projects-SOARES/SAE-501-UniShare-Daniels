@@ -349,6 +349,65 @@ try {
             'Profil persisté en base',
             $db->fetchOne('SELECT ade_identifiant FROM utilisateur WHERE id=?', [$id]) === 'QA-PRODUCTION',
         );
+        $presencePage = http('owner', '/calendrier');
+        preg_match('/data-csrf="([^"]+)"/', $presencePage['body'], $presenceToken);
+        check('Jeton de présence disponible en HTTPS', isset($presenceToken[1]));
+        $presenceToken = html_entity_decode($presenceToken[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $position = ['latitude' => '48.81640', 'longitude' => '7.78680', 'accuracy' => '10', 'lieu' => 'iut'];
+        $r = http('owner', '/compte/presence/confirmer', ['_csrf_token' => 'incorrect'] + $position);
+        check('Présence : CSRF invalide refusé', $r['status'] === 403);
+        $r = http(
+            'owner',
+            '/compte/presence/confirmer',
+            ['_csrf_token' => $presenceToken, 'accuracy' => '101'] + $position,
+        );
+        check('Présence : position imprécise refusée', $r['status'] === 422);
+        $r = http('owner', '/compte/presence/confirmer', ['_csrf_token' => $presenceToken] + $position);
+        $signal = json_decode($r['body'], true);
+        check(
+            'Présence IUT : API HTTPS et lieu persisté',
+            $r['status'] === 200 &&
+                ($signal['lieu'] ?? '') === 'iut' &&
+                $db->fetchOne('SELECT presence_lieu FROM utilisateur WHERE id=?', [$id]) === 'iut',
+        );
+        check('Présence : expiration à une heure', abs(strtotime($signal['until']) - time() - 3600) < 15);
+        $r = http('owner', '/compte/presence/confirmer', [
+            '_csrf_token' => $presenceToken,
+            'latitude' => '48.5912264325338',
+            'longitude' => '7.72610093327335',
+            'accuracy' => '10',
+            'lieu' => 'rotonde',
+        ]);
+        $signal = json_decode($r['body'], true);
+        check(
+            'Présence Rotonde : remplacement du lieu sans historique',
+            $r['status'] === 200 &&
+                ($signal['lieu'] ?? '') === 'rotonde' &&
+                $db->fetchOne('SELECT presence_lieu FROM utilisateur WHERE id=?', [$id]) === 'rotonde',
+        );
+        $r = http('owner', '/compte/presence/retirer', ['_csrf_token' => $presenceToken]);
+        $state = $db->fetchAssociative('SELECT presence_lieu, presence_iut_jusqua FROM utilisateur WHERE id=?', [$id]);
+        check(
+            'Présence : retrait immédiat des deux champs',
+            $r['status'] === 200 && $state === ['presence_lieu' => null, 'presence_iut_jusqua' => null],
+        );
+        $db->update(
+            'utilisateur',
+            ['presence_lieu' => 'iut', 'presence_iut_jusqua' => gmdate('Y-m-d H:i:s', time() - 1)],
+            ['id' => $id],
+        );
+        $application = new Symfony\Bundle\FrameworkBundle\Console\Application($kernel);
+        $application
+            ->find('app:purge-presences')
+            ->run(
+                new Symfony\Component\Console\Input\ArrayInput([]),
+                new Symfony\Component\Console\Output\BufferedOutput(),
+            );
+        $state = $db->fetchAssociative('SELECT presence_lieu, presence_iut_jusqua FROM utilisateur WHERE id=?', [$id]);
+        check(
+            'Présence : purge opérationnelle des expirations',
+            $state === ['presence_lieu' => null, 'presence_iut_jusqua' => null],
+        );
         submit('owner', '/compte', '/theme', [
             'theme' => 'sombre',
             'target' => parse_url($base, PHP_URL_PATH) . '/compte',

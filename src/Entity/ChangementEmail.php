@@ -5,7 +5,6 @@ namespace App\Entity;
 use Doctrine\ORM\Mapping as ORM;
 use App\Repository\ChangementEmailRepository;
 
-/** Représente une ligne du schéma UniShare existant. */
 #[ORM\Entity(repositoryClass: ChangementEmailRepository::class)]
 #[ORM\Table(name: 'changement_email')]
 #[ORM\UniqueConstraint(name: 'jeton_hash', columns: ['jeton_hash'])]

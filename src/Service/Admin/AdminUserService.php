@@ -184,6 +184,10 @@ final class AdminUserService
                 throw new AdminOperationException('Seul un compte actif peut devenir administrateur.');
             }
 
+            if ($action === 'suspendre' && $target['suspendu_le'] === null) {
+                $emails = $this->cancelFutureActivities($id, 'suspension');
+            }
+
             $change = match ($action) {
                 'approuver' => $target['approuve_le'] === null ? ['approuve_le' => gmdate('Y-m-d H:i:s')] : [],
                 'suspendre' => $target['suspendu_le'] === null ? ['suspendu_le' => gmdate('Y-m-d H:i:s')] : [],
@@ -202,7 +206,7 @@ final class AdminUserService
         return $changed;
     }
 
-    private function cancelFutureActivities(int $userId): array
+    private function cancelFutureActivities(int $userId, string $reason = 'suppression'): array
     {
         $now = (new \DateTimeImmutable('now', new \DateTimeZone('Europe/Paris')))->format('Y-m-d H:i:s');
         $trips = $this->connection->fetchAllAssociative(
@@ -237,7 +241,9 @@ final class AdminUserService
                     $trip['sens'] .
                     ' du ' .
                     $trip['date_locale'] .
-                    ' a été annulé car le compte du conducteur a été supprimé.';
+                    ' a été annulé après la ' .
+                    $reason .
+                    ' du compte du conducteur.';
             } else {
                 $recipients = [(int) $trip['conducteur_id']];
                 $this->orm->update(
@@ -251,7 +257,9 @@ final class AdminUserService
                     $trip['sens'] .
                     ' du ' .
                     $trip['date_locale'] .
-                    ' après la suppression de son compte.';
+                    ' après la ' .
+                    $reason .
+                    ' de son compte.';
             }
             $recipients = array_values(array_diff(array_unique($recipients), [$userId]));
             foreach ($recipients as $recipient) {
