@@ -1,0 +1,23 @@
+{% set current = app.request.attributes.get('_route') %}
+{% set items = [
+  ['unishare_home', 'Accueil', 'home'],
+  ['unishare_calendar', 'Calendrier', 'calendar'],
+  ['unishare_trips', 'Mes trajets', 'list'],
+  ['unishare_account', 'Mon compte', 'user'],
+  ['unishare_help', 'Aide', 'circle-question']
+] %}
+
+{% for item in items %}
+  {% set route = item[0] %}
+  {% if signedIn or route in ['unishare_home', 'unishare_help'] %}
+    {% set home = route == 'unishare_home' %}
+    {% set iconOnly = desktop|default(false) and home %}
+    <a href="{{ path(route) }}"{% if current == route %} aria-current="page"{% endif %}{% if iconOnly %} class="nav-icon" aria-label="Accueil" title="Accueil"{% endif %}>
+      <span class="interface-icon" aria-hidden="true">
+        <span class="us us-{{ item[2] }}"></span>
+        {% if home %}<span class="icon-fallback">⌂</span>{% endif %}
+      </span>
+      {% if not iconOnly %}{{ item[1] }}{% endif %}
+    </a>
+  {% endif %}
+{% endfor %}

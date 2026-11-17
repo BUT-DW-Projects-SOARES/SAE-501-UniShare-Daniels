@@ -1,0 +1,27 @@
+{% extends 'base.html.twig' %}
+{% block title %}Mon compte · UniShare{% endblock %}
+{% block content %}
+  <section id="account">
+    <div class="intro">
+      <h1>Mon compte</h1>
+      <p class="lead">Emploi du temps ADE et préférences de notification.</p>
+    </div>
+    <form id="settings" class="panel">
+      <h2>Profil enseignant</h2>
+      <p><strong>{{ accountName }}</strong> · IUT de Haguenau</p>
+      <h2>Planning ADE</h2>
+      <p id="ade-status" role="status">
+      </p>
+      <label for="feed">URL iCal de démonstration</label>
+      <input id="feed" type="url" placeholder="https://adecons.unistra.fr/…">
+      <p class="muted">En mode démonstration, utilise le planning d’exemple.</p>
+      <button id="sample-feed" type="button" class="outline">Utiliser le planning d’exemple</button>
+      <h2>Notifications</h2>
+      <label class="check">
+        <input id="email" type="checkbox"> Notifications par e-mail</label>
+      <label class="check">
+        <input id="push" type="checkbox"> Notifications web</label>
+      <button class="primary">Enregistrer</button>
+    </form>
+  </section>
+{% endblock %}

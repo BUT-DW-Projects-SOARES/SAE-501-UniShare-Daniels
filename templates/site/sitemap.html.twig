@@ -1,0 +1,27 @@
+{% extends 'base.html.twig' %}
+{% block title %}Plan du site · UniShare{% endblock %}
+{% block content %}
+  <section id="site-map">
+    <div class="intro">
+      <h1>Plan du site</h1>
+    </div>
+    <div class="panel">
+      <h2>Covoiturage</h2>
+      <ul class="info-links">
+        <li><a href="{{ path('unishare_home') }}">Accueil</a> · Présentation du service</li>
+        <li><a href="{{ path('unishare_login') }}">Connexion</a> · Accès au profil de démonstration</li>
+        <li><a href="{{ path('unishare_calendar') }}">Calendrier</a> · Présences et covoiturages de la semaine</li>
+        <li><a href="{{ path('unishare_trips') }}">Mes trajets</a> · Réservations et propositions</li>
+        <li><a href="{{ path('unishare_account') }}">Mon compte</a> · Emploi du temps ADE et préférences</li>
+        <li><a href="{{ path('unishare_search') }}">Recherche</a> · Rechercher dans UniShare</li>
+        <li><a href="{{ path('unishare_help') }}">Aide</a> · Utilisation de la plateforme</li>
+      </ul>
+      <h2>À propos</h2>
+      <ul class="info-links">
+        <li><a href="{{ path('unishare_legal') }}">Mentions légales</a></li>
+        <li><a href="{{ path('unishare_credits') }}">Crédits</a></li>
+        <li><a href="https://langagevisuel.unistra.fr/accueil">Charte visuelle</a></li>
+      </ul>
+    </div>
+  </section>
+{% endblock %}

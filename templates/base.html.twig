@@ -1,0 +1,150 @@
+{% extends 'layout.html.twig' %}
+{% macro iut_signature() %}
+  <span class="signature-brand">
+  <span class="signature-row"><strong>IUT</strong><strong>Haguenau</strong><span class="signature-empty"></span><span class="signature-empty-short"></span></span>
+  <span class="signature-row"><span class="signature-empty"></span><span class="signature-empty-short"></span><span>Institut universitaire de technologie</span></span>
+  <span class="signature-university">Université de Strasbourg</span>
+  </span>
+{% endmacro %}
+{% macro logout(token, id, accountName, compact = false) %}
+  <form class="{{ compact ? 'sticky-logout' : 'logout-form' }}" action="{{ path('unishare_logout') }}" method="post">
+    <input type="hidden" name="token" value="{{ token }}">
+    <span class="account-name" title="{{ accountName }}">
+      <span class="account-full-name">{{ accountName }}</span>
+      <span class="account-short-name" aria-hidden="true">{{ accountName|split(' ')|first }}</span>
+    </span>
+    <button type="submit" class="topbar-action" id="{{ id }}" aria-label="Se déconnecter" title="Se déconnecter">
+      <span class="interface-icon" aria-hidden="true">
+        <span class="us us-logout"></span>
+        <span class="icon-fallback">←</span>
+      </span>
+      {% if not compact %}
+        <span class="topbar-action-label">Se déconnecter</span>
+      {% endif %}
+    </button>
+  </form>
+{% endmacro %}
+
+{% macro header_actions(signedIn, token, accountName, currentRoute, mobile = false) %}
+  <div class="topbar-actions">
+    {% if signedIn %}
+      {{ _self.logout(token, mobile ? 'mobile-logout' : 'logout', accountName) }}
+    {% elseif currentRoute != 'unishare_login' %}
+      <a class="topbar-action" href="{{ path('unishare_login') }}" id="{{ mobile ? 'mobile-login' : 'header-login' }}" aria-label="Se connecter" title="Se connecter">
+        <span class="interface-icon" aria-hidden="true">
+          <span class="us us-login"></span>
+          <span class="icon-fallback">→</span>
+        </span>
+        <span class="topbar-action-label">Se connecter</span>
+      </a>
+    {% endif %}
+    {% if mobile %}
+      {% include 'partials/_search.html.twig' with {placement: 'mobile'} %}
+    {% endif %}
+  </div>
+{% endmacro %}
+
+{% block shell %}
+  <a class="skip" href="#app">Aller au contenu</a>
+  <div class="app-shell sidebar-collapsed" id="app-shell">
+    {% set currentRoute = app.request.attributes.get('_route') %}
+    <div class="mobile-toolbar">
+      <button type="button" id="menu-toggle" aria-expanded="false" aria-controls="main-nav" aria-label="Ouvrir le menu UniShare"{% if not signedIn or currentRoute == 'unishare_login' %} hidden{% endif %}>
+        <span class="interface-icon" aria-hidden="true">
+          <span class="us us-bars"></span>
+          <span class="icon-fallback mobile-menu-bars"></span>
+        </span>
+      </button>
+      <a class="service" href="{{ path('unishare_home') }}">UniShare</a>
+      {{ _self.header_actions(signedIn, token, accountName, currentRoute, true) }}
+    </div>
+    <header class="topbar" tabindex="-1">
+      <div class="wrap masthead">
+        <a class="signature" href="{{ path('unishare_home') }}" aria-label="UniShare · Accueil">{{ _self.iut_signature() }}</a>
+        <a class="service" href="{{ path('unishare_home') }}">UniShare</a>
+        {{ _self.header_actions(signedIn, token, accountName, currentRoute) }}
+      </div>
+    </header>
+    <div class="desktop-header">
+      <nav class="desktop-nav" aria-label="Navigation principale">
+        <div class="wrap">
+          {% include 'partials/_nav_links.html.twig' with {desktop: true} %}
+          {% include 'partials/_search.html.twig' with {placement: 'desktop'} %}
+        </div>
+      </nav>
+      <div class="desktop-signature">
+        <div class="wrap">
+          <strong aria-hidden="true">IUT</strong>
+          <strong aria-hidden="true">Haguenau</strong>
+          <span aria-hidden="true">Institut universitaire de technologie</span>
+          {% if signedIn %}
+            {{ _self.logout(token, 'sticky-logout', accountName, true) }}
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="app-layout">
+      <div class="menu-backdrop" id="menu-backdrop" aria-hidden="true">
+      </div>
+      <button type="button" id="close-menu" aria-label="Fermer le menu"><span class="interface-icon" aria-hidden="true"><span class="us us-times"></span><span class="icon-fallback">×</span></span>
+      </button>
+      <aside class="sidebar" aria-hidden="true" inert>
+        <div class="mobile-menu-heading">
+          <a class="signature" href="{{ path('unishare_home') }}" aria-label="UniShare · Accueil">
+          {{ _self.iut_signature() }}
+          </a>
+          <span class="drawer-title">UniShare</span>
+        </div>
+        <nav class="main-menu" id="main-nav" aria-label="Navigation principale">
+          {% include 'partials/_nav_links.html.twig' %}
+        </nav>
+      </aside>
+      <main class="wrap" id="app" tabindex="-1">
+        <p class="demo">Données de démonstration</p>
+        {% block content %}
+        {% endblock %}
+        <p role="status" id="status">
+        </p>
+      </main>
+    </div>
+  </div>
+  <footer class="site-footer">
+    <div class="footer-toolbar">
+      <div class="wrap footer-tools">
+        <details id="share-page" class="footer-share">
+          <summary>Partager <span class="footer-tool-icon interface-icon" aria-hidden="true"><span class="us us-plus"></span><span class="icon-fallback">+</span></span>
+          </summary>
+          <div class="footer-share-panel">
+            <label for="share-url">Lien de la page</label>
+            <input id="share-url" type="url" readonly>
+            <button type="button" class="outline" id="copy-share-url">Copier le lien</button>
+            <span id="share-status" role="status"></span>
+          </div>
+        </details>
+      </div>
+    </div>
+    <div class="wrap footer-content">
+      <div class="footer-emblem"><img src="{{ asset('images/Republique-francaise-logo.svg') }}" alt="République française · Liberté, Égalité, Fraternité" width="96" height="87">
+      </div>
+      <div class="footer-info">
+        <address>
+        <strong>IUT de Haguenau</strong><br>
+        30 rue du Maire André Traband, 67500 Haguenau<br>
+        <span class="interface-icon" aria-hidden="true"><span class="us us-phone"></span><span class="icon-fallback"></span></span> <a href="tel:+33388053400">+33 (0)3 88 05 34 00</a><br>
+        <span class="interface-icon" aria-hidden="true"><span class="us us-map-marker"></span><span class="icon-fallback"></span></span> <a href="https://iuthaguenau.unistra.fr/contact-et-acces/">Contact et accès</a>
+        </address>
+        <p>UniShare · SAÉ 501 · Université de Strasbourg</p>
+        <nav class="footer-links" aria-label="Liens institutionnels">
+          <a href="{{ path('unishare_sitemap') }}"{% if app.request.attributes.get('_route') == 'unishare_sitemap' %} aria-current="page"{% endif %}>Plan du site</a>
+          <a href="{{ path('unishare_legal') }}"{% if app.request.attributes.get('_route') == 'unishare_legal' %} aria-current="page"{% endif %}>Mentions légales</a>
+          <a href="{{ path('unishare_credits') }}"{% if app.request.attributes.get('_route') == 'unishare_credits' %} aria-current="page"{% endif %}>Crédits</a>
+          <a href="https://langagevisuel.unistra.fr/accueil">Charte visuelle</a>
+        </nav>
+      </div>
+    </div>
+  </footer>
+  <button class="footer-top" type="button" id="back-to-top" aria-hidden="true" inert aria-label="Retour en haut"><span class="interface-icon" aria-hidden="true"><span class="us us-arrow-top"></span><span class="icon-fallback">↑</span></span>
+  </button>
+  {% block dialogs %}
+  {% endblock %}
+{% endblock %}

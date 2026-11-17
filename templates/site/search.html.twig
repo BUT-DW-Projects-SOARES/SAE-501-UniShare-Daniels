@@ -1,0 +1,35 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Recherche · UniShare{% endblock %}
+
+{% block content %}
+  <section>
+    <div class="intro">
+      <h1>Recherche</h1>
+    </div>
+    <div class="panel search-results">
+      <form action="{{ path('unishare_search') }}" method="get" role="search">
+        <label for="query">Rechercher sur UniShare</label>
+        <div class="search-fields">
+          <input id="query" type="search" name="q" value="{{ query }}" required maxlength="100">
+          <button class="primary" type="submit">Rechercher</button>
+        </div>
+      </form>
+      {% if query != '' %}
+        {% if results %}
+          <h2>Résultats pour « {{ query }} »</h2>
+          <ul class="result-list">
+            {% for result in results %}
+              <li>
+                <h3><a href="{{ path(result.route) }}">{{ result.title }}</a></h3>
+                <p>{{ result.description }}</p>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p>Aucun résultat pour « {{ query }} ».</p>
+        {% endif %}
+      {% endif %}
+    </div>
+  </section>
+{% endblock %}

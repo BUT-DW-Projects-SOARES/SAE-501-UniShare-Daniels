@@ -17,12 +17,12 @@ Projet de la SAÉ 501 « Développer pour le web » (BUT MMI, S5, Université de
 
 ### Technologies
 
-- **Serveur** — PHP 8.2 ou supérieur, Symfony 7.4 et Twig.
-- **Interface** — HTML, CSS, JavaScript et Bootstrap 5.
-- **Charte Unistra** — polices Unistra A et C, pictogrammes Unistra Symbol, nuancier et favicon officiels.
-- **Base de données** — MySQL / MariaDB (XAMPP ou Plesk), avec Doctrine ORM et migrations.
-- **Courriel et déploiement** — Symfony Mailer avec SMTP, GitLab CI et déploiement SSH vers Plesk.
-- **Tests** — PHPUnit pour les tests unitaires et d’intégration, dont les tests d’insertion en base.
+- **Serveur** · PHP 8.2 ou supérieur, Symfony 7.4 et Twig.
+- **Interface** · HTML, CSS, JavaScript et Bootstrap 5.
+- **Charte Unistra** · polices Unistra A et C, pictogrammes Unistra Symbol, nuancier et favicon officiels.
+- **Base de données** · MySQL / MariaDB (XAMPP ou Plesk), avec Doctrine ORM et migrations.
+- **Courriel et déploiement** · Symfony Mailer avec SMTP, GitLab CI et déploiement SSH vers Plesk.
+- **Tests** · PHPUnit pour les tests unitaires et d’intégration, dont les tests d’insertion en base.
 
 Symfony, Twig, l’interface HTML/CSS/JavaScript, les ressources Unistra, Mailer et la configuration GitLab CI sont déjà en place. Bootstrap, Doctrine, la base et PHPUnit restent à intégrer.
 
@@ -30,19 +30,19 @@ Symfony, Twig, l’interface HTML/CSS/JavaScript, les ressources Unistra, Mailer
 
 | Dossier | Contenu |
 | --- | --- |
-| `src/Controller/` | Contrôleur du calendrier |
+| `src/Controller/` | Routes Symfony de l’application, de connexion et des pages publiques |
 | `config/` | Démarrage, routes et transport mail |
-| `templates/` | Vues Twig |
-| `assets/` | JavaScript, styles et favicons |
+| `templates/` | Layout Twig commun et vues par domaine |
+| `assets/` | Entrée Turbo, JavaScript par domaine, styles par zone et visuels Unistra |
 | `public/` | Point d’entrée HTTP |
 | `deploy/` | Déploiement et point d’entrée Plesk |
-| `tests/` | Vérification du démarrage et des ressources servies |
+| `tests/` | Vérification des routes publiques et des accès |
 
 ## Installation
 
 ### Prérequis
 
-PHP 8.2 ou supérieur et Composer. Node.js est utile pour vérifier la syntaxe JavaScript.
+PHP 8.2 ou supérieur, Composer et la CLI Symfony. Node.js est utile pour vérifier la syntaxe JavaScript.
 
 ### 1. Cloner le dépôt
 
@@ -55,6 +55,7 @@ cd Plateforme-de-covoiturage-des-enseignants-main
 
 ```sh
 composer install
+php bin/console importmap:install
 ```
 
 ### 3. Configurer l’environnement
@@ -70,10 +71,10 @@ La valeur par défaut `null://null` désactive l’envoi. Les identifiants SMTP 
 ### 4. Lancer l’application
 
 ```sh
-php -S 127.0.0.1:8000 -t public public/index.php
+symfony server:start
 ```
 
-Ouvrir [le calendrier local](http://127.0.0.1:8000/#calendrier). Depuis un autre poste du réseau, lancer le serveur en écoutant sur l’adresse privée du poste XAMPP, puis ouvrir cette adresse sur le port 8000.
+Ouvrir [le calendrier local](http://127.0.0.1:8000/calendrier). Depuis un autre poste du réseau, lancer le serveur en écoutant sur l’adresse privée du poste XAMPP, puis ouvrir cette adresse sur le port 8000.
 
 ## Commandes utiles
 
@@ -81,18 +82,18 @@ Ouvrir [le calendrier local](http://127.0.0.1:8000/#calendrier). Depuis un autre
 | --- | --- |
 | `php bin/console debug:router` | Afficher les routes |
 | `php bin/console cache:clear` | Vider le cache Symfony |
-| `php tests/smoke.php` | Vérifier la page, le CSS et le JavaScript servis |
+| `php tests/smoke.php` | Vérifier les routes publiques, la recherche et l’accès au calendrier |
 | `node --check assets/js/app.js` | Vérifier la syntaxe JavaScript |
 
 ## Comptes de démonstration
 
-Dans **Connexion**, choisir **Se connecter en tant qu’Alex**. La semaine du 16 novembre 2026 contient les exemples de présence et de trajets. Les réservations et préférences actuelles restent dans le navigateur.
+Dans **Connexion**, choisir **Se connecter** sur le profil Alex Renard. La semaine du 16 novembre 2026 contient les exemples de présence et de trajets. Les réservations et préférences actuelles restent dans le navigateur.
 
 ## CI GitLab et Plesk
 
-La CI contrôle la configuration Composer, le démarrage de Symfony, la page et ses ressources, le transport mail de test et la syntaxe JavaScript. Elle tourne sur les merge requests et la branche par défaut.
+La CI contrôle la configuration Composer, le démarrage de Symfony, les routes de test, le transport mail de test et la syntaxe JavaScript. Elle tourne sur les merge requests et la branche par défaut.
 
-Le job de déploiement reprend le principe du projet de gestion de projets. Il synchronise le code et lance Composer et le cache Symfony en SSH. La cible applicative est `app-sae501-unishare`, et le point d’entrée public se trouve dans `httpdocs/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1`. Le job préserve les fichiers d’environnement déjà présents sur Plesk.
+Le job de déploiement reprend le principe du projet de gestion de projets. Il synchronise le code et lance Composer, le cache Symfony et la compilation AssetMapper en SSH. La cible applicative est `app-sae501-unishare`, et le point d’entrée public se trouve dans `httpdocs/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1`. Le job préserve les fichiers d’environnement déjà présents sur Plesk.
 
 Configurer dans le **dépôt principal UniShare** :
 
@@ -139,7 +140,9 @@ La suite PHPUnit à ajouter couvrira deux niveaux.
 - [Nuancier officiel](https://langagevisuel.unistra.fr/couleurs) pour les couleurs.
 - [Signature IUT de Haguenau](https://langagevisuel.unistra.fr/signature-069), accessible via la connexion Unistra.
 
-UniShare utilise les polices web et pictogrammes servis par le CDN Unistra. L’inventaire des pages et liens de téléchargement se trouve dans `Téléchargements\Charte-Unistra` sur le poste de travail.
+Les styles partagés appliquent les [recommandations web Unistra](https://langagevisuel.unistra.fr/outils-numeriques/sites-internet). Le texte utilise Unistra A et les titres Unistra C. Les encadrés utilisent des filets d’un pixel. Le bleu A9, le vert A12 et l’orange A4, avec leurs nuances et les gris neutres, proviennent du [nuancier officiel](https://langagevisuel.unistra.fr/couleurs). Le calendrier associe les couleurs à des libellés et utilise des hachures orange pour l’attente.
+
+UniShare utilise les polices web et pictogrammes servis par le CDN Unistra.
 
 ## Contributeurs
 

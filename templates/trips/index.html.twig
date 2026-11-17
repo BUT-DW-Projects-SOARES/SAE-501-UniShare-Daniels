@@ -1,0 +1,24 @@
+{% extends 'base.html.twig' %}
+{% block title %}Mes trajets · UniShare{% endblock %}
+{% block content %}
+  <section id="trips">
+    <div class="intro">
+      <h1>Mes trajets</h1>
+    </div>
+    <h2 class="subhead">Mes réservations et propositions</h2>
+    <div id="mine">
+    </div>
+    <p class="empty" id="empty-trips">Vous n’avez aucun trajet. <a href="{{ path('unishare_calendar') }}">Voir le calendrier</a>
+    </p>
+    <h2 class="subhead">Historique de démonstration</h2>
+    <article class="ride">
+      <h3>Sophie Weber</h3>
+      <p>Jeudi 12 novembre · Passager</p>
+      <p>Départ de Rotonde <strong>7 h 30</strong>
+      </p>
+    </article>
+  </section>
+{% endblock %}
+{% block dialogs %}
+  {% include 'calendar/_dialogs.html.twig' %}
+{% endblock %}

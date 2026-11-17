@@ -1,0 +1,665 @@
+.calendar-date {
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+  background: white;
+}
+.day-selector {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 15px;
+  background: var(--blue);
+  color: white;
+}
+.day-selector button {
+  padding: 0;
+  border-color: white;
+  background: transparent;
+  color: white;
+  font-size: 1.25rem;
+}
+.day-selector button:hover {
+  background: var(--dark-blue);
+}
+.day-selector button:focus-visible {
+  outline-color: white;
+}
+#selected-date {
+  margin: 0;
+  text-align: center;
+  text-transform: capitalize;
+  font-size: clamp(1.125rem, 4vw, 1.25rem);
+  font-weight: 700;
+}
+#date-options {
+  padding-inline: 15px;
+}
+#date-options summary {
+  min-height: 44px;
+  width: fit-content;
+  color: var(--blue);
+}
+.date-tools,
+.demo-dates {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+}
+.date-tools input {
+  flex: 1;
+  min-width: 0;
+}
+.demo-dates button {
+  flex: 1;
+}
+.demo-dates button[aria-pressed='true'] {
+  border-color: var(--blue);
+  background: var(--pale);
+  color: var(--blue);
+  font-weight: 700;
+}
+
+.calendar-content {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+.calendar-panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: white;
+  padding: var(--frame-space);
+}
+.calendar-panel > h2 {
+  margin-bottom: 12px;
+}
+.ride {
+  margin: 0 0 10px;
+  padding: var(--frame-space);
+  border: 1px solid var(--line);
+  background: white;
+}
+.ride-panel .ride {
+  background: var(--canvas);
+}
+.ride p {
+  margin: 4px 0;
+}
+.ride-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 82px;
+  gap: 10px;
+  align-items: start;
+}
+.ride-capacity {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin: 0;
+}
+.ride-capacity figcaption {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+.car-top {
+  position: relative;
+  width: 64px;
+  padding: 13px 5px 10px;
+  border: 1px solid var(--blue);
+  border-radius: 15px 15px 11px 11px;
+  background: var(--pale);
+}
+.car-top::before,
+.car-top::after {
+  content: '';
+  position: absolute;
+  top: 17px;
+  width: 6px;
+  height: 5px;
+  border: 1px solid var(--blue);
+  border-radius: 2px;
+  background: var(--pale);
+}
+.car-top::before {
+  left: -6px;
+}
+.car-top::after {
+  right: -6px;
+}
+.car-cabin {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: 20px;
+  gap: 4px 2px;
+  padding: 4px 2px;
+  border-block: 2px solid var(--blue);
+  background: white;
+}
+.car-seat {
+  display: grid;
+  place-content: center;
+  gap: 1px;
+  border: 1px solid var(--blue-line);
+  border-radius: 3px;
+  background: var(--canvas);
+}
+.car-seat:nth-child(2) {
+  grid-column: 3;
+}
+.car-seat .interface-icon {
+  font-size: 0.7rem;
+}
+.car-seat.occupied {
+  color: var(--blue);
+  border-color: var(--blue);
+  background: var(--pale);
+}
+.ride-times {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 12px 0;
+}
+.ride-times dt {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.ride-times dd {
+  margin: 2px 0 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.ride-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.ride-actions > :first-child {
+  flex: 1 1 auto;
+}
+.booking-note {
+  color: var(--blue);
+  font-weight: 700;
+}
+.empty {
+  margin: 0;
+  padding: 8px 0;
+  color: var(--muted);
+}
+[data-propose] {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.presence-cards {
+  display: grid;
+  gap: 12px;
+}
+.presence-card {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  container-type: inline-size;
+}
+.presence-sticky {
+  position: sticky;
+  top: 48px;
+  z-index: 1;
+  padding-block: 8px;
+  background: white;
+}
+.presence-sticky .presence-key {
+  margin-bottom: 10px;
+}
+.presence-self {
+  background: var(--canvas);
+}
+.presence-axis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.presence-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.presence-row {
+  padding-block: 12px;
+}
+.presence-row:last-child {
+  padding-bottom: 0;
+}
+.presence-row + .presence-row {
+  border-top: 1px solid var(--line);
+}
+.presence-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  font-size: 1.125rem;
+}
+.presence-hours {
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.presence-track {
+  display: block;
+  width: 100%;
+  height: 27px;
+  margin: 8px 0;
+  background: var(--pale);
+}
+.presence-span {
+  fill: var(--blue);
+}
+.presence-hatch-ground {
+  fill: var(--orange-light);
+}
+.presence-hatch-line {
+  fill: var(--orange);
+}
+.presence-delay {
+  background: repeating-linear-gradient(45deg, var(--orange-light) 0 4px, var(--orange) 4px 6px);
+}
+.presence-track:has(.presence-delay) {
+  height: 38px;
+}
+.presence-key {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+.presence-key i {
+  width: 20px;
+  height: 14px;
+}
+.presence-crew {
+  display: block;
+  width: fit-content;
+  margin-top: 5px;
+  padding: 3px 8px;
+  border-inline-start: 3px solid var(--green-accent);
+  background: var(--green-light);
+  color: var(--green);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.in-crew .presence-track {
+  outline: 2px solid var(--green-accent);
+  outline-offset: 1px;
+}
+.presence-score {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 2px 0 4px;
+  padding: 4px 9px;
+  border-inline-start: 3px solid var(--blue);
+  background: var(--pale);
+  color: var(--dark-blue);
+  font-weight: 700;
+}
+.presence-score strong {
+  font-size: 1.375rem;
+  font-variant-numeric: tabular-nums;
+}
+.presence-wait {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 1rem;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.subhead {
+  margin: 18px 0 12px;
+}
+#mine {
+  max-width: 620px;
+}
+#status {
+  color: var(--blue);
+}
+#status:empty {
+  margin: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell .sidebar,
+  .signature *,
+  .signature *::before,
+  .signature *::after {
+    transition: none;
+  }
+}
+dialog {
+  width: min(440px, calc(100% - 28px));
+  max-height: calc(100% - 28px);
+  overflow: auto;
+  border: 1px solid var(--line);
+  padding: var(--frame-space);
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+#ride-detail h3 {
+  margin-top: 14px;
+}
+label {
+  display: block;
+  margin: 12px 0;
+}
+input:not([type='checkbox']) {
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  background: white;
+}
+label input {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+
+@media (min-width: 741px) {
+  #calendar .intro {
+    padding-block: 24px 20px;
+  }
+  .calendar-date {
+    margin-bottom: 22px;
+  }
+  .day-selector {
+    grid-template-columns: 44px minmax(0, 320px) 44px;
+    justify-content: center;
+  }
+  #date-options summary {
+    margin-inline: auto;
+  }
+  #date-options .date-tools,
+  #date-options .demo-dates {
+    max-width: 380px;
+    margin-inline: auto;
+  }
+  .calendar-content {
+    gap: 22px;
+  }
+  .ride-panel {
+    position: sticky;
+    top: 0;
+    max-height: calc(100dvh - var(--mobile-toolbar-height));
+    overflow-y: auto;
+  }
+  .ride-times dd {
+    font-size: 1.5rem;
+  }
+  .presence-row {
+    padding-block: 15px;
+  }
+  .presence-track {
+    margin-block: 10px;
+  }
+  .steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 740px) {
+  .topbar-action-label {
+    display: none;
+  }
+  .topbar-actions {
+    gap: 4px;
+  }
+  .topbar-action {
+    padding-inline: 7px;
+  }
+  .service {
+    font-size: 1.175rem;
+  }
+}
+@media (max-width: 360px) {
+  .wrap {
+    width: calc(100% - 20px);
+  }
+}
+
+.presence-comparison {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  text-align: right;
+}
+.presence-comparison .presence-wait {
+  justify-content: flex-end;
+}
+@container (min-width: 500px) {
+  .presence-axis {
+    margin-inline-end: 190px;
+  }
+  .presence-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 174px;
+    grid-template-rows: auto auto 1fr;
+    column-gap: 16px;
+  }
+  .presence-heading,
+  .presence-crew,
+  .presence-recommendation {
+    grid-column: 1;
+    align-self: start;
+  }
+  .presence-track {
+    grid-column: 1;
+    align-self: start;
+  }
+  .presence-comparison {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    align-self: start;
+    margin: 0;
+    padding: 0 0 0 12px;
+    border-top: 0;
+    border-inline-start: 1px solid var(--line);
+    text-align: left;
+  }
+  .presence-comparison .presence-wait {
+    display: grid;
+    justify-content: start;
+  }
+}
+.ride-score {
+  color: var(--blue);
+  font-size: 0.9375rem;
+}
+.ride.recommended-ride {
+  outline: 2px dashed var(--blue);
+  outline-offset: -2px;
+}
+.presence-recommendation {
+  display: block;
+  width: fit-content;
+  margin-top: 5px;
+  color: var(--blue);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.recommended-presence:not(.in-crew) .presence-track {
+  outline: 2px dashed var(--blue);
+  outline-offset: 1px;
+}
+
+.ride-recommendation {
+  color: var(--blue);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.ride-day-list {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  padding-bottom: 6px;
+}
+.ride-day-list > .ride {
+  flex: 0 0 calc(100% - 28px);
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  scroll-snap-align: start;
+}
+.ride-day-list > .ride:only-child {
+  flex-basis: 100%;
+}
+.ride-day-list .ride-actions {
+  margin-top: auto;
+  padding-top: 10px;
+}
+
+.presence-week-title {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  background: white;
+}
+.presence-week-title h2 {
+  font-size: clamp(1.25rem, 3vw, 1.65rem);
+}
+.week-day-title {
+  text-transform: capitalize;
+  margin-bottom: 10px;
+}
+.ride-day + .ride-day,
+.presence-cards + .presence-cards {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: 16px;
+}
+
+.weekday-1,
+.week-tone-1 {
+  --day-ink: var(--blue);
+  --day-bg: var(--pale);
+}
+.weekday-2,
+.week-tone-2 {
+  --day-ink: var(--green);
+  --day-bg: var(--green-light);
+}
+.weekday-3,
+.week-tone-3 {
+  --day-ink: var(--orange);
+  --day-bg: var(--orange-light);
+}
+.weekday-4,
+.week-tone-4 {
+  --day-ink: var(--blue);
+  --day-bg: var(--canvas);
+}
+.weekday-5,
+.week-tone-5 {
+  --day-ink: var(--blue);
+  --day-bg: var(--blue-line);
+}
+.weekday-6,
+.week-tone-6 {
+  --day-ink: var(--green);
+  --day-bg: var(--green-line);
+}
+.weekday-0 {
+  --day-ink: var(--orange);
+  --day-bg: var(--orange-line);
+}
+.week-day-title {
+  padding: 5px 8px;
+  border-inline-start: 4px solid var(--day-ink);
+  background: var(--day-bg);
+}
+@media (min-width: 741px) {
+  #date-options {
+    padding-top: 12px;
+  }
+  #date-options summary {
+    display: none;
+  }
+  #date-options .demo-dates {
+    max-width: 740px;
+  }
+}
+
+#demo-dates button {
+  background: var(--day-bg);
+  border-color: var(--day-ink);
+  color: var(--ink);
+}
+#demo-dates button[aria-pressed='true'] {
+  outline: 2px solid var(--day-ink);
+  outline-offset: -4px;
+}
+#demo-dates button:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+[data-propose] {
+  gap: 6px;
+}
+@media (min-width: 900px) {
+  .calendar-content {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+  .ride-panel,
+  .presence-week-title {
+    top: calc(var(--desktop-nav-height) + var(--signature-strip-height));
+  }
+  .ride-panel {
+    max-height: calc(100dvh - var(--desktop-nav-height) - var(--signature-strip-height));
+  }
+  .presence-sticky {
+    top: calc(var(--desktop-nav-height) + var(--signature-strip-height) + 48px);
+  }
+}
+
+@media (max-width: 899px) {
+  .ride-panel,
+  .presence-week-title {
+    top: var(--mobile-toolbar-height);
+  }
+  .presence-sticky {
+    top: calc(var(--mobile-toolbar-height) + 48px);
+  }
+}
