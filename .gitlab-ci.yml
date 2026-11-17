@@ -38,15 +38,7 @@ test:
     - composer validate --strict
     - find src config public deploy tests migrations -name '*.php' -print0 | xargs -0 -r -n1 php -l
     - find deploy -type f -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
-    - |
-      missing=""
-      for key in $(grep -rhoE 'env\([A-Z0-9_]+\)' config/ | sed -E 's/env\(([A-Z0-9_]+)\)/\1/' | sort -u); do
-        grep -hqsE "^[[:space:]]*${key}=" .env .env.test .env.dev || missing="$missing $key"
-      done
-      if [ -n "$missing" ]; then
-        echo "Variables Symfony absentes des fichiers d’environnement versionnés :$missing"
-        exit 1
-      fi
+    - php tests/environment.php
     - php bin/console importmap:install
     - php bin/console cache:warmup
     - php bin/console lint:twig templates

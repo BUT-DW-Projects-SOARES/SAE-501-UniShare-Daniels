@@ -9,6 +9,39 @@ use Symfony\Component\Console\Tester\CommandTester;
 
 final class SeedDemoCommandTest extends TestCase
 {
+    public function testExistingExamplesKeepTheirReservationsWhenCapacitiesVary(): void
+    {
+        $kernel = new Kernel('test', false);
+        $kernel->boot();
+        $db = $kernel->getContainer()->get('doctrine')->getConnection();
+        self::assertStringEndsWith('_test', (string) $db->fetchOne('SELECT DATABASE()'));
+        $db->beginTransaction();
+        try {
+            foreach (['florian.seitz@sae501.fr', 'daniels.soares@sae501.fr', 'admin@sae501.fr'] as $email) {
+                $db->executeStatement(
+                    "INSERT INTO utilisateur (email, prenom, nom, mot_de_passe_hash, role, cree_le)
+                     VALUES (?, 'Test', 'Exemples', 'unused', 'ROLE_ENSEIGNANT', UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE id = id", [$email],
+                );
+            }
+            $tester = new CommandTester(new SeedDemoCommand($db));
+            self::assertSame(0, $tester->execute(['--reset' => true]));
+            $ids = json_decode($db->fetchOne("SELECT valeur FROM parametre WHERE cle = 'demo_trajets'"), true);
+            self::assertSame([3, 2, 4, 1], array_map(fn ($id) => (int) $db->fetchOne('SELECT capacite FROM trajet WHERE id = ?', [$id]), $ids));
+            $db->update('trajet', ['capacite' => 3], ['id' => $ids[3]]);
+            foreach ([1, 2] as $index) {
+                $db->insert('utilisateur', ['email' => bin2hex(random_bytes(8)).'@example.invalid', 'prenom' => 'Test', 'nom' => 'Passager', 'mot_de_passe_hash' => 'unused', 'role' => 'ROLE_ENSEIGNANT', 'cree_le' => gmdate('Y-m-d H:i:s')]);
+                $db->insert('reservation', ['trajet_id' => $ids[3], 'passager_id' => (int) $db->lastInsertId(), 'statut' => 'active', 'reserve_le' => gmdate('Y-m-d H:i:s')]);
+            }
+            self::assertSame(0, $tester->execute([]));
+            self::assertSame(2, (int) $db->fetchOne('SELECT capacite FROM trajet WHERE id = ?', [$ids[3]]));
+            self::assertSame(2, (int) $db->fetchOne("SELECT COUNT(*) FROM reservation WHERE trajet_id = ? AND statut = 'active'", [$ids[3]]));
+            self::assertSame($ids, json_decode($db->fetchOne("SELECT valeur FROM parametre WHERE cle = 'demo_trajets'"), true));
+        } finally {
+            $db->rollBack();
+            $kernel->shutdown();
+        }
+    }
+
     public function testClearRemovesOnlyMarkedFixturesAndPreservesRealImports(): void
     {
         $kernel = new Kernel('test', false);

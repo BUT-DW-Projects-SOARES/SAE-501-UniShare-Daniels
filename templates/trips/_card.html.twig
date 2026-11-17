@@ -6,6 +6,11 @@
   <p>{{ ride.available }} place{{ ride.available == 1 ? '' : 's' }} libre{{ ride.available == 1 ? '' : 's' }} sur {{ ride.capacite }}</p>
   {% set driver = ride.conducteur_id == app.user.id %}
   {% set booked = ride.booked|default(ride.reservation_status|default('') == 'active') %}
+  {% if driver %}
+    <h4>Vos passagers</h4>
+    {% if ride.passengers %}<ul class="ride-passengers">{% for passenger in ride.passengers %}<li>{{ person(passenger.id, passenger.name, passenger.has_avatar) }}</li>{% endfor %}</ul>
+    {% else %}<p>Aucun passager inscrit.</p>{% endif %}
+  {% endif %}
   {% if ride.statut == 'annule' %}
     <p>Trajet annulé</p>
   {% elseif history|default(false) %}

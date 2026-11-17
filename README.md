@@ -102,6 +102,7 @@ Ouvrir [le calendrier local](http://127.0.0.1:8000/calendrier). Depuis un autre 
 | --- | --- |
 | `php bin/console debug:router` | Afficher les routes |
 | `php bin/console cache:clear` | Vider le cache Symfony |
+| `php tests/environment.php` | Vérifier les variables utilisées dans la configuration et les attributs PHP |
 | `php tests/smoke.php` | Vérifier les routes publiques, la recherche et l’accès au calendrier |
 | `node --check assets/js/app.js` | Vérifier la syntaxe JavaScript |
 
@@ -158,6 +159,8 @@ Configurer dans le **dépôt principal UniShare** :
 Le déploiement se lance après les tests sur la branche par défaut du dépôt UniShare Main (ID 61343) uniquement. Si les variables SSH manquent, le job le signale dans son journal. Sur Plesk, renseigner `DATABASE_URL`, `DEMO_ACCOUNT_PASSWORD`, `DEMO_ADMIN_PASSWORD`, `MAILER_DSN`, `MAILER_FROM` et `APP_PUBLIC_URL` dans `app-sae501-unishare/.env.local` ou via l’environnement du serveur. Ajouter aussi `APP_SECRET` et `ADE_LINK_KEY` avec des valeurs aléatoires propres à la production. Conserver `ADE_LINK_KEY` stable pour relire les liens et le secret SMTP chiffrés. Le DSN MariaDB doit cibler `soares_sae501_covoia`. Utiliser l’adresse de production complète pour `APP_PUBLIC_URL` et un expéditeur autorisé par le relais SMTP. En développement, un `.env.dev.local` ignoré par Git permet de reprendre le DSN de l’ancien projet.
 
 ## Tests
+
+Le [rapport de revue technique](docs/revue-technique.md) distingue les contrôles locaux des vérifications serveur reportées. Le [modèle de données](docs/sql/README.md) décrit le MCD, le schéma SQL et les migrations.
 
 ```sh
 composer validate --strict

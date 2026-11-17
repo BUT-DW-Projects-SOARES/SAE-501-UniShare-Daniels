@@ -5,6 +5,7 @@ namespace App\Service\Covoiturage;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Exception\RetryableException;
 use App\Service\Notification\NotificationService;
 use App\Service\Notification\UniShareMailer;
@@ -106,12 +107,12 @@ final class RideService
         }
         unset($offer);
 
-        return $offers;
+        return $this->withPassengers($offers);
     }
 
     public function myRides(int $userId): array
     {
-        return $this->database->fetchAllAssociative(
+        $rides = $this->database->fetchAllAssociative(
             "SELECT t.*, CONCAT(u.prenom, ' ', u.nom) AS driver, (u.avatar IS NOT NULL) AS has_avatar,
              r.statut AS reservation_status,
              t.capacite - (SELECT COUNT(*) FROM reservation q WHERE q.trajet_id = t.id AND q.statut = 'active') AS available
@@ -121,6 +122,31 @@ final class RideService
              ORDER BY t.date_locale DESC, t.heure_depart, t.id",
             [$userId, $userId],
         );
+
+        return $this->withPassengers($rides);
+    }
+
+    private function withPassengers(array $rides): array
+    {
+        if (!$rides) {
+            return [];
+        }
+        $passengers = $this->database->executeQuery(
+            "SELECT r.trajet_id, u.id, CONCAT(u.prenom, ' ', u.nom) AS name, (u.avatar IS NOT NULL) AS has_avatar
+             FROM reservation r JOIN utilisateur u ON u.id = r.passager_id
+             WHERE r.statut = 'active' AND r.trajet_id IN (?) ORDER BY u.nom, u.prenom, u.id",
+            [array_map('intval', array_column($rides, 'id'))], [ArrayParameterType::INTEGER],
+        )->fetchAllAssociative();
+        $byTrip = [];
+        foreach ($passengers as $passenger) {
+            $byTrip[$passenger['trajet_id']][] = $passenger;
+        }
+        foreach ($rides as &$ride) {
+            $ride['passengers'] = $byTrip[$ride['id']] ?? [];
+        }
+        unset($ride);
+
+        return $rides;
     }
 
     public function propose(int $userId, string $date, string $direction, string $time, int $capacity): int
@@ -186,12 +212,13 @@ final class RideService
             } else {
                 $db->executeStatement("UPDATE reservation SET statut = 'annulee', annule_le = UTC_TIMESTAMP() WHERE id = ?", [$reservation['id']]);
             }
-            $message = sprintf('%s le trajet %s du %s à %s.',
-                $join ? 'Un enseignant a rejoint' : 'Un enseignant a quitté',
+            $name = $db->fetchOne("SELECT CONCAT(prenom, ' ', nom) FROM utilisateur WHERE id = ?", [$userId]);
+            $message = sprintf('%s %s le trajet %s du %s à %s.',
+                $name, $join ? 'a rejoint' : 'a quitté',
                 $trip['sens'], $trip['date_locale'], substr($trip['heure_depart'], 0, 5));
-            $this->notifications->publish((int) $trip['conducteur_id'], $join ? 'reservation' : 'reservation_annulee', $message);
+            $this->notifications->publish((int) $trip['conducteur_id'], $join ? 'reservation' : 'reservation_annulee', $message, $userId);
             $this->notifications->publish($userId, $join ? 'reservation' : 'reservation_annulee',
-                $join ? 'Votre place est réservée. '.$message : 'Votre réservation a été annulée. '.$message);
+                $join ? 'Votre place est réservée. '.$message : 'Votre réservation a été annulée. '.$message, $userId);
 
             return [[(int) $trip['conducteur_id'], $userId], $message];
         });

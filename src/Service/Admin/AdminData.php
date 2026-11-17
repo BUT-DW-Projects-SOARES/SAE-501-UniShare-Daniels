@@ -155,6 +155,13 @@ final class AdminData
                 $connection->delete('jeton_compte', ['utilisateur_id' => $id]);
                 $connection->delete('changement_email', ['utilisateur_id' => $id]);
                 $connection->delete('notification', ['utilisateur_id' => $id]);
+                $connection->executeStatement(
+                    "UPDATE notification SET acteur_id = NULL, contenu = CASE type
+                     WHEN 'reservation' THEN 'Un enseignant a rejoint votre covoiturage.'
+                     WHEN 'reservation_annulee' THEN 'Un enseignant a quitté votre covoiturage.'
+                     ELSE 'Un enseignant a effectué une action sur un covoiturage.' END
+                     WHERE acteur_id = ?", [$id],
+                );
 
                 return true;
             }

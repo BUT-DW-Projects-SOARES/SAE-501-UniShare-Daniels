@@ -178,6 +178,29 @@ final class RideTest extends TestCase
         self::assertStringContainsString('Trajet recommandé · Retour', $page->filter('.presence-row.in-crew .presence-recommendation')->text());
     }
 
+    public function testDriverSeesThePassengerIdentityAndTheFreedPlace(): void
+    {
+        $driver = $this->teacher();
+        $passenger = $this->teacher();
+        $this->database->update('utilisateur', ['prenom' => 'Alex', 'nom' => 'Martin'], ['id' => $passenger]);
+        $trip = $this->rides->propose($driver, $this->date, 'aller', '07:15', 2);
+        $this->rides->changeReservation($passenger, $trip, true);
+        self::assertSame('Alex Martin', $this->rides->myRides($driver)[0]['passengers'][0]['name']);
+        self::assertStringContainsString('Alex Martin a rejoint', $this->database->fetchOne(
+            "SELECT contenu FROM notification WHERE utilisateur_id = ? AND type = 'reservation' ORDER BY id DESC LIMIT 1", [$driver],
+        ));
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($driver));
+        $page = $browser->request('GET', '/trajets');
+        self::assertStringContainsString('Alex Martin', $page->filter('.ride-passengers')->text());
+        $this->rides->changeReservation($passenger, $trip, false);
+        self::assertSame([], $this->rides->myRides($driver)[0]['passengers']);
+        self::assertStringContainsString('Alex Martin a quitté', $this->database->fetchOne(
+            "SELECT contenu FROM notification WHERE utilisateur_id = ? AND type = 'reservation_annulee' ORDER BY id DESC LIMIT 1", [$driver],
+        ));
+    }
+
     public function testHttpFormsPublishAndReserveWithCsrf(): void
     {
         $driver = $this->teacher();

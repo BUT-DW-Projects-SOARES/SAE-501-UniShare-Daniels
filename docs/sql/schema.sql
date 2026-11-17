@@ -106,8 +106,11 @@ CREATE TABLE `notification` (
   `cree_le` datetime NOT NULL DEFAULT current_timestamp(),
   `lue_le` datetime DEFAULT NULL,
   `masquee_le` datetime DEFAULT NULL,
+  `acteur_id` int(11) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `ix_notification_destinataire_non_lue` (`utilisateur_id`,`masquee_le`,`lue_le`),
+  KEY `ix_notification_acteur` (`acteur_id`),
+  CONSTRAINT `fk_notification_acteur` FOREIGN KEY (`acteur_id`) REFERENCES `utilisateur` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_notification_utilisateur` FOREIGN KEY (`utilisateur_id`) REFERENCES `utilisateur` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

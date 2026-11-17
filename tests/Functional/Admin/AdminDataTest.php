@@ -15,6 +15,24 @@ final class AdminDataTest extends TestCase
     private Connection $connection;
     private AdminData $admin;
 
+    public function testAnonymizationClearsOnlyNotificationsAttributedToTheRemovedAccount(): void
+    {
+        $admin = $this->insertUser('ROLE_ADMIN', true);
+        $actor = $this->insertUser('ROLE_ENSEIGNANT', true);
+        $recipient = $this->insertUser('ROLE_ENSEIGNANT', true);
+        $otherActor = $this->insertUser('ROLE_ENSEIGNANT', true);
+        $notifications = new NotificationService($this->connection);
+        $notifications->publish($recipient, 'reservation', 'Ancien Nom a rejoint le trajet aller.', $actor);
+        $notifications->publish($recipient, 'reservation', 'Ancien Nom a rejoint le trajet retour.', $otherActor);
+        $this->connection->update('utilisateur', ['prenom' => 'Nouveau', 'nom' => 'Nom'], ['id' => $actor]);
+        $this->admin->changeUser($admin, $actor, 'anonymiser');
+        $rows = $this->connection->fetchAllAssociative('SELECT contenu, acteur_id FROM notification WHERE utilisateur_id = ? ORDER BY id', [$recipient]);
+        self::assertSame('Un enseignant a rejoint votre covoiturage.', $rows[0]['contenu']);
+        self::assertNull($rows[0]['acteur_id']);
+        self::assertSame('Ancien Nom a rejoint le trajet retour.', $rows[1]['contenu']);
+        self::assertSame($otherActor, (int) $rows[1]['acteur_id']);
+    }
+
     protected function setUp(): void
     {
         $this->kernel = new Kernel('test', false);

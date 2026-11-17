@@ -71,6 +71,10 @@ final class SeedDemoCommand extends Command
             $recorded = $db->fetchOne('SELECT valeur FROM parametre WHERE cle = ? FOR UPDATE', [self::FIXTURE_KEY]);
             $ids = json_decode($recorded, true, flags: JSON_THROW_ON_ERROR);
             if ($ids && !$reset) {
+                foreach ($ids as $index => $id) {
+                    $occupied = (int) $db->fetchOne("SELECT COUNT(*) FROM reservation WHERE trajet_id = ? AND statut = 'active'", [$id]);
+                    $db->update('trajet', ['capacite' => max([3, 2, 4, 1][$index % 4], $occupied)], ['id' => $id]);
+                }
                 return;
             }
 
@@ -105,13 +109,13 @@ final class SeedDemoCommand extends Command
             }
 
             $ids = [];
-            foreach ([[0, 'retour', '19:30:00'], [1, 'aller', '07:30:00'], [1, 'retour', '17:15:00'], [3, 'aller', '08:30:00']] as [$days, $direction, $time]) {
+            foreach ([[0, 'retour', '19:30:00', 3], [1, 'aller', '07:30:00', 2], [1, 'retour', '17:15:00', 4], [3, 'aller', '08:30:00', 1]] as [$days, $direction, $time, $capacity]) {
                 $db->insert('trajet', [
                     'conducteur_id' => $driver,
                     'date_locale' => $today->modify('+'.$days.' days')->format('Y-m-d'),
                     'sens' => $direction,
                     'heure_depart' => $time,
-                    'capacite' => 3,
+                    'capacite' => $capacity,
                     'statut' => 'ouvert',
                 ]);
                 $ids[] = (int) $db->lastInsertId();

@@ -10,11 +10,11 @@ final class NotificationService
     {
     }
 
-    public function publish(int $userId, string $type, string $message): void
+    public function publish(int $userId, string $type, string $message, ?int $actorId = null): void
     {
         $this->connection->executeStatement(
-            'INSERT INTO notification (utilisateur_id, type, contenu, cree_le) VALUES (?, ?, ?, UTC_TIMESTAMP())',
-            [$userId, $type, $message],
+            'INSERT INTO notification (utilisateur_id, type, contenu, acteur_id, cree_le) VALUES (?, ?, ?, ?, UTC_TIMESTAMP())',
+            [$userId, $type, $message, $actorId],
         );
     }
 
