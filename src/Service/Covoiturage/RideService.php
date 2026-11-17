@@ -10,6 +10,7 @@ use Doctrine\DBAL\Exception\RetryableException;
 use App\Service\Notification\NotificationService;
 use App\Service\Notification\UniShareMailer;
 
+/** Verrouille trajets et utilisateurs pour protéger les places et les engagements par sens. */
 final class RideService
 {
     public function __construct(
@@ -18,6 +19,7 @@ final class RideService
         private readonly UniShareMailer $mailer,
     ) {}
 
+    /** @return array<int, array<string, mixed>> Présences indexées par compte, avec horaires en minutes locales. */
     public function presence(string $date, int $viewer): array
     {
         $rows = $this->database->fetchAllAssociative(
@@ -70,6 +72,7 @@ final class RideService
         return $teachers;
     }
 
+    /** @return array{morning_gap: int, evening_gap: int, morning_score: int, evening_score: int} */
     public static function compatibility(int $ownFirst, int $ownLast, int $otherFirst, int $otherLast): array
     {
         $morning = abs($ownFirst - $otherFirst);
@@ -83,6 +86,7 @@ final class RideService
         ];
     }
 
+    /** @return list<array<string, mixed>> Propositions triées par compatibilité pour le sens concerné. */
     public function offers(string $date, int $viewer, ?array $presence = null): array
     {
         $offers = $this->database->fetchAllAssociative(
@@ -129,6 +133,7 @@ final class RideService
         return $this->withPassengers($offers);
     }
 
+    /** @return list<array<string, mixed>> */
     public function myRides(int $userId): array
     {
         $rides = $this->database->fetchAllAssociative(
@@ -145,6 +150,8 @@ final class RideService
         return $this->withPassengers($rides);
     }
 
+    /** @param list<array<string, mixed>> $rides
+     * @return list<array<string, mixed>> */
     private function withPassengers(array $rides): array
     {
         if (!$rides) {
@@ -325,6 +332,7 @@ final class RideService
         return true;
     }
 
+    /** @param callable(Connection): mixed $operation */
     private function transactional(callable $operation): mixed
     {
         // Seule une transaction externe complète peut être rejouée après un interblocage.

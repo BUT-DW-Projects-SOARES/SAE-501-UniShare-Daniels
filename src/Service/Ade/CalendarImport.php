@@ -10,6 +10,7 @@ use Sabre\VObject\Reader;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpClient\HttpClient;
 
+/** Convertit les cours de Haguenau en jours locaux tout en protégeant le lien ADE privé. */
 final class CalendarImport
 {
     public function __construct(
@@ -83,6 +84,7 @@ final class CalendarImport
         return count($rows);
     }
 
+    /** @return list<array{uid_ical: string, identifiant_occurrence: string, date_locale: string, debut_utc: string, fin_utc: string}> */
     public static function parse(string $contents, DateTimeImmutable $start, DateTimeImmutable $end): array
     {
         $timezone = new DateTimeZone('Europe/Paris');

@@ -8,6 +8,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
+/** Conserve les comptes existants et refuse les mots de passe de démonstration faibles en production. */
 #[AsCommand(name: 'app:seed-users', description: 'Créer les comptes de démonstration')]
 final class SeedUsersCommand extends Command
 {

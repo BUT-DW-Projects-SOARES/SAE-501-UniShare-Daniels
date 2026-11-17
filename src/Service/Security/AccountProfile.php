@@ -10,6 +10,7 @@ use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
 
+/** Les changements sensibles exigent le mot de passe actuel ou la confirmation du nouveau courriel. */
 final class AccountProfile
 {
     public function __construct(
@@ -19,6 +20,7 @@ final class AccountProfile
         private readonly AdminSettings $settings,
     ) {}
 
+    /** @return array<string, mixed> Profil sans mot de passe ni lien ADE. */
     public function information(int $id): array
     {
         return $this->database->fetchAssociative(
@@ -135,6 +137,7 @@ final class AccountProfile
         }
     }
 
+    /** @return array{avatar: string|resource, avatar_mime: string}|null */
     public function avatar(int $id): ?array
     {
         $row = $this->database->fetchAssociative(

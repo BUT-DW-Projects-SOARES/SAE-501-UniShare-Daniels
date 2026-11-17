@@ -15,6 +15,7 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Csrf\CsrfToken;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
+/** Les actions de lecture et de retrait restent limitées aux notifications du compte connecté. */
 #[Route('/notifications')]
 final class NotificationController
 {

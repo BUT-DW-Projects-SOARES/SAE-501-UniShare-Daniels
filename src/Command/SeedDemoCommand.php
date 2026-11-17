@@ -11,6 +11,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
+/** Marque les exemples pour permettre leur retrait sans toucher aux données réelles. */
 #[AsCommand(name: 'app:seed-demo', description: 'Créer les trajets de présentation sur la base de développement')]
 final class SeedDemoCommand extends Command
 {

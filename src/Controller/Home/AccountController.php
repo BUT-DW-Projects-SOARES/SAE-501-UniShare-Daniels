@@ -19,6 +19,7 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Csrf\CsrfToken;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
+/** Les modifications de profil restent liées au titulaire authentifié du compte. */
 #[Route('/compte')]
 final class AccountController
 {

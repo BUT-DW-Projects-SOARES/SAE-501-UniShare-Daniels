@@ -17,6 +17,7 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Csrf\CsrfToken;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
+/** Délègue les réservations au service transactionnel pour éviter les doubles inscriptions. */
 final class RideController
 {
     public function __construct(

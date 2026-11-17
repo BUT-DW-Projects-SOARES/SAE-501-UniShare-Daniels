@@ -9,6 +9,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
 
+/** Un compte doit confirmer son courriel avant de pouvoir être approuvé par un administrateur. */
 final class RegistrationService
 {
     public function __construct(

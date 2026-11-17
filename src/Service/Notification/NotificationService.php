@@ -4,6 +4,7 @@ namespace App\Service\Notification;
 
 use Doctrine\DBAL\Connection;
 
+/** Conserve la trace administrative quand un utilisateur masque son historique personnel. */
 final class NotificationService
 {
     public function __construct(private readonly Connection $connection) {}
@@ -16,6 +17,7 @@ final class NotificationService
         );
     }
 
+    /** @return list<array<string, mixed>> */
     public function listForUser(int $userId): array
     {
         return $this->connection->fetchAllAssociative(

@@ -15,6 +15,7 @@ use Symfony\Component\Mime\Email;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Twig\Environment;
 
+/** Unifie le modèle IUT et les liens canoniques, en exigeant un transport SMTP en production. */
 final class UniShareMailer
 {
     public function __construct(

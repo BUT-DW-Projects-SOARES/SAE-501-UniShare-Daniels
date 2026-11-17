@@ -8,6 +8,7 @@ use Symfony\Component\Security\Core\Exception\UserNotFoundException;
 use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Security\Core\User\UserProviderInterface;
 
+/** Recharge le compte en base pour appliquer les suspensions et les changements de rôle. */
 final class UserProvider implements UserProviderInterface
 {
     public function __construct(private readonly Connection $connection) {}

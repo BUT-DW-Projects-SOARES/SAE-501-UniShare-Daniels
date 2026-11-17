@@ -100,6 +100,12 @@ deploy:
         ./ "$target:$REMOTE_APP/"
       rsync -az --ignore-existing .env "$target:$REMOTE_APP/"
       $RSYNC_RSH "$target" "cd '$REMOTE_APP' && install -m 755 deploy/deploy.sh deploy.sh.new && mv deploy.sh.new deploy.sh && bash deploy.sh '$CI_COMMIT_SHA'"
+      if [ "${UNISHARE_PROD_QA:-}" = "1" ]; then
+        test "${UNISHARE_PROD_QA_RESET:-}" = "keep-demo"
+        qa_email="$(printf '%s' "${UNISHARE_PROD_QA_EMAIL:?Adresse de test requise}" | base64 -w0)"
+        qa_ade="$(printf '%s' "${UNISHARE_PROD_QA_ADE_URL:?Lien ADE de test requis}" | base64 -w0)"
+        $RSYNC_RSH "$target" "export PATH='/var/www/vhosts/soares.etu.mmi-unistra.fr/.phpenv/shims:/usr/local/bin:/usr/bin:/bin'; cd '$REMOTE_APP' && APP_ENV=prod APP_DEBUG=0 php deploy/test-production.php all '$qa_email' reset-keep-demo '$qa_ade'"
+      fi
   environment:
     name: production
     url: https://soares.etu.mmi-unistra.fr/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1/

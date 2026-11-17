@@ -160,7 +160,9 @@ Le déploiement se lance après les tests sur la branche par défaut du dépôt 
 
 ## Tests
 
-Le [rapport de revue technique](docs/revue-technique.md) distingue les contrôles locaux des vérifications serveur reportées. Le [modèle de données](docs/sql/README.md) décrit le MCD, le schéma SQL et les migrations.
+Le [modèle de données](docs/sql/README.md) décrit le MCD, le schéma SQL et les migrations.
+
+Les essais réels de production sont facultatifs et distincts de PHPUnit. Ils s’activent uniquement sur le Main avec les variables de pipeline `UNISHARE_PROD_QA=1`, `UNISHARE_PROD_QA_RESET=keep-demo`, `UNISHARE_PROD_QA_EMAIL` et `UNISHARE_PROD_QA_ADE_URL`. Le contrôle CLI vérifie la base cible, sauvegarde son état dans `var/` hors du docroot, utilise des comptes temporaires et teste les formulaires HTTPS avec le SMTP réel. Le nettoyage final vide les données métier, conserve les trois comptes démo et restaure les réglages sauvegardés. Les mots de passe et liens de confirmation ne sont pas affichés dans le journal CI. Un déploiement ordinaire ne lance pas ces essais.
 
 ```sh
 composer validate --strict

@@ -6,6 +6,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
+/** Fournit un logo public utilisable dans les courriels sans session authentifiée. */
 final class LogoController
 {
     #[Route('/logo.png', name: 'unishare_logo', methods: ['GET'])]

@@ -9,6 +9,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Twig\Environment;
 
+/** Injecte les réglages communs sans mettre les pages authentifiées dans un cache partagé. */
 final class PageView
 {
     public function __construct(
@@ -17,6 +18,7 @@ final class PageView
         private readonly ?AdminSettings $settings = null,
     ) {}
 
+    /** @param array<string, mixed> $context */
     public function render(Request $request, string $template, array $context = []): Response
     {
         $user = $this->security->getUser();

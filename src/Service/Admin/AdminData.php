@@ -6,6 +6,7 @@ use App\Service\Notification\NotificationService;
 use App\Service\Notification\UniShareMailer;
 use Doctrine\DBAL\Connection;
 
+/** Protège le dernier administrateur et anonymise les comptes en conservant les relations métier. */
 final class AdminData
 {
     private const PROJECT_ID_KEY = 'ade_project_id';

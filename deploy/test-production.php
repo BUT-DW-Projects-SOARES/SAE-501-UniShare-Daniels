@@ -1,0 +1,629 @@
+<?php
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit();
+}
+umask(0077);
+$recipient = base64_decode($argv[2] ?? '', true) ?: '';
+if (!filter_var($recipient, FILTER_VALIDATE_EMAIL) || ($argv[3] ?? '') !== 'reset-keep-demo') {
+    exit(2);
+}
+set_exception_handler(static function (Throwable $error): void {
+    echo 'ERROR ' . get_class($error) . "\n";
+    exit(1);
+});
+require getcwd() . '/config/bootstrap.php';
+$kernel = new App\Kernel('prod', false);
+$kernel->boot();
+$container = $kernel->getContainer();
+$db = $container->get('doctrine')->getConnection();
+if ($db->fetchOne('SELECT DATABASE()') !== 'soares_sae501_covoia') {
+    throw new RuntimeException('Mauvaise base');
+}
+$dir = getcwd() . '/var/production-qa-' . gmdate('Ymd-His') . '-' . bin2hex(random_bytes(4));
+if (!is_dir($dir)) {
+    mkdir($dir, 0700, true);
+}
+$ledgerPath = $dir . '/ledger.json';
+$ledger = is_file($ledgerPath) ? json_decode(file_get_contents($ledgerPath), true) : ['checks' => [], 'mails' => []];
+function saveLedger(): void
+{
+    global $ledger, $ledgerPath;
+    file_put_contents($ledgerPath, json_encode($ledger, JSON_PRETTY_PRINT));
+}
+function check(string $name, bool $success): void
+{
+    global $ledger;
+    $ledger['checks'][$name] = $success;
+    saveLedger();
+    echo ($success ? 'PASS ' : 'FAIL ') . $name . "\n";
+    if (!$success) {
+        throw new RuntimeException($name);
+    }
+}
+function envValue(string $name): string
+{
+    return $_ENV[$name] ?? ($_SERVER[$name] ?? getenv($name)) ?: '';
+}
+$settings = new App\Service\Admin\AdminSettings(
+    $db,
+    envValue('MAILER_DSN'),
+    envValue('MAILER_FROM'),
+    envValue('ADE_LINK_KEY'),
+);
+$dispatcher = new Symfony\Component\EventDispatcher\EventDispatcher();
+$dispatcher->addListener(Symfony\Component\Mailer\Event\MessageEvent::class, function ($event): void {
+    global $ledger, $recipient;
+    $message = $event->getMessage();
+    foreach ($event->getEnvelope()->getRecipients() as $address) {
+        if ($address->getAddress() !== $recipient) {
+            throw new RuntimeException('Destinataire hors test');
+        }
+    }
+    $ledger['mails'][] = [
+        'subject' => $message->getSubject(),
+        'text' => $message->getTextBody(),
+        'html' => $message->getHtmlBody(),
+    ];
+    saveLedger();
+});
+$dispatcher->addListener(Symfony\Component\Mailer\Event\SentMessageEvent::class, function (): void {
+    global $ledger;
+    $ledger['smtp_accepted'] = ($ledger['smtp_accepted'] ?? 0) + 1;
+    saveLedger();
+});
+$effectiveDsn = $settings->mailerDsn();
+$transport = Symfony\Component\Mailer\Transport::fromDsn($effectiveDsn, $dispatcher);
+$twig = new Twig\Environment(new Twig\Loader\FilesystemLoader(getcwd() . '/templates'), ['autoescape' => 'html']);
+$mailer = new App\Service\Notification\UniShareMailer(
+    new Symfony\Component\Mailer\Mailer($transport),
+    $db,
+    new Psr\Log\NullLogger(),
+    $container->get('router'),
+    $twig,
+    $settings->sender(),
+    $effectiveDsn,
+    envValue('APP_PUBLIC_URL'),
+    'prod',
+    $settings,
+);
+$hashers = new Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactory([
+    App\Security\User::class => ['algorithm' => 'auto'],
+]);
+$notifications = new App\Service\Notification\NotificationService($db);
+$adminData = new App\Service\Admin\AdminData($db, $notifications, $mailer);
+$rides = new App\Service\Covoiturage\RideService($db, $notifications, $mailer);
+$profile = new App\Service\Security\AccountProfile($db, $hashers, $mailer, $settings);
+$registration = new App\Service\Security\RegistrationService($db, $hashers, $mailer, $settings);
+$reset = new App\Service\Security\PasswordReset($db, $mailer, $hashers, $settings);
+$calendar = new App\Service\Ade\CalendarImport($db, envValue('ADE_LINK_KEY'));
+$base = rtrim(envValue('APP_PUBLIC_URL'), '/');
+function http(string $session, string $path, ?array $fields = null): array
+{
+    global $base, $dir;
+    $url = str_starts_with($path, 'https://') ? $path : $base . $path;
+    if (!str_starts_with($url, $base . '/')) {
+        throw new RuntimeException('Lien hors site');
+    }
+    $curl = curl_init($url);
+    curl_setopt_array($curl, [
+        CURLOPT_RESOLVE => [parse_url($base, PHP_URL_HOST) . ':443:127.0.0.1'],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_MAXREDIRS => 5,
+        CURLOPT_TIMEOUT => 30,
+        CURLOPT_COOKIEFILE => $dir . '/' . $session . '.cookies',
+        CURLOPT_COOKIEJAR => $dir . '/' . $session . '.cookies',
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+        CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
+    ]);
+    if ($fields !== null) {
+        curl_setopt($curl, CURLOPT_POST, true);
+        curl_setopt(
+            $curl,
+            CURLOPT_POSTFIELDS,
+            array_filter($fields, static fn($value) => $value instanceof CURLFile)
+                ? $fields
+                : http_build_query($fields),
+        );
+    }
+    $body = curl_exec($curl);
+    $status = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+    $final = curl_getinfo($curl, CURLINFO_EFFECTIVE_URL);
+    curl_close($curl);
+    if ($body === false) {
+        throw new RuntimeException('Requête HTTPS échouée');
+    }
+    return ['body' => $body, 'status' => $status, 'url' => $final];
+}
+function token(array $page, string $actionPart): string
+{
+    $dom = new DOMDocument();
+    @$dom->loadHTML('<?xml encoding="UTF-8">' . $page['body']);
+    $xp = new DOMXPath($dom);
+    foreach ($xp->query('//form') as $form) {
+        if (str_contains($form->getAttribute('action'), $actionPart)) {
+            foreach ($xp->query('.//input[@name="_csrf_token"]', $form) as $input) {
+                return $input->getAttribute('value');
+            }
+        }
+    }
+    throw new RuntimeException('Formulaire introuvable: ' . $actionPart);
+}
+function submit(string $session, string $pagePath, string $action, array $fields = []): array
+{
+    $page = http($session, $pagePath);
+    $fields['_csrf_token'] = token($page, $action);
+    return http($session, $action, $fields);
+}
+function mailLink(string $contains): string
+{
+    global $ledger;
+    foreach (array_reverse($ledger['mails']) as $mail) {
+        if (preg_match('~https://[^\s]+' . preg_quote($contains, '~') . '[^\s]*~u', $mail['text'], $match)) {
+            return $match[0];
+        }
+    }
+    throw new RuntimeException('Lien mail absent');
+}
+function login(string $session, string $email, string $password): array
+{
+    return submit($session, '/connexion', '/connexion', [
+        'email' => $email,
+        'password' => $password,
+        '_remember_me' => '1',
+    ]);
+}
+function makeAccount(string $email, string $role = 'ROLE_ENSEIGNANT'): int
+{
+    global $db, $ledger;
+    $db->insert('utilisateur', [
+        'email' => $email,
+        'prenom' => 'Vérification',
+        'nom' => 'UniShare',
+        'mot_de_passe_hash' => password_hash($ledger['password'], PASSWORD_DEFAULT),
+        'role' => $role,
+        'email_verifie_le' => gmdate('Y-m-d H:i:s'),
+        'approuve_le' => gmdate('Y-m-d H:i:s'),
+        'notifications_email' => 0,
+    ]);
+    return (int) $db->lastInsertId();
+}
+$mode = $argv[1] ?? 'report';
+$failed = false;
+try {
+    if (in_array($mode, ['prepare', 'all'], true)) {
+        if (!is_file($dir . '/before.bin')) {
+            $snapshot = [];
+            foreach ($db->fetchFirstColumn('SHOW TABLES') as $table) {
+                $rows = $db->fetchAllAssociative('SELECT * FROM `' . $table . '`');
+                foreach ($rows as &$row) {
+                    foreach ($row as &$value) {
+                        if (is_resource($value)) {
+                            $value = stream_get_contents($value);
+                        }
+                    }
+                }
+                unset($row, $value);
+                $snapshot[$table] = $rows;
+            }
+            file_put_contents($dir . '/before.bin', serialize($snapshot));
+        }
+        check('Sauvegarde privée avant tests', is_file($dir . '/before.bin'));
+        check('Transport SMTP réel', in_array($mailer->transport(), ['smtp', 'smtps'], true));
+        check(
+            'E-mail IUT de diagnostic accepté par SMTP',
+            $mailer->send(
+                $recipient,
+                'UniShare : vérification de production',
+                'Test demandé : connexion SMTP et modèle IUT. Les données de vérification seront supprimées après les essais.',
+                $base . '/connexion',
+                'Ouvrir UniShare',
+            ),
+        );
+    }
+    if (in_array($mode, ['account', 'all'], true)) {
+        check(
+            'Adresse de test initialement disponible',
+            !$db->fetchOne('SELECT id FROM utilisateur WHERE email=?', [$recipient]),
+        );
+        $ledger['password'] = bin2hex(random_bytes(18));
+        saveLedger();
+        $registration->register($recipient, 'Vérification', 'Production', 'QA-PRODUCTION', $ledger['password']);
+        $id = (int) $db->fetchOne('SELECT id FROM utilisateur WHERE email=?', [$recipient]);
+        $ledger['owner'] = $id;
+        saveLedger();
+        check(
+            'Inscription stockée et non approuvée',
+            $id > 0 && $db->fetchOne('SELECT approuve_le FROM utilisateur WHERE id=?', [$id]) === null,
+        );
+        $link = mailLink('/validation/');
+        $path = substr($link, strlen($base));
+        $page = http('owner', $path);
+        check('Lien e-mail de confirmation HTTPS', $page['status'] === 200);
+        $result = submit('owner', $path, $path, [
+            'password' => $ledger['password'],
+            'password_confirmation' => $ledger['password'],
+        ]);
+        check(
+            'Confirmation par le formulaire publié',
+            $db->fetchOne('SELECT email_verifie_le FROM utilisateur WHERE id=?', [$id]) !== null,
+        );
+        $blocked = login('owner', $recipient, $ledger['password']);
+        check('Accès refusé avant approbation', str_contains($blocked['url'], '/connexion'));
+        $ledger['admin'] = makeAccount('qa-admin-20261117@example.invalid', 'ROLE_ADMIN');
+        $ledger['passenger'] = makeAccount('qa-passenger-20261117@example.invalid');
+        $ledger['extra'] = makeAccount('qa-extra-20261117@example.invalid');
+        saveLedger();
+        check(
+            'Connexion admin HTTPS',
+            str_contains(
+                login('admin', 'qa-admin-20261117@example.invalid', $ledger['password'])['url'],
+                '/calendrier',
+            ),
+        );
+        $result = submit('admin', '/admin/utilisateurs', '/admin/utilisateurs/' . $id . '/approuver');
+        check(
+            'Approbation admin persistée',
+            $db->fetchOne('SELECT approuve_le FROM utilisateur WHERE id=?', [$id]) !== null,
+        );
+        check(
+            'Connexion enseignant HTTPS',
+            str_contains(login('owner', $recipient, $ledger['password'])['url'], '/calendrier'),
+        );
+        $cookies = file($dir . '/owner.cookies');
+        check(
+            'Cookie Se souvenir de moi émis',
+            (bool) array_filter($cookies, static fn($line) => str_contains($line, "\tREMEMBERME\t")),
+        );
+        $persistent = array_filter($cookies, static function ($line): bool {
+            $parts = explode("\t", trim($line));
+            return count($parts) < 7 || $parts[4] !== '0';
+        });
+        file_put_contents($dir . '/owner.cookies', implode('', $persistent));
+        check('Reconnexion par cookie persistant', str_contains(http('owner', '/compte')['url'], '/compte'));
+        check('Espace admin interdit aux enseignants', http('owner', '/admin')['status'] === 403);
+        foreach (['/compte', '/calendrier', '/trajets', '/notifications'] as $path) {
+            check('Page enseignant ' . $path, http('owner', $path)['status'] === 200);
+        }
+        foreach (
+            ['/admin', '/admin/utilisateurs', '/admin/trajets', '/admin/notifications', '/admin/configuration']
+            as $path
+        ) {
+            check('Page administration ' . $path, http('admin', $path)['status'] === 200);
+        }
+        $r = http('owner', '/compte/modifier/profil', ['_csrf_token' => 'incorrect', 'first_name' => 'Interdit']);
+        check('CSRF invalide refusé', $r['status'] === 403);
+        submit('owner', '/compte', '/compte/modifier/profil', [
+            'first_name' => 'Vérification',
+            'last_name' => 'Production',
+            'ade_identifier' => 'QA-PRODUCTION',
+            'notifications_email' => '1',
+        ]);
+        check(
+            'Profil persisté en base',
+            $db->fetchOne('SELECT ade_identifiant FROM utilisateur WHERE id=?', [$id]) === 'QA-PRODUCTION',
+        );
+        submit('owner', '/compte', '/theme', [
+            'theme' => 'sombre',
+            'target' => parse_url($base, PHP_URL_PATH) . '/compte',
+        ]);
+        check(
+            'Préférence sombre persistée',
+            $db->fetchOne('SELECT theme_preference FROM utilisateur WHERE id=?', [$id]) === 'sombre',
+        );
+        submit('owner', '/compte', '/theme', [
+            'theme' => 'clair',
+            'target' => parse_url($base, PHP_URL_PATH) . '/compte',
+        ]);
+        check(
+            'Préférence claire persistée',
+            $db->fetchOne('SELECT theme_preference FROM utilisateur WHERE id=?', [$id]) === 'clair',
+        );
+        submit('owner', '/compte', '/deconnexion');
+        check('Déconnexion et accès privé bloqué', str_contains(http('owner', '/compte')['url'], '/connexion'));
+        login('owner', $recipient, $ledger['password']);
+    }
+    if ($mode === 'all') {
+        $id = $ledger['owner'];
+        $adeUrl = base64_decode($argv[4] ?? '', true) ?: '';
+        check('Source ADE Unistra', parse_url($adeUrl, PHP_URL_HOST) === 'adecons.unistra.fr');
+        $count = $calendar->sync($id, $adeUrl);
+        check('Import ADE réel en production', $count > 0);
+        check('Lien ADE chiffré et relisible', $calendar->link($id) === $adeUrl);
+        $date = $db->fetchOne(
+            'SELECT MIN(date_locale) FROM creneau_cours c JOIN calendrier_ade a ON a.id=c.calendrier_id WHERE a.utilisateur_id=? AND date_locale>CURDATE()',
+            [$id],
+        );
+        check('Présence future issue du planning réel', is_string($date));
+        foreach (['passenger', 'extra'] as $who) {
+            $db->insert('calendrier_ade', [
+                'utilisateur_id' => $ledger[$who],
+                'url_ical_chiffree' => '',
+                'statut_sync' => 'reussi',
+            ]);
+            $calendarId = (int) $db->lastInsertId();
+            $db->insert('creneau_cours', [
+                'calendrier_id' => $calendarId,
+                'uid_ical' => 'production-qa',
+                'identifiant_occurrence' => 'presence',
+                'date_locale' => $date,
+                'debut_utc' => $date . ' 08:00:00',
+                'fin_utc' => $date . ' 16:00:00',
+            ]);
+        }
+        $ledger['date'] = $date;
+        saveLedger();
+        $day = '/calendrier?date=' . $date;
+        submit('owner', $day, '/trajets/proposer', [
+            'date' => $date,
+            'direction' => 'aller',
+            'departure' => '07:30',
+            'capacity' => '1',
+        ]);
+        $trip = (int) $db->fetchOne('SELECT id FROM trajet WHERE conducteur_id=? AND date_locale=? AND sens=?', [
+            $id,
+            $date,
+            'aller',
+        ]);
+        check('Création du trajet par HTTPS', $trip > 0);
+        check(
+            'Connexion du passager',
+            str_contains(
+                login('passenger', 'qa-passenger-20261117@example.invalid', $ledger['password'])['url'],
+                '/calendrier',
+            ),
+        );
+        submit('passenger', $day, '/trajets/' . $trip . '/rejoindre');
+        check(
+            'Réservation et notification en base',
+            (int) $db->fetchOne("SELECT COUNT(*) FROM reservation WHERE trajet_id=? AND statut='active'", [$trip]) ===
+                1 && $notifications->countUnread($id) > 0,
+        );
+        $rides->changeReservation($ledger['passenger'], $trip, true);
+        check(
+            'Réservation sans doublon',
+            (int) $db->fetchOne('SELECT COUNT(*) FROM reservation WHERE trajet_id=?', [$trip]) === 1,
+        );
+        $fullRejected = false;
+        try {
+            $rides->changeReservation($ledger['extra'], $trip, true);
+        } catch (DomainException) {
+            $fullRejected = true;
+        }
+        check('Dernière place protégée', $fullRejected);
+        check(
+            'Participants visibles pour le conducteur',
+            str_contains(http('owner', '/trajets')['body'], 'Vérification UniShare'),
+        );
+        $teachers = $rides->presence($date, $id);
+        $offers = $rides->offers($date, $id, $teachers);
+        check('Compatibilités réelles calculées', count($teachers) > 0 && count($offers) > 0);
+        submit('passenger', $day, '/trajets/' . $trip . '/quitter');
+        check(
+            'Place libérée après départ',
+            (int) $db->fetchOne("SELECT COUNT(*) FROM reservation WHERE trajet_id=? AND statut='active'", [$trip]) ===
+                0,
+        );
+        submit('passenger', $day, '/trajets/' . $trip . '/rejoindre');
+        submit('admin', '/admin/trajets/' . $trip, '/admin/trajets/' . $trip . '/modifier', [
+            'date' => $date,
+            'sens' => 'aller',
+            'heure' => '07:45',
+            'capacite' => '1',
+        ]);
+        check(
+            'Modification administrative persistée',
+            str_starts_with($db->fetchOne('SELECT heure_depart FROM trajet WHERE id=?', [$trip]), '07:45'),
+        );
+        submit('admin', '/admin/trajets/' . $trip, '/admin/trajets/' . $trip . '/annuler');
+        check(
+            'Annulation et information des participants',
+            $db->fetchOne('SELECT statut FROM trajet WHERE id=?', [$trip]) === 'annule' &&
+                $notifications->countUnread($ledger['passenger']) > 0,
+        );
+        submit('admin', '/admin/trajets/' . $trip, '/admin/trajets/' . $trip . '/supprimer');
+        check('Suppression du trajet annulé', !$db->fetchOne('SELECT id FROM trajet WHERE id=?', [$trip]));
+        submit('owner', '/notifications', '/notifications/tout-lire');
+        check('Notifications marquées lues', $notifications->countUnread($id) === 0);
+        submit('owner', '/notifications', '/notifications/vider');
+        check('Historique personnel vidé', $notifications->listForUser($id) === []);
+        $image = imagecreatetruecolor(16, 16);
+        imagepng($image, $dir . '/photo.png');
+        imagedestroy($image);
+        submit('owner', '/compte', '/compte/modifier/photo', [
+            'avatar' => new CURLFile($dir . '/photo.png', 'image/png', 'photo.png'),
+        ]);
+        check('Photo téléversée et servie', str_starts_with(http('owner', '/compte/photo/' . $id)['body'], "\x89PNG"));
+        check(
+            'Photo privée pour les visiteurs',
+            str_contains(http('visitor', '/compte/photo/' . $id)['url'], '/connexion'),
+        );
+        submit('owner', '/compte', '/compte/modifier/supprimer-photo');
+        check('Suppression de la photo', $profile->avatar($id) === null);
+        $calendarPage = http('admin', '/admin/utilisateurs/' . $id . '/calendrier');
+        check(
+            'Consultation ADE réservée à l’admin',
+            $calendarPage['status'] === 200 &&
+                !str_contains($calendarPage['body'], $adeUrl) &&
+                http('passenger', '/admin/utilisateurs/' . $id . '/calendrier')['status'] === 403,
+        );
+        submit('admin', '/admin/utilisateurs', '/admin/utilisateurs/' . $id . '/suspendre');
+        check(
+            'Suspension admin persistée',
+            $db->fetchOne('SELECT suspendu_le FROM utilisateur WHERE id=?', [$id]) !== null,
+        );
+        check('Compte suspendu déconnecté', str_contains(http('owner', '/compte')['url'], '/connexion'));
+        submit('admin', '/admin/utilisateurs', '/admin/utilisateurs/' . $id . '/reactiver');
+        check('Réactivation admin', $db->fetchOne('SELECT suspendu_le FROM utilisateur WHERE id=?', [$id]) === null);
+        login('owner', $recipient, $ledger['password']);
+        submit('admin', '/admin/utilisateurs', '/admin/utilisateurs/' . $id . '/promouvoir');
+        check('Promotion admin', $db->fetchOne('SELECT role FROM utilisateur WHERE id=?', [$id]) === 'ROLE_ADMIN');
+        submit('admin', '/admin/utilisateurs', '/admin/utilisateurs/' . $id . '/retrograder');
+        check(
+            'Retour au rôle enseignant',
+            $db->fetchOne('SELECT role FROM utilisateur WHERE id=?', [$id]) === 'ROLE_ENSEIGNANT',
+        );
+        submit('admin', '/admin/configuration', '/admin/configuration/reglages/general', [
+            'platform_name' => 'UniShare',
+        ]);
+        check('Enregistrement des réglages', $settings->text('platform_name') === 'UniShare');
+        check('Réinitialisation envoyée par SMTP', $reset->requestForEmail($recipient));
+        $link = mailLink('/reset-mot-de-passe/');
+        $path = substr($link, strlen($base));
+        $newPassword = bin2hex(random_bytes(18));
+        submit('reset', $path, $path, ['password' => $newPassword, 'password_confirmation' => $newPassword]);
+        check(
+            'Nouveau mot de passe après lien e-mail',
+            str_contains(login('owner', $recipient, $newPassword)['url'], '/calendrier'),
+        );
+        check('Lien de réinitialisation à usage unique', !$reset->reset(basename($path), $ledger['password']));
+        $nextPassword = bin2hex(random_bytes(18));
+        submit('owner', '/compte', '/compte/modifier/mot-de-passe', [
+            'current_password' => $newPassword,
+            'password' => $nextPassword,
+            'password_confirmation' => $nextPassword,
+        ]);
+        check(
+            'Changement du mot de passe via Mon compte',
+            str_contains(login('owner', $recipient, $nextPassword)['url'], '/calendrier'),
+        );
+        submit('owner', '/compte', '/compte/modifier/supprimer-calendrier');
+        check(
+            'Suppression complète du planning',
+            $calendar->link($id) === '' &&
+                !(int) $db->fetchOne('SELECT COUNT(*) FROM calendrier_ade WHERE utilisateur_id=?', [$id]),
+        );
+        $db->update(
+            'utilisateur',
+            ['email' => 'qa-owner-20261117@example.invalid', 'notifications_email' => 0],
+            ['id' => $id],
+        );
+        $profile->requestEmail($ledger['passenger'], $ledger['password'], $recipient);
+        $link = mailLink('/compte/confirmer-email/');
+        $path = substr($link, strlen($base));
+        check(
+            'Ancienne adresse active avant confirmation',
+            $db->fetchOne('SELECT email FROM utilisateur WHERE id=?', [$ledger['passenger']]) ===
+                'qa-passenger-20261117@example.invalid',
+        );
+        $profile->confirmEmail($ledger['extra'], basename($path));
+        check(
+            'Confirmation e-mail liée au titulaire',
+            $db->fetchOne('SELECT email FROM utilisateur WHERE id=?', [$ledger['passenger']]) ===
+                'qa-passenger-20261117@example.invalid',
+        );
+        submit('passenger', $path, $path);
+        check(
+            'Changement e-mail confirmé par HTTPS',
+            $db->fetchOne('SELECT email FROM utilisateur WHERE id=?', [$ledger['passenger']]) === $recipient,
+        );
+        submit('admin', '/admin/utilisateurs', '/admin/utilisateurs/' . $ledger['extra'] . '/anonymiser');
+        check(
+            'Suppression utilisateur par anonymisation',
+            $db->fetchOne('SELECT anonymise_le FROM utilisateur WHERE id=?', [$ledger['extra']]) !== null,
+        );
+        submit('admin', '/admin/notifications', '/admin/notifications/nettoyer');
+        check(
+            'Nettoyage administratif des notifications',
+            (int) $db->fetchOne('SELECT COUNT(*) FROM notification') === 0,
+        );
+        check(
+            'Messages capturés réellement acceptés par SMTP',
+            ($ledger['smtp_accepted'] ?? 0) === count($ledger['mails']),
+        );
+    }
+    if (in_array($mode, ['report', 'all'], true)) {
+        echo json_encode(
+            ['checks' => $ledger['checks'], 'mails_generated' => count($ledger['mails'])],
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE,
+        ) . "\n";
+    }
+    saveLedger();
+} catch (Throwable $error) {
+    saveLedger();
+    echo 'ERROR ' . get_class($error) . "\n";
+    $failed = true;
+}
+if ($mode === 'all') {
+    try {
+        $snapshot = unserialize(file_get_contents($dir . '/before.bin'), ['allowed_classes' => false]);
+        $demo = ['admin@sae501.fr', 'florian.seitz@sae501.fr', 'daniels.soares@sae501.fr'];
+        $preserved = array_values(
+            array_filter($snapshot['utilisateur'], static fn($row) => in_array($row['email'], $demo, true)),
+        );
+        check('Trois comptes démo sauvegardés avant nettoyage', count($preserved) === 3);
+        $db->transactional(function () use ($db, $demo, $preserved, $snapshot): void {
+            foreach (
+                [
+                    'notification',
+                    'reservation',
+                    'trajet',
+                    'creneau_cours',
+                    'calendrier_ade',
+                    'changement_email',
+                    'jeton_compte',
+                ]
+                as $table
+            ) {
+                $db->executeStatement('DELETE FROM `' . $table . '`');
+            }
+            $db->executeStatement('DELETE FROM utilisateur WHERE email NOT IN (?,?,?)', $demo);
+            foreach ($preserved as $row) {
+                $id = $row['id'];
+                unset($row['id']);
+                $db->update('utilisateur', $row, ['id' => $id]);
+            }
+            $db->executeStatement('DELETE FROM parametre');
+            foreach ($snapshot['parametre'] as $row) {
+                $db->insert('parametre', $row);
+            }
+        });
+        check(
+            'Remise à zéro : uniquement les trois comptes démo',
+            (int) $db->fetchOne('SELECT COUNT(*) FROM utilisateur') === 3,
+        );
+        foreach (
+            [
+                'notification',
+                'reservation',
+                'trajet',
+                'creneau_cours',
+                'calendrier_ade',
+                'changement_email',
+                'jeton_compte',
+            ]
+            as $table
+        ) {
+            check('Base vide : ' . $table, (int) $db->fetchOne('SELECT COUNT(*) FROM `' . $table . '`') === 0);
+        }
+        foreach ($demo as $email) {
+            $password =
+                $email === 'admin@sae501.fr' ? envValue('DEMO_ADMIN_PASSWORD') : envValue('DEMO_ACCOUNT_PASSWORD');
+            check(
+                'Connexion compte démo ' . $email,
+                str_contains(login('demo-' . md5($email), $email, $password)['url'], '/calendrier'),
+            );
+        }
+        file_put_contents(
+            $dir . '/report.json',
+            json_encode(
+                ['checks' => $ledger['checks'], 'smtp_accepted' => $ledger['smtp_accepted'] ?? 0],
+                JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE,
+            ),
+        );
+        foreach (glob($dir . '/*.cookies') as $file) {
+            unlink($file);
+        }
+        if (is_file($dir . '/photo.png')) {
+            unlink($dir . '/photo.png');
+        }
+        if (is_file($ledgerPath)) {
+            unlink($ledgerPath);
+        }
+    } catch (Throwable $error) {
+        echo 'RESET ERROR ' . get_class($error) . "\n";
+        $failed = true;
+    }
+}
+exit($failed ? 1 : 0);

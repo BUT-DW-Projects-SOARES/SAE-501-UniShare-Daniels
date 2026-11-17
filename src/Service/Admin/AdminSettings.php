@@ -5,6 +5,7 @@ namespace App\Service\Admin;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
+/** Valide les réglages en base et conserve le mot de passe SMTP chiffré et non relisible dans les formulaires. */
 final class AdminSettings
 {
     private const DEFAULTS = [
@@ -44,6 +45,7 @@ final class AdminSettings
         return $this->text('mail_from', $this->defaultSender);
     }
 
+    /** @return array<string, string|bool> */
     public function values(): array
     {
         $parts = parse_url($this->defaultDsn) ?: [];
@@ -63,6 +65,7 @@ final class AdminSettings
         return $values;
     }
 
+    /** @param array<string, string> $values */
     public function save(array $values): void
     {
         $validated = [];

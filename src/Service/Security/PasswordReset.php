@@ -8,6 +8,7 @@ use App\Service\Notification\UniShareMailer;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
 
+/** Stocke uniquement les empreintes des jetons et réserve leur usage aux comptes actifs. */
 final class PasswordReset
 {
     public function __construct(

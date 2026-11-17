@@ -9,6 +9,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
+/** La recherche porte sur les pages publiques, sans exposer les données de covoiturage. */
 final class SiteController
 {
     public function __construct(private readonly PageView $view, private readonly Security $security) {}

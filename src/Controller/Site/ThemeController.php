@@ -13,6 +13,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Csrf\CsrfToken;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
+/** La préférence du compte prime sur le cookie et les redirections restent internes au site. */
 final class ThemeController
 {
     #[Route('/theme', name: 'unishare_theme', methods: ['POST'])]

@@ -24,6 +24,7 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Csrf\CsrfToken;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
+/** Les mutations administratives exigent le rôle admin et un jeton CSRF propre à chaque action. */
 #[Route('/admin')]
 final class AdminController
 {

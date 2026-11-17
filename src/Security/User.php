@@ -5,6 +5,7 @@ namespace App\Security;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 
+/** Transporte les attributs utiles à Symfony Security et à l’affichage du compte. */
 final class User implements UserInterface, PasswordAuthenticatedUserInterface
 {
     public function __construct(
@@ -58,6 +59,7 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface
         return $this->email;
     }
 
+    /** @return list<string> */
     public function getRoles(): array
     {
         return [$this->role];
@@ -70,6 +72,8 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function eraseCredentials(): void {}
 
+    /** L’empreinte de session détecte un changement de mot de passe sans sérialiser son hash complet.
+     * @return array<string, mixed> */
     public function __serialize(): array
     {
         return [
@@ -84,6 +88,7 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface
         ];
     }
 
+    /** @param array<string, mixed> $data */
     public function __unserialize(array $data): void
     {
         $this->id = $data['id'];

@@ -17,6 +17,7 @@ use Symfony\Component\Security\Csrf\CsrfToken;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 use Symfony\Component\Security\Http\Authentication\AuthenticationUtils;
 
+/** Sépare confirmation du courriel et approbation administrative avant l’ouverture du compte. */
 final class SecurityController
 {
     public function __construct(

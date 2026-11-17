@@ -1,3 +1,6 @@
+<!-- bmad:context -->
+<!-- Adapté à UniShare depuis le AGENTS.md du projet de gestion de projets. Managed by bmad-project-context; edits inside this block are replaced on refresh. Keep anything you want preserved outside the markers. -->
+
 ## UniShare (SAE 501)
 
 Plateforme web de covoiturage des enseignants (Rotonde P+R ↔ IUT de Haguenau). SAE 501 BUT MMI, Université de Strasbourg. Symfony 7.4, PHP ≥ 8.2, Twig, AssetMapper et Turbo. Les comptes, profils, notifications, réglages et trajets sont stockés dans MariaDB. Les trois comptes de présentation sont créés par app:seed-users. Sujet, cahier des charges, maquettes (Figma) et backlog (Trello) : section « Liens utiles » du README.
@@ -24,7 +27,7 @@ Plateforme web de covoiturage des enseignants (Rotonde P+R ↔ IUT de Haguenau).
 - Windows : `php bin/console …` et `php tests/smoke.php`. Lancer `php bin/console importmap:install` après Composer.
 - Serveur de dev : `symfony server:start` (CLI Symfony, alias `serve`) ; avec le simple `php -S`, les assets Asset Mapper ne sont pas servis en dev (page sans CSS/JS).
 - CI GitLab : le job `test` (PHP 8.3, vérifications PHP/Symfony et Mailer) et `test:javascript` sont la porte CI ; le job `deploy` déploie **vraiment** uniquement sur le `main` du dépôt Main (gate `$CI_PROJECT_ID == "61343"`). Un job deploy vert confirme les contrôles de publication. Un job rouge signifie que la validation finale a échoué ; du code peut déjà avoir été publié et des migrations appliquées. Consulter les étapes du journal avant de décrire l’état du serveur.
-- Vérifications : `php tests/environment.php` contrôle les variables utilisées dans `config/` et les attributs d’injection de `src/`. La revue technique et les vérifications différées sont dans `docs/revue-technique.md` ; le modèle et ses cardinalités dans `docs/sql/README.md`.
+- Vérifications : `php tests/environment.php` contrôle les variables utilisées dans `config/` et les attributs d’injection de `src/`. Le modèle et ses cardinalités sont dans `docs/sql/README.md`.
 - PHPUnit : placer les tests unitaires et d’intégration par domaine. Exécuter les tests qui insèrent des données sur la base de test.
 - Bases locales : utiliser MySQL / MariaDB sous XAMPP et une base distincte pour les tests. BDD prod sur Plesk, identifiants hors dépôt.
 
@@ -32,6 +35,8 @@ Plateforme web de covoiturage des enseignants (Rotonde P+R ↔ IUT de Haguenau).
 
 - Le CSS est chargé par le JS : importer les nouvelles feuilles de style dans l’entrée `assets/js/app.js` (AssetMapper, strict en dev) ; le CSS d’appli est découpé en partiels par zone dans `assets/styles/`. Pas de `<link>` de CSS d’appli dans les templates. Les ressources graphiques suivent la charte Unistra.
 - Formulaires et Turbo : conserver le contrôle CSRF des formulaires de connexion et déconnexion, et vérifier le cycle `turbo:load` lors des changements de page.
+
+<!-- /bmad:context -->
 
 ## Style des commentaires
 

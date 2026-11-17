@@ -7,6 +7,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
+/** Conserve un accueil public distinct du calendrier réservé aux comptes actifs. */
 final class HomeController
 {
     public function __construct(private readonly PageView $view) {}
