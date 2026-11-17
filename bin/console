@@ -3,6 +3,8 @@
 use App\Kernel;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 
+require_once dirname(__DIR__) . '/config/openssl.php';
+
 if (!is_file(dirname(__DIR__) . '/vendor/autoload_runtime.php')) {
     throw new LogicException('Symfony Runtime est absent. Lancez composer install.');
 }
