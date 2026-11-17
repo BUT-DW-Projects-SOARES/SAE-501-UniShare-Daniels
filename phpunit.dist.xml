@@ -5,6 +5,8 @@
          cacheDirectory=".phpunit.cache"
          colors="true"
          failOnWarning="true"
+         failOnNotice="true"
+         failOnDeprecation="true"
 >
     <php>
         <server name="KERNEL_CLASS" value="App\Kernel"/>

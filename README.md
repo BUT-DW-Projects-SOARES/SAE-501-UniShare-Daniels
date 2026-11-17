@@ -119,11 +119,12 @@ Les trois comptes de Gestion de projets sont repris pour tester les parcours Uni
 php bin/console app:seed-users
 php bin/console app:seed-demo
 php bin/console app:seed-demo --reset
+php bin/console app:seed-demo --clear
 ```
 
 `app:seed-users` crée les comptes absents. Le mot de passe commun est `demo1234` sous XAMPP et en test. Le déploiement Plesk crée les mêmes comptes avec `DEMO_ACCOUNT_PASSWORD` pour les enseignants et `DEMO_ADMIN_PASSWORD` pour l’administrateur, tous deux conservés côté serveur.
 
-`app:seed-demo` crée sur XAMPP des trajets, une réservation et des créneaux pour les trois comptes visibles dans le panneau admin. `--reset` recrée ces trajets et leurs réservations avec des dates actualisées.
+`app:seed-demo` crée sur XAMPP des trajets, une réservation et des créneaux pour les trois comptes visibles dans le panneau admin. `--reset` recrée ces trajets et leurs réservations avec des dates actualisées. `--clear` retire uniquement les créneaux et trajets marqués comme exemples. Dans la configuration locale, le bouton Activer / Désactiver les exemples utilise ces mêmes commandes. Ce contrôle est absent en production.
 
 Les confirmations et erreurs utilisent les toasts du projet de référence. Dans Mon compte, chaque utilisateur peut modifier son identité, sa photo, son mot de passe et son adresse e-mail avec confirmation, importer son planning ADE ou supprimer ce planning. La suppression retire le lien et les présences, en conservant les covoiturages existants.
 
@@ -132,6 +133,16 @@ Dans Utilisateurs, « Consulter le planning » permet aux administrateurs de vé
 La couleur d’apparence s’applique à l’application et aux e-mails, y compris les cases à cocher, les avatars avec initiales et les états de navigation. Réinitialiser restaure le bleu Unistra et le logo par défaut. Le thème clair ou sombre reste un choix individuel.
 
 Le compte Admin ouvre la section **Admin**. Les rubriques Général, Sécurité, Courriels, Apparence et ADE reprennent les réglages du projet de référence. Les mots de passe SMTP sont chiffrés et restent vides à l’affichage. Les trois comptes accèdent à leur historique via la cloche. Sur mobile, la cloche apparaît dans la barre et le menu.
+
+## Import ADE et compatibilité
+
+Les exports iCal sont lus en Europe/Paris puis stockés en UTC. Les événements annulés ou sans heure sont ignorés. Les lieux contenant Haguenau sont retenus ; les événements traversant minuit sont découpés par jour civil local. Une synchronisation réussie remplace les créneaux de ce compte ; un échec conserve le dernier import et affiche une erreur.
+
+Pour chaque jour et chaque enseignant, la première heure de cours et la dernière fin de cours déterminent la présence globale. Les intervalles de cours restent conservés séparément en base et affichés en texte. La frise continue entre le début et la fin correspond à la demande visuelle du groupe.
+
+Chaque sens utilise le score `max(0, 100 - arrondi(écart_en_minutes × 100 / 120))` : l’aller compare les premiers cours, le retour les derniers. Le score global affiché est la moyenne des deux. Les écarts apparaissent en minutes et en hachures sous la frise ; ils ne bloquent pas une réservation. Sans présence personnelle ce jour-là, aucun score n’est inventé. Les tests couvrent notamment les horaires identiques, les écarts et les bornes 0 et 100.
+
+Le code actuel accède aux données avec Doctrine DBAL et utilise Migrations. Il utilise Twig, AssetMapper et Turbo, avec le CSS Unistra et des modules JavaScript ; Bootstrap, Stimulus et les entités ORM annoncés dans le cahier des charges ne sont pas implémentés à ce stade. Cette différence technique doit rester visible dans le suivi du projet.
 
 ## CI GitLab et Plesk
 

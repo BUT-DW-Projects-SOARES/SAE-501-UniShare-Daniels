@@ -84,5 +84,16 @@
         <button class="primary" type="submit">Enregistrer le projet ADE</button>
       </form>
   </section>
+  {% if examplesAvailable %}
+    <section class="admin-card admin-config">
+      <h3>Exemples</h3>
+      <p>{{ examplesEnabled ? 'Les trajets et créneaux d’exemple sont activés.' : 'Les exemples sont désactivés.' }}</p>
+      <p>Les comptes et les imports ADE réels sont conservés.</p>
+      <form action="{{ path('unishare_admin_examples') }}" method="post">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_examples') }}">
+        <button class="outline" name="action" value="{{ examplesEnabled ? 'disable' : 'enable' }}" type="submit">{{ examplesEnabled ? 'Désactiver les exemples' : 'Activer les exemples' }}</button>
+      </form>
+    </section>
+  {% endif %}
   </div>
 {% endblock %}

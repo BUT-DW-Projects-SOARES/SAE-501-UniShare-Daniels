@@ -20,7 +20,7 @@ test:
   variables:
     MARIADB_ROOT_PASSWORD: "test"
     MARIADB_ROOT_HOST: "%"
-    DATABASE_URL: "mysql://root:test@mariadb:3306/unishare?charset=utf8mb4"
+    DATABASE_URL: "mysql://root:test@mariadb:3306/unishare?serverVersion=10.11.2-MariaDB&charset=utf8mb4"
     APP_ENV: test
     APP_DEBUG: "0"
     MAILER_DSN: "null://null"

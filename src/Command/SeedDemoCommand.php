@@ -24,6 +24,7 @@ final class SeedDemoCommand extends Command
     protected function configure(): void
     {
         $this->addOption('reset', null, InputOption::VALUE_NONE, 'Recréer les trajets de présentation et leurs réservations');
+        $this->addOption('clear', null, InputOption::VALUE_NONE, 'Supprimer uniquement les trajets et créneaux de présentation');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -33,6 +34,22 @@ final class SeedDemoCommand extends Command
             $output->writeln('<error>Cette commande utilise une base de développement.</error>');
 
             return Command::FAILURE;
+        }
+
+        if ($input->getOption('clear')) {
+            $this->connection->transactional(static function (Connection $db): void {
+                $recorded = $db->fetchOne('SELECT valeur FROM parametre WHERE cle = ? FOR UPDATE', [self::FIXTURE_KEY]);
+                foreach ($recorded === false ? [] : json_decode($recorded, true, flags: JSON_THROW_ON_ERROR) as $id) {
+                    $db->delete('reservation', ['trajet_id' => $id]);
+                    $db->delete('trajet', ['id' => $id]);
+                }
+                $db->executeStatement("DELETE FROM creneau_cours WHERE uid_ical LIKE 'unishare-demo-%'");
+                $db->executeStatement("DELETE FROM calendrier_ade WHERE url_ical_chiffree = '' AND NOT EXISTS (SELECT 1 FROM creneau_cours c WHERE c.calendrier_id = calendrier_ade.id)");
+                $db->delete('parametre', ['cle' => self::FIXTURE_KEY]);
+            });
+            $output->writeln('Les exemples ont été supprimés.');
+
+            return Command::SUCCESS;
         }
 
         $driver = $this->connection->fetchOne('SELECT id FROM utilisateur WHERE email = ?', ['florian.seitz@sae501.fr']);

@@ -3,6 +3,9 @@
 namespace App\Controller\Admin;
 
 use App\Security\User;
+use App\Command\SeedDemoCommand;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 use App\Service\Admin\AdminData;
 use App\Service\Admin\AdminOperationException;
 use App\Service\Admin\AdminSettings;
@@ -212,14 +215,31 @@ final class AdminController
     }
 
     #[Route('/configuration', name: 'unishare_admin_config', methods: ['GET'])]
-    public function config(Request $request, UniShareMailer $mail, AdminSettings $settings): Response
+    public function config(Request $request, UniShareMailer $mail, AdminSettings $settings, ?SeedDemoCommand $demo = null): Response
     {
         return $this->render($request, 'config', [
             'projectId' => $this->data->projectId(),
             'mailFrom' => $mail->sender(),
             'mailTransport' => $mail->transport(),
             'settings' => $settings->values(),
+            'examplesAvailable' => $demo !== null,
+            'examplesEnabled' => $demo !== null && $this->data->examplesEnabled(),
         ]);
+    }
+
+    #[Route('/configuration/exemples', name: 'unishare_admin_examples', methods: ['POST'])]
+    public function examples(Request $request, ?SeedDemoCommand $demo = null): Response
+    {
+        if ($demo === null) {
+            throw new NotFoundHttpException();
+        }
+        $this->checkToken($request, 'admin_examples');
+        $enable = $request->request->getString('action') === 'enable';
+        $result = $demo->run(new ArrayInput([$enable ? '--reset' : '--clear' => true]), new BufferedOutput());
+        $this->flash($request, $result === 0 ? 'success' : 'error', $result === 0
+            ? ($enable ? 'Les exemples sont activés.' : 'Les exemples ont été supprimés.') : 'Impossible de modifier les exemples.');
+
+        return $this->redirect('unishare_admin_config');
     }
 
     #[Route('/configuration/reglages/{section}', name: 'unishare_admin_settings_save',

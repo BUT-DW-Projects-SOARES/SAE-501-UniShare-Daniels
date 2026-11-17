@@ -9,11 +9,11 @@ body {
 body[data-theme='sombre'] {
   --ink: #F1F3F5;
   --muted: #CDD2DB;
-  --canvas: #272B33;
+  --canvas: #22252B;
   --line: #747D8C;
   --blue: color-mix(in srgb, var(--app-accent, #22398E) 30%, white);
   --blue-web: var(--blue);
-  --pale: color-mix(in srgb, var(--app-accent, #22398E) 25%, #343A46);
+  --pale: color-mix(in srgb, var(--app-accent, #22398E) 25%, #2C313B);
   --blue-line: var(--blue);
   color-scheme: dark;
 }
@@ -21,12 +21,12 @@ body {
   color: var(--ink);
   background: var(--canvas);
 }
-body[data-theme='sombre'] :is(.panel, .admin-card, .account-feedback, .desktop-nav, .desktop-signature, .mobile-toolbar, .sidebar, .site-footer, .ride-db-card, .ride-presence, .ride-day-selector, .admin-table, .admin-config, .notification-card, .presence-panel, .ride-panel) {
-  background-color: #343A46;
+body[data-theme='sombre'] :is(.panel, .admin-card, .account-feedback, .desktop-nav, .desktop-signature, .mobile-toolbar, .sidebar, .site-footer, .ride-db-card, .ride-presence, .ride-day-selector, .admin-table, .admin-config, .notification-card, .admin-nav, .presence-panel, .ride-panel) {
+  background-color: #2C313B;
   color: var(--ink);
 }
 body[data-theme='sombre'] :is(input, select, textarea, button, .link-button, summary.outline, .toast) {
-  background-color: #343A46;
+  background-color: #2C313B;
   color: var(--ink);
   border-color: var(--line);
 }
@@ -46,7 +46,7 @@ body[data-theme='sombre'] .theme-toggle {
 }
 
 body[data-theme='sombre'] :is(.calendar-date, .calendar-panel, .presence-week-title, .presence-sticky, .presence-card, .car-cabin, dialog) {
-  background: #343A46;
+  background: #2C313B;
   color: var(--ink);
 }
 body[data-theme='sombre'] .day-selector {

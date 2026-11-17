@@ -31,14 +31,14 @@ final class AdminData
                 (SELECT COUNT(*) FROM trajet WHERE statut = 'annule') AS trajets_annules,
                 (SELECT COUNT(*) FROM reservation WHERE statut = 'active') AS reservations_actives,
                 (SELECT COUNT(*) FROM notification WHERE lue_le IS NULL AND masquee_le IS NULL) AS notifications_non_lues,
-                (SELECT COUNT(*) FROM calendrier_ade) AS calendriers_total,
-                (SELECT MAX(derniere_reussite_le) FROM calendrier_ade) AS derniere_sync,
+                (SELECT COUNT(*) FROM calendrier_ade WHERE url_ical_chiffree <> '') AS calendriers_total,
+                (SELECT MAX(derniere_reussite_le) FROM calendrier_ade WHERE url_ical_chiffree <> '') AS derniere_sync,
                 (SELECT COUNT(*) FROM utilisateur
                  WHERE email_verifie_le IS NOT NULL AND approuve_le IS NOT NULL AND suspendu_le IS NULL) AS comptes_actifs,
                 (SELECT COUNT(*) FROM utilisateur
                  WHERE email_verifie_le IS NOT NULL AND approuve_le IS NULL AND suspendu_le IS NULL) AS a_approuver,
                 (SELECT COUNT(*) FROM trajet WHERE statut = 'ouvert' AND date_locale >= ?) AS trajets_a_venir,
-                (SELECT COUNT(*) FROM calendrier_ade WHERE statut_sync = 'echec') AS erreurs_ade,
+                (SELECT COUNT(*) FROM calendrier_ade WHERE url_ical_chiffree <> '' AND statut_sync = 'echec') AS erreurs_ade,
                 (SELECT COUNT(*) FROM notification) AS notifications
             SQL, [$this->today()]);
     }
@@ -70,6 +70,11 @@ final class AdminData
         }
 
         return $this->paginate($builder, $page);
+    }
+
+    public function examplesEnabled(): bool
+    {
+        return (bool) $this->connection->fetchOne("SELECT 1 FROM creneau_cours WHERE uid_ical LIKE 'unishare-demo-%' LIMIT 1");
     }
 
     public function userCalendar(int $id, int $page): ?array
