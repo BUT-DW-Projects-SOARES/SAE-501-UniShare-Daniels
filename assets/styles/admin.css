@@ -256,6 +256,11 @@
   margin: 0;
   line-height: 1.4;
 }
+.admin-table .admin-calendar-button {
+  display: flex;
+  width: fit-content;
+  margin-top: 8px;
+}
 .admin-filters > button {
   align-self: flex-end;
   flex: 0 0 auto;

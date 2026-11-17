@@ -49,10 +49,10 @@
               </td>
               <td>
                 {{ syncLabels[user.statut_sync]|default('Non configuré') }}
-                <a class="outline link-button" href="{{ path('unishare_admin_user_calendar', {id: user.id}) }}">Consulter le planning</a>
                 {% if user.derniere_reussite_le %}
                   <span class="admin-secondary">{{ (user.derniere_reussite_le ~ ' UTC')|date('d/m/Y H:i', 'Europe/Paris') }}</span>
                 {% endif %}
+                <a class="outline link-button admin-calendar-button" href="{{ path('unishare_admin_user_calendar', {id: user.id}) }}">Consulter le planning</a>
               </td>
               <td>
                 <div class="admin-actions">
