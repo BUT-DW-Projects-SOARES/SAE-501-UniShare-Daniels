@@ -4,5 +4,6 @@
 /.env.local.php
 /.env.*.local
 /config/reference.php
+/.phpunit.cache/
 /assets/vendor/
 /public/assets/

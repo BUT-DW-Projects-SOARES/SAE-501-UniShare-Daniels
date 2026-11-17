@@ -24,7 +24,7 @@ Projet de la SAÉ 501 « Développer pour le web » (BUT MMI, S5, Université de
 - **Courriel et déploiement** · Symfony Mailer avec SMTP, GitLab CI et déploiement SSH vers Plesk.
 - **Tests** · PHPUnit pour les tests unitaires et d’intégration, dont les tests d’insertion en base.
 
-Symfony, Twig, l’interface HTML/CSS/JavaScript, les ressources Unistra, Mailer et la configuration GitLab CI sont déjà en place. Doctrine et les migrations gèrent le schéma initial. L’authentification sur la base et PHPUnit restent à intégrer.
+Symfony, Twig, l’interface HTML/CSS/JavaScript, les ressources Unistra, Mailer et la configuration GitLab CI sont déjà en place. Doctrine et les migrations gèrent le schéma initial. PHPUnit couvre le rendu de session et les insertions sur la base de test. L’authentification sur la base reste à intégrer.
 
 ## Structure du projet
 
@@ -109,7 +109,7 @@ Une fois connecté avec le profil de démonstration, ouvrir **Admin** depuis la 
 
 La CI contrôle la configuration Composer, le démarrage de Symfony, les routes de test, le transport mail de test et la syntaxe JavaScript. Elle tourne sur les merge requests et la branche par défaut.
 
-Le job de déploiement reprend le principe du projet de gestion de projets. Il synchronise le code et relance le script serveur en SSH. Le script installe Composer, renouvelle le cache Symfony, installe les dépendances de l’import map et compile les assets avant de publier le docroot. La cible applicative est `app-sae501-unishare`, et le point d’entrée public se trouve dans `httpdocs/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1`. Le job préserve les fichiers d’environnement déjà présents sur Plesk. Il vérifie en HTTP la recherche et sa feuille de style avant d’écrire `.deployed-sha`. Les étapes et les échecs sont journalisés dans `app-sae501-unishare/deploy.log`.
+Le job de déploiement reprend le principe du projet de gestion de projets. Il synchronise le code et relance le script serveur en SSH. Le script installe Composer, renouvelle le cache Symfony, installe les dépendances de l’import map et compile les assets et applique les migrations sur la base UniShare avant de publier le docroot. La cible applicative est `app-sae501-unishare`, et le point d’entrée public se trouve dans `httpdocs/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1`. Le job préserve les fichiers d’environnement déjà présents sur Plesk. Il vérifie en HTTP la recherche et sa feuille de style avant d’écrire `.deployed-sha`. Les étapes et les échecs sont journalisés dans `app-sae501-unishare/deploy.log`.
 
 Configurer dans le **dépôt principal UniShare** :
 
@@ -122,17 +122,18 @@ Le déploiement se lance après les tests sur la branche par défaut du dépôt 
 
 ```sh
 composer validate --strict
+php bin/phpunit
 php tests/smoke.php
 node --check assets/js/app.js
 ```
 
 La CI vérifie également le transport Symfony Mailer avec `null://null`. Elle ne contacte aucun serveur SMTP pour ce test.
 
-La suite PHPUnit à ajouter couvrira deux niveaux.
+Le job CI crée `unishare_test`, applique les migrations et lance PHPUnit. En local, renseigner le même `DATABASE_URL` de développement dans `.env.test.local`, puis lancer `php bin/console doctrine:database:create --env=test --if-not-exists` et `php bin/console doctrine:migrations:migrate --env=test --no-interaction`. Doctrine ajoute le suffixe `_test`. La suite couvre deux niveaux.
 
 | Test | Cas à couvrir |
 | --- | --- |
-| Unitaire | Calcul de compatibilité, temps d’attente et classement des trajets |
+| Unitaire | Génération et réutilisation du jeton de session sur la page de connexion |
 | Intégration avec MySQL / MariaDB | Appliquer les migrations sur une base de test, insérer un trajet et une réservation, relire les données et vérifier le nombre de places disponibles |
 
 ## Liens utiles

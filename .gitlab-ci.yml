@@ -48,6 +48,7 @@ test:
     - php bin/console lint:twig templates
     - php bin/console doctrine:database:create --if-not-exists --no-interaction
     - php bin/console doctrine:migrations:migrate --no-interaction
+    - php bin/phpunit
     - php tests/smoke.php
     - php bin/console mailer:test recipient@example.invalid --from=unishare@example.invalid
     - APP_ENV=prod APP_DEBUG=0 php bin/console asset-map:compile --no-interaction
