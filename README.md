@@ -19,7 +19,7 @@ UniShare reprend la logique métier, l’organisation des dossiers, les commande
 
 Le calendrier et Mes trajets lisent les données MariaDB. Les propositions et réservations sont contrôlées côté serveur. Un verrou sur le trajet protège la dernière place disponible, et chaque sens se réserve séparément. Les événements importants génèrent une notification et un e-mail si le compte a activé ce canal.
 
-L’import iCal ADE conserve chaque bloc de cours et regroupe la présence par date Europe/Paris. La version initiale reconnaît Haguenau dans le champ LOCATION des événements. Le libellé des salles reste à confirmer sur des exports couvrant tous les locaux de l’IUT. La fenêtre importée couvre le mois précédent et les six mois suivants.
+L’import iCal ADE conserve chaque bloc de cours et regroupe la présence par date Europe/Paris. Il reconnaît le nom Haguenau et les codes courts de salles déjà identifiés dans les exports ADE. Les lieux vides ou inconnus ne permettent pas de déduire une présence sur site ; la liste reste à compléter pour couvrir tous les locaux. La fenêtre importée couvre le mois précédent et les six mois suivants.
 
 ### Technologies
 
@@ -31,6 +31,8 @@ L’import iCal ADE conserve chaque bloc de cours et regroupe la présence par d
 - **Tests** · PHPUnit pour les tests unitaires et d’intégration, dont les tests d’insertion en base.
 
 Doctrine gère les connexions et les migrations MariaDB. Symfony Security vérifie les comptes et les habilitations. Les migrations servent de référence à `docs/sql/schema.sql`.
+
+La structure reprend les domaines de Gestion de projets, mais la reprise technique n’est pas encore complète : l’accès métier utilise DBAL, et les formulaires et interactions utilisent des modules natifs. Doctrine ORM, Bootstrap 5 et Stimulus annoncés au cahier des charges restent à intégrer. L’administration est aussi plus regroupée dans `AdminData`, et la purge périodique des inscriptions expirées de la référence n’est pas encore reprise.
 
 ## Structure du projet
 
@@ -137,7 +139,7 @@ Le compte Admin ouvre la section **Admin**. Les rubriques Général, Sécurité,
 
 ## Import ADE et compatibilité
 
-Les exports iCal sont lus en Europe/Paris puis stockés en UTC. Les événements annulés ou sans heure sont ignorés. Les lieux contenant Haguenau sont retenus ; les événements traversant minuit sont découpés par jour civil local. Une synchronisation réussie remplace les créneaux de ce compte ; un échec conserve le dernier import et affiche une erreur.
+Les exports iCal sont lus en Europe/Paris puis stockés en UTC. Les événements annulés ou sans heure sont ignorés. Les lieux contenant Haguenau et les codes de salles reconnus sont retenus ; les événements traversant minuit sont découpés par jour civil local. Une synchronisation réussie remplace les créneaux de ce compte ; un échec conserve le dernier import et affiche une erreur.
 
 Pour chaque jour et chaque enseignant, la première heure de cours et la dernière fin de cours déterminent la présence globale. Les intervalles de cours restent conservés séparément en base et affichés en texte. La frise continue entre le début et la fin correspond à la demande visuelle du groupe.
 

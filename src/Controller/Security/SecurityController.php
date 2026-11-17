@@ -65,7 +65,10 @@ final class SecurityController
             } elseif (!$this->isValidEmail($email)) {
                 $error = 'Saisissez une adresse e-mail valide.';
             } elseif (!$this->isValidPassword($password)) {
-                $error = 'Choisissez un mot de passe d’au moins 12 caractères et de 72 octets au maximum.';
+                $error = sprintf(
+                    'Choisissez un mot de passe d’au moins %d caractères et de 72 octets au maximum.',
+                    $this->settings->integer('password_min_length', 12),
+                );
             } else {
                 $registration->register($email, $firstName, $lastName, $adeIdentifier, $password);
                 $request->getSession()->getFlashBag()->add('registration_submitted', true);
