@@ -11,7 +11,7 @@
     <meta name="turbo-cache-control" content="no-cache">
     {{ importmap('app') }}
   </head>
-  <body>
+  <body data-theme="{{ platformTheme|default('clair') }}" style="--app-accent: {{ platformColor|default('#22398E') }};">
     {% block shell %}
     {% endblock %}
   </body>

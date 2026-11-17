@@ -2,26 +2,42 @@
 
 namespace App\Service\Common;
 
+use App\Security\User;
+use App\Service\Admin\AdminSettings;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Twig\Environment;
 
 final class PageView
 {
-    public function __construct(private readonly Environment $twig)
-    {
+    public function __construct(
+        private readonly Environment $twig,
+        private readonly Security $security,
+        private readonly ?AdminSettings $settings = null,
+    ) {
     }
 
     public function render(Request $request, string $template, array $context = []): Response
     {
-        $session = $request->getSession();
-        $signedIn = (bool) $session->get('demo_signed_in');
-        $token = $session->get('demo_token');
-        if (!$token && ($signedIn || $template === 'security/login')) {
-            $token = bin2hex(random_bytes(32));
-            $session->set('demo_token', $token);
+        $user = $this->security->getUser();
+        $signedIn = $user instanceof User;
+        $theme = $signedIn ? $user->getThemePreference() : null;
+        $theme ??= $request->cookies->get('unishare_theme');
+        $theme = in_array($theme, ['clair', 'sombre'], true) ? $theme : 'clair';
+        $response = new Response($this->twig->render($template.'.html.twig', [
+            'signedIn' => $signedIn,
+            'platformName' => $this->settings?->text('platform_name') ?? 'UniShare',
+            'platformTheme' => $theme,
+            'platformColor' => $this->settings?->text('mail_couleur') ?? '#22398E',
+            'passwordMinimum' => $this->settings?->integer('password_min_length', 12) ?? 12,
+            'accountName' => $signedIn ? $user->getFullName() : null,
+        ] + $context));
+        if ($signedIn) {
+            $response->setPrivate();
+            $response->headers->addCacheControlDirective('no-store');
         }
 
-        return new Response($this->twig->render($template.'.html.twig', ['signedIn' => $signedIn, 'accountName' => $signedIn ? 'Alex Renard' : null, 'token' => $token] + $context));
+        return $response;
     }
 }

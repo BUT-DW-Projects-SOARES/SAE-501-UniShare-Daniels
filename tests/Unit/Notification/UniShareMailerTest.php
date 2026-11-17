@@ -1,0 +1,90 @@
+<?php
+
+namespace App\Tests\Unit\Notification;
+
+use App\Service\Notification\UniShareMailer;
+use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\MailerInterface;
+use Symfony\Component\Mime\Email;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Routing\RequestContext;
+use Twig\Environment;
+use Twig\Loader\FilesystemLoader;
+
+final class UniShareMailerTest extends TestCase
+{
+    public function testProductionLinksUseTheCanonicalHostAndApplicationSubdirectory(): void
+    {
+        $router = $this->createMock(UrlGeneratorInterface::class);
+        $router->expects(self::once())->method('generate')
+            ->with('unishare_verify_email', ['token' => 'fixture-token'])
+            ->willReturn('/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1/validation/fixture-token');
+        $context = new RequestContext();
+        $context->setBaseUrl('/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1');
+        $context->setHost('untrusted-host.example');
+        $router->method('getContext')->willReturn($context);
+
+        $mail = $this->service($this->createStub(MailerInterface::class), $router);
+        self::assertSame(
+            'https://soares.etu.mmi-unistra.fr/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1/validation/fixture-token',
+            $mail->link('unishare_verify_email', ['token' => 'fixture-token']),
+        );
+    }
+
+    public function testMailContainsTheIutLayoutAnEscapedBodyAndAnAccessibleTextVersion(): void
+    {
+        $transport = $this->createMock(MailerInterface::class);
+        $transport->expects(self::once())->method('send')->with(self::callback(static function (Email $mail): bool {
+            self::assertSame('recipient@example.invalid', $mail->getTo()[0]->getAddress());
+            self::assertSame('sender@example.invalid', $mail->getFrom()[0]->getAddress());
+            self::assertStringContainsString('IUT Haguenau', $mail->getHtmlBody());
+            self::assertStringContainsString('Université de Strasbourg', $mail->getHtmlBody());
+            self::assertStringNotContainsString('<script>', $mail->getHtmlBody());
+            self::assertStringContainsString('&lt;script&gt;', $mail->getHtmlBody());
+            self::assertStringContainsString('https://example.invalid/confirmation', $mail->getTextBody());
+            self::assertStringContainsString('Confirmer', $mail->getHtmlBody());
+
+            return true;
+        }));
+
+        $mail = $this->service($transport, $this->createStub(UrlGeneratorInterface::class));
+        self::assertTrue($mail->send('recipient@example.invalid', 'Confirmation', '<script>test</script>', 'https://example.invalid/confirmation', 'Confirmer'));
+    }
+
+    public function testProductionRefusesTheNullTransport(): void
+    {
+        $transport = $this->createMock(MailerInterface::class);
+        $transport->expects(self::never())->method('send');
+        $mail = $this->service($transport, $this->createStub(UrlGeneratorInterface::class), 'null://null');
+        self::assertFalse($mail->send('recipient@example.invalid', 'Test', 'Message'));
+    }
+
+    public function testTransportFailureReturnsFalse(): void
+    {
+        $transport = $this->createMock(MailerInterface::class);
+        $transport->method('send')->willThrowException(new TransportException('Fixture transport failure'));
+        $mail = $this->service($transport, $this->createStub(UrlGeneratorInterface::class));
+        self::assertFalse($mail->send('recipient@example.invalid', 'Test', 'Message'));
+    }
+
+    private function service(MailerInterface $transport, UrlGeneratorInterface $router, string $dsn = 'smtp://smtp.example.invalid'): UniShareMailer
+    {
+        $database = $this->createStub(Connection::class);
+        $database->method('fetchOne')->willReturn(false);
+
+        return new UniShareMailer(
+            $transport,
+            $database,
+            new NullLogger(),
+            $router,
+            new Environment(new FilesystemLoader(dirname(__DIR__, 3).'/templates'), ['autoescape' => 'html']),
+            'sender@example.invalid',
+            $dsn,
+            'https://soares.etu.mmi-unistra.fr/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1',
+            'prod',
+        );
+    }
+}

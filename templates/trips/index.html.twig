@@ -1,24 +1,32 @@
 {% extends 'base.html.twig' %}
 {% block title %}Mes trajets · UniShare{% endblock %}
 {% block content %}
-  <section id="trips">
-    <div class="intro">
-      <h1>Mes trajets</h1>
+  <section id="trips" class="ride-db-page" aria-labelledby="trips-title">
+    <div class="intro trips-intro">
+      <div><h1 id="trips-title">Mes trajets</h1><p class="route">Rotonde P+R ↔ IUT de Haguenau</p></div>
+      <a class="outline link-button" href="{{ path('unishare_calendar') }}">Voir le calendrier</a>
     </div>
-    <h2 class="subhead">Mes réservations et propositions</h2>
-    <div id="mine">
+    <div class="trips-layout">
+      <section aria-labelledby="active-trips-title">
+        <h2 id="active-trips-title">Réservations et propositions</h2>
+        <div class="ride-db-list">
+          {% for ride in active %}
+            {% include 'trips/_card.html.twig' with {ride: ride, calendar: false} %}
+          {% else %}
+            <p>Vous n’avez aucun trajet actif. Ouvrez le calendrier pour rejoindre un covoiturage ou proposer votre voiture.</p>
+          {% endfor %}
+        </div>
+      </section>
+      <section aria-labelledby="history-title">
+        <h2 id="history-title">Historique des trajets</h2>
+        <div class="ride-db-list">
+          {% for ride in history %}
+            {% include 'trips/_card.html.twig' with {ride: ride, history: true, calendar: false} %}
+          {% else %}
+            <p>Aucun trajet dans votre historique.</p>
+          {% endfor %}
+        </div>
+      </section>
     </div>
-    <p class="empty" id="empty-trips">Vous n’avez aucun trajet. <a href="{{ path('unishare_calendar') }}">Voir le calendrier</a>
-    </p>
-    <h2 class="subhead">Historique de démonstration</h2>
-    <article class="ride">
-      <h3>Sophie Weber</h3>
-      <p>Jeudi 12 novembre · Passager</p>
-      <p>Départ de Rotonde <strong>7 h 30</strong>
-      </p>
-    </article>
   </section>
-{% endblock %}
-{% block dialogs %}
-  {% include 'calendar/_dialogs.html.twig' %}
 {% endblock %}

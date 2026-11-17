@@ -97,10 +97,18 @@
 .interface-icon {
   display: inline-flex;
   align-items: center;
-  vertical-align: -0.08em;
+  justify-content: center;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  font-size: 20px;
+  line-height: 1;
+  vertical-align: middle;
 }
 .interface-icon .us {
   display: none;
+  font-size: inherit;
+  line-height: 1;
 }
 .unistra-symbol-ready .interface-icon .us {
   display: inline-block;
@@ -163,6 +171,28 @@
   font-size: 1rem;
   font-weight: 700;
 }
+.auth-page {
+  width: min(100%, 30rem);
+  margin-inline: auto;
+}
+.auth-page .intro,
+.auth-links {
+  text-align: center;
+}
+.auth-error {
+  color: var(--orange);
+}
+.auth-form {
+  display: grid;
+  gap: 0.5rem;
+}
+.auth-form input:not([type='hidden']) {
+  min-width: 0;
+  min-height: 44px;
+  margin-bottom: 0.5rem;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+}
 .login-button {
   width: 100%;
   gap: 0.35rem;
@@ -177,10 +207,20 @@
   }
 }
 .service {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em;
   color: white;
   font-size: clamp(1.25rem, 2.25vw, 2rem);
   font-weight: 700;
   text-decoration: none;
+}
+.service .interface-icon {
+  display: none;
+}
+.unistra-symbol-ready .service .interface-icon {
+  display: inline-flex;
 }
 @media (hover: hover) {
   .signature:hover :is(strong, .signature-row:nth-child(2) > :last-child, .signature-university) {
@@ -375,17 +415,46 @@ body:has(.app-shell:not(.sidebar-collapsed)) .footer-top {
     align-items: center;
     padding-inline: 8px;
   }
-  .mobile-toolbar .service {
+  .mobile-brand {
     grid-column: 2;
+    display: grid;
+    justify-items: center;
+    min-width: 0;
+    padding-block: 5px;
+  }
+  .mobile-account-actions {
+    display: flex;
+    align-items: center;
+  }
+  .mobile-account-actions .topbar-action {
+    width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+  .mobile-toolbar .service {
     color: var(--ink);
     font-size: clamp(1.125rem, 3vw, 1.5rem);
   }
   .mobile-toolbar .topbar-actions {
     grid-column: 3;
+    display: flex;
+    align-items: center;
+    gap: 0;
   }
-  .mobile-toolbar .account-name {
-    font-size: 0.875rem;
+  .mobile-toolbar .topbar-action-label { display: none; }
+  .mobile-toolbar :is(.topbar-action, .notification-link, .site-search > summary, #menu-toggle) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    margin: 0;
+    box-sizing: border-box;
   }
+  .mobile-toolbar :is(.logout-form, .mobile-account-actions) { gap: 0; margin: 0; }
   .topbar .masthead {
     grid-template-columns: 1fr;
   }
@@ -556,26 +625,99 @@ body:has(.app-shell:not(.sidebar-collapsed)) .footer-top {
 .sticky-logout .account-name {
   font-size: 1rem;
 }
-.account-short-name {
-  display: none;
+
+.profile-icon {
+  display: grid;
+  width: 18px;
+  height: 19px;
+  justify-items: center;
+  align-content: center;
 }
-@media (max-width: 575.98px) {
-  .mobile-toolbar .logout-form {
-    gap: 2px;
-  }
-  .mobile-toolbar .account-name {
-    font-size: 0.75rem;
-  }
+.profile-icon::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
 }
-@media (max-width: 374px) {
-  .mobile-toolbar .account-full-name {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .mobile-toolbar .account-short-name {
-    display: inline;
-  }
+.profile-icon::after {
+  content: '';
+  width: 16px;
+  height: 8px;
+  margin-top: 2px;
+  border: 1.5px solid currentColor;
+  border-radius: 8px 8px 2px 2px;
+}
+
+.account-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.account-avatar {
+  display: inline-block;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.person {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.person-initials {
+  display: inline-flex;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  justify-content: center;
+  align-items: center;
+  border-radius: 50%;
+  font-size: 0.75rem;
+  color: white;
+  background: #22398E;
+}
+
+.theme-form {
+  display: inline-flex;
+  margin: 0;
+  align-items: stretch;
+}
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--blue);
+  font-size: 20px;
+}
+.theme-toggle > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  font-size: 20px;
+  line-height: 1;
+}
+.desktop-nav .theme-toggle {
+  height: 100%;
+}
+.theme-form-menu .theme-toggle {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 12px;
+  font: inherit;
+  padding: 14px;
+}
+.theme-form-menu {
+  display: flex;
+  width: 100%;
 }

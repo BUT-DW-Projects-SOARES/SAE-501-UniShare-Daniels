@@ -3,7 +3,7 @@
 
 ## UniShare (SAE 501)
 
-Plateforme web de covoiturage des enseignants (Rotonde P+R ↔ IUT de Haguenau). SAE 501 BUT MMI, Université de Strasbourg. Symfony 7.4, PHP ≥ 8.2, Twig, AssetMapper et Turbo. Les données de démonstration restent dans le navigateur. Sujet, cahier des charges, maquettes (Figma) et backlog (Trello) : section « Liens utiles » du README.
+Plateforme web de covoiturage des enseignants (Rotonde P+R ↔ IUT de Haguenau). SAE 501 BUT MMI, Université de Strasbourg. Symfony 7.4, PHP ≥ 8.2, Twig, AssetMapper et Turbo. Les comptes, profils, notifications, réglages et trajets sont stockés dans MariaDB. Les trois comptes de présentation sont créés par app:seed-users. Sujet, cahier des charges, maquettes (Figma) et backlog (Trello) : section « Liens utiles » du README.
 
 ## Policy
 
@@ -16,11 +16,11 @@ Plateforme web de covoiturage des enseignants (Rotonde P+R ↔ IUT de Haguenau).
   - Cahier des charges et sujet de la SAÉ 501 UniShare, liens dans le README
   - its companions : userflows dans Miro, personas dans Canva, maquettes dans Figma
 
-- Routes : `/` (accueil), `/calendrier`, `/trajets`, `/compte`, `/connexion` et `/deconnexion`, `/aide`, `/plan-du-site`, `/mentions-legales`, `/credits`, `/recherche`.
-- Structure du code : `src/Controller/` en `Home/` (accueil et covoiturage), `Security/` et `Site/` ; `src/Service/Common/` pour le rendu commun ; Twig avec `base.html.twig`, `layout.html.twig` et un dossier par domaine ; JS dans `assets/js/` (entrée `app.js` + `core/` + `features/`), CSS découpé en partiels par zone dans `assets/styles/` importés depuis l’entrée.
+- Routes : `/` (accueil), `/calendrier`, `/trajets`, `/compte`, `/connexion` et `/deconnexion`, `/aide`, `/plan-du-site`, `/mentions-legales`, `/credits`, `/recherche` et `/admin/*` (gestion des données et réglages).
+- Structure du code : `src/Controller/` en `Home/` (accueil et covoiturage), `Security/`, `Site/` et `Admin/` ; `src/Service/Common/` pour le rendu commun ; Twig avec `base.html.twig`, `layout.html.twig` et un dossier par domaine ; JS dans `assets/js/` (entrée `app.js` + `core/` + `features/`), CSS découpé en partiels par zone dans `assets/styles/` importés depuis l’entrée.
 - Référence du modèle de données : caler les futures entités et migrations sur le schéma UniShare validé par le groupe.
-- Sécurité : les routes calendrier, trajets et compte nécessitent une session de démonstration. Les formulaires de connexion et déconnexion contrôlent un token CSRF de session. Le profil Alex est fictif. L’inscription et les comptes réels nécessitent Symfony Security et la base UniShare.
-- Scripts de déploiement : `deploy/`. CI/CD classique (job CI « deploy » : rsync du code vers Plesk, puis `deploy.sh` en SSH : Composer / cache / AssetMapper / docroot). Cible `app-sae501-unishare`. Conserver les secrets SMTP et SSH dans les variables protégées ou hors dépôt.
+- Sécurité : Symfony Security contrôle les comptes actifs et les rôles en base. L’inscription confirme le courriel puis attend l’approbation admin. Les formulaires modifiant des données vérifient un jeton CSRF. Les photos et les liens ADE du profil restent privés.
+- Scripts de déploiement : `deploy/`. CI/CD classique (job CI « deploy » : rsync du code vers Plesk, puis `deploy.sh` en SSH : Composer / migrations / comptes / cache / AssetMapper / docroot). Cible `app-sae501-unishare`. Conserver les secrets SMTP et SSH dans les variables protégées ou hors dépôt.
 
 ## Running and verifying
 
@@ -42,3 +42,9 @@ Plateforme web de covoiturage des enseignants (Rotonde P+R ↔ IUT de Haguenau).
 Indenter les fichiers selon les conventions du projet. Utiliser des fichiers CSS et JavaScript séparés. Réserver le tiret court aux textes, commentaires et documents.
 
 Convention groupe (2026-10-19) : dans les commentaires et docblocks du code, jamais de long tiret ; phrases courtes, ponctuation simple (deux-points, virgule, parenthèses). Pas de mentions de specs (type « spec-admin-config ») dans les commentaires. Commentaires très courts : 1 à 2 lignes max par commentaire, docblock de classe en 1 phrase, on supprime ce qui reprend le code ou l'évidence, on garde uniquement le « pourquoi » non évident (RGPD, sécurité, piège ORM). Typographie dans les commentaires : guillemets droits ("), jamais de guillemets français (« ») ; pas d'espace avant ; ni avant , (un ; ou une virgule selon le cas) ; pas de points de suspension (…).
+
+## Référence technique obligatoire
+
+Le projet de gestion de projets collaboratifs est la référence d’UniShare pour la logique métier, l’organisation des dossiers, les règles d’implémentation, l’authentification, les actions d’administration, les notifications, les tests et la CI/CD. Avant de créer ou modifier une fonctionnalité, examiner son équivalent dans Gestion de projets et reprendre son principe, sa structure et ses commandes quand ils s’appliquent. Le cahier des charges et les demandes explicites du groupe déterminent les adaptations propres au covoiturage.
+
+Le visuel UniShare suit la charte de l’IUT de Haguenau et de l’Université de Strasbourg. Conserver cette charte pour les écrans adaptés depuis Gestion de projets. Rédiger chaque nouveau commit UniShare avec l’identité Git « SOARES DANIELS » du dépôt Daniels.

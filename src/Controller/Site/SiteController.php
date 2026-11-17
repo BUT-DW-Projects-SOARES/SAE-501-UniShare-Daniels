@@ -4,13 +4,14 @@ namespace App\Controller\Site;
 
 use App\Service\Common\PageView;
 use Normalizer;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
 final class SiteController
 {
-    public function __construct(private readonly PageView $view)
+    public function __construct(private readonly PageView $view, private readonly Security $security)
     {
     }
 
@@ -36,15 +37,18 @@ final class SiteController
             ['route' => 'unishare_credits', 'title' => 'Crédits', 'description' => 'L’équipe du projet et l’identité graphique Unistra.'],
         ];
 
-        if ($request->getSession()->get('demo_signed_in')) {
+        if ($this->security->getUser() !== null) {
             array_push(
                 $pages,
                 ['route' => 'unishare_calendar', 'title' => 'Calendrier', 'description' => 'Présences, horaires, compatibilité, covoiturages et places disponibles.'],
+                ['route' => 'unishare_notifications', 'title' => 'Notifications', 'description' => 'Messages personnels, inscriptions et annulations de covoiturages.'],
                 ['route' => 'unishare_trips', 'title' => 'Mes trajets', 'description' => 'Réservations, propositions et historique des trajets.'],
                 ['route' => 'unishare_account', 'title' => 'Mon compte', 'description' => 'Profil enseignant, import du planning ADE par iCal et notifications.'],
             );
         } else {
-            $pages[] = ['route' => 'unishare_login', 'title' => 'Connexion', 'description' => 'Se connecter à UniShare avec le profil de démonstration.'];
+            $pages[] = ['route' => 'unishare_register', 'title' => 'Inscription', 'description' => 'Créer un compte enseignant et confirmer son adresse e-mail.'];
+            $pages[] = ['route' => 'unishare_password_forgotten', 'title' => 'Mot de passe oublié', 'description' => 'Recevoir un lien pour réinitialiser son mot de passe.'];
+            $pages[] = ['route' => 'unishare_login', 'title' => 'Connexion', 'description' => 'Se connecter à son compte UniShare.'];
         }
 
         $results = $terms ? array_filter($pages, function (array $page) use ($terms): bool {

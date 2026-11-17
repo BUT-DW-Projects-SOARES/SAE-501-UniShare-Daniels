@@ -6,13 +6,64 @@
   <span class="signature-university">Université de Strasbourg</span>
   </span>
 {% endmacro %}
-{% macro logout(token, id, accountName, compact = false) %}
-  <form class="{{ compact ? 'sticky-logout' : 'logout-form' }}" action="{{ path('unishare_logout') }}" method="post">
-    <input type="hidden" name="token" value="{{ token }}">
-    <span class="account-name" title="{{ accountName }}">
-      <span class="account-full-name">{{ accountName }}</span>
-      <span class="account-short-name" aria-hidden="true">{{ accountName|split(' ')|first }}</span>
+{% macro service_link(platformName = 'UniShare') %}
+  <a class="service" href="{{ path('unishare_home') }}">
+    <span class="interface-icon" aria-hidden="true"><span class="us us-bus-sm"></span></span>
+    {{ platformName }}
+  </a>
+{% endmacro %}
+
+{% macro admin_link(currentRoute, desktop = false) %}
+  <a{% if desktop %} class="admin-link"{% endif %} href="{{ path('unishare_admin') }}"{% if currentRoute starts with 'unishare_admin' %} aria-current="page"{% endif %}>
+    <span class="interface-icon" aria-hidden="true">
+      <span class="us us-head-side-gear"></span>
+      <span class="icon-fallback">&#9881;</span>
     </span>
+    Admin
+  </a>
+{% endmacro %}
+
+{% macro notification_link(currentRoute, unread, placement) %}
+  <a class="notification-link notification-link-{{ placement }}" href="{{ path('unishare_notifications') }}"
+    aria-label="{{ unread > 0 ? 'Notifications (' ~ unread ~ (unread == 1 ? ' non lue)' : ' non lues)') : 'Notifications' }}"
+    title="Notifications"{% if currentRoute == 'unishare_notifications' %} aria-current="page"{% endif %}>
+    <span class="notification-icon" aria-hidden="true">&#128276;&#65038;
+      {% if unread > 0 and placement != 'menu' %}
+        <span class="notification-count">{{ unread > 99 ? '99+' : unread }}</span>
+      {% endif %}
+    </span>
+    {% if placement == 'menu' %}
+      <span>Notifications</span>
+      {% if unread > 0 %}
+        <span class="notification-count" aria-hidden="true">{{ unread > 99 ? '99+' : unread }}</span>
+      {% endif %}
+    {% endif %}
+  </a>
+{% endmacro %}
+
+{% macro theme_button(theme, target, menu = false) %}
+  <form class="theme-form{{ menu ? ' theme-form-menu' : '' }}" action="{{ path('unishare_theme') }}" method="post">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token('theme') }}">
+    <input type="hidden" name="theme" value="{{ theme == 'sombre' ? 'clair' : 'sombre' }}">
+    <input type="hidden" name="target" value="{{ target }}">
+    <button type="submit" class="theme-toggle" title="{{ theme == 'sombre' ? 'Passer au thème clair' : 'Passer au thème sombre' }}" aria-label="{{ theme == 'sombre' ? 'Passer au thème clair' : 'Passer au thème sombre' }}">
+      <span aria-hidden="true">{{ theme == 'sombre' ? '☀' : '☾' }}</span>
+      {% if menu %}<span>{{ theme == 'sombre' ? 'Thème clair' : 'Thème sombre' }}</span>{% endif %}
+    </button>
+  </form>
+{% endmacro %}
+
+{% macro logout(id, accountName, compact = false, showName = true) %}
+  <form class="{{ compact ? 'sticky-logout' : 'logout-form' }}" action="{{ path('unishare_logout') }}" method="post">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+    {% if showName %}
+      <span class="account-name" title="{{ accountName }}">
+        {% if app.user.hasAvatar %}
+          <img class="account-avatar" src="{{ path('unishare_account_avatar', {id: app.user.id}) }}" alt="" width="32" height="32">
+        {% endif %}
+        {{ accountName }}
+      </span>
+    {% endif %}
     <button type="submit" class="topbar-action" id="{{ id }}" aria-label="Se déconnecter" title="Se déconnecter">
       <span class="interface-icon" aria-hidden="true">
         <span class="us us-logout"></span>
@@ -25,10 +76,24 @@
   </form>
 {% endmacro %}
 
-{% macro header_actions(signedIn, token, accountName, currentRoute, mobile = false) %}
+{% macro header_actions(signedIn, accountName, currentRoute, mobile = false, unread = 0) %}
   <div class="topbar-actions">
     {% if signedIn %}
-      {{ _self.logout(token, mobile ? 'mobile-logout' : 'logout', accountName) }}
+      {% if mobile %}
+        {{ _self.notification_link(currentRoute, unread, 'mobile') }}
+        <div class="mobile-account-actions">
+          <a class="topbar-action" href="{{ path('unishare_account') }}" aria-label="Mon compte" title="Mon compte"{% if currentRoute == 'unishare_account' %} aria-current="page"{% endif %}>
+            {% if app.user.hasAvatar %}
+              <img class="account-avatar" src="{{ path('unishare_account_avatar', {id: app.user.id}) }}" alt="" width="32" height="32">
+            {% else %}
+              <span class="profile-icon" aria-hidden="true"></span>
+            {% endif %}
+          </a>
+          {{ _self.logout('mobile-logout', accountName, false, false) }}
+        </div>
+      {% else %}
+        {{ _self.logout('logout', accountName) }}
+      {% endif %}
     {% elseif currentRoute != 'unishare_login' %}
       <a class="topbar-action" href="{{ path('unishare_login') }}" id="{{ mobile ? 'mobile-login' : 'header-login' }}" aria-label="Se connecter" title="Se connecter">
         <span class="interface-icon" aria-hidden="true">
@@ -46,23 +111,26 @@
 
 {% block shell %}
   <a class="skip" href="#app">Aller au contenu</a>
-  <div class="app-shell sidebar-collapsed" id="app-shell">
+  <div class="app-shell sidebar-collapsed" id="app-shell"{% if signedIn %} data-account-id="{{ app.user.id }}" data-demo-account="{{ app.user.demoAccount ? 'true' : 'false' }}"{% endif %}>
     {% set currentRoute = app.request.attributes.get('_route') %}
+    {% set unreadNotifications = signedIn ? notification_badge(app.user) : 0 %}
     <div class="mobile-toolbar">
-      <button type="button" id="menu-toggle" aria-expanded="false" aria-controls="main-nav" aria-label="Ouvrir le menu UniShare"{% if not signedIn or currentRoute == 'unishare_login' %} hidden{% endif %}>
+      <button type="button" id="menu-toggle" aria-expanded="false" aria-controls="main-nav" aria-label="Ouvrir le menu UniShare">
         <span class="interface-icon" aria-hidden="true">
           <span class="us us-bars"></span>
           <span class="icon-fallback mobile-menu-bars"></span>
         </span>
       </button>
-      <a class="service" href="{{ path('unishare_home') }}">UniShare</a>
-      {{ _self.header_actions(signedIn, token, accountName, currentRoute, true) }}
+      <div class="mobile-brand">
+        {{ _self.service_link(platformName) }}
+      </div>
+      {{ _self.header_actions(signedIn, accountName, currentRoute, true, unreadNotifications) }}
     </div>
     <header class="topbar" tabindex="-1">
       <div class="wrap masthead">
         <a class="signature" href="{{ path('unishare_home') }}" aria-label="UniShare · Accueil">{{ _self.iut_signature() }}</a>
-        <a class="service" href="{{ path('unishare_home') }}">UniShare</a>
-        {{ _self.header_actions(signedIn, token, accountName, currentRoute) }}
+        {{ _self.service_link(platformName) }}
+        {{ _self.header_actions(signedIn, accountName, currentRoute) }}
       </div>
     </header>
     <div class="desktop-header">
@@ -70,6 +138,17 @@
         <div class="wrap">
           {% include 'partials/_nav_links.html.twig' with {desktop: true} %}
           {% include 'partials/_search.html.twig' with {placement: 'desktop'} %}
+          {% if signedIn %}
+            <div class="notification-nav-actions">
+              {{ _self.notification_link(currentRoute, unreadNotifications, 'desktop') }}
+              {{ _self.theme_button(platformTheme, app.request.requestUri) }}
+              {% if is_granted('ROLE_ADMIN') %}
+                {{ _self.admin_link(currentRoute, true) }}
+              {% endif %}
+            </div>
+          {% else %}
+            {{ _self.theme_button(platformTheme, app.request.requestUri) }}
+          {% endif %}
         </div>
       </nav>
       <div class="desktop-signature">
@@ -78,7 +157,7 @@
           <strong aria-hidden="true">Haguenau</strong>
           <span aria-hidden="true">Institut universitaire de technologie</span>
           {% if signedIn %}
-            {{ _self.logout(token, 'sticky-logout', accountName, true) }}
+            {{ _self.logout('sticky-logout', accountName, true) }}
           {% endif %}
         </div>
       </div>
@@ -97,10 +176,18 @@
         </div>
         <nav class="main-menu" id="main-nav" aria-label="Navigation principale">
           {% include 'partials/_nav_links.html.twig' %}
+          {% if signedIn %}
+            {{ _self.notification_link(currentRoute, unreadNotifications, 'menu') }}
+            {{ _self.theme_button(platformTheme, app.request.requestUri, true) }}
+            {% if is_granted('ROLE_ADMIN') %}
+              {{ _self.admin_link(currentRoute) }}
+            {% endif %}
+          {% else %}
+            {{ _self.theme_button(platformTheme, app.request.requestUri, true) }}
+          {% endif %}
         </nav>
       </aside>
       <main class="wrap" id="app" tabindex="-1">
-        <p class="demo">Données de démonstration</p>
         {% block content %}
         {% endblock %}
         <p role="status" id="status">
@@ -145,6 +232,7 @@
   </footer>
   <button class="footer-top" type="button" id="back-to-top" aria-hidden="true" inert aria-label="Retour en haut"><span class="interface-icon" aria-hidden="true"><span class="us us-arrow-top"></span><span class="icon-fallback">↑</span></span>
   </button>
+  {% include 'partials/_toasts.html.twig' %}
   {% block dialogs %}
   {% endblock %}
 {% endblock %}

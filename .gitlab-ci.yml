@@ -2,6 +2,9 @@ stages:
   - test
   - deploy
 
+variables:
+  GET_SOURCES_ATTEMPTS: "3"
+
 .php-and-js-rules:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -11,12 +14,20 @@ test:
   extends: .php-and-js-rules
   stage: test
   image: php:8.3-cli
+  services:
+    - name: mariadb:10.11
+      alias: mariadb
   variables:
+    MARIADB_ROOT_PASSWORD: "test"
+    MARIADB_ROOT_HOST: "%"
+    DATABASE_URL: "mysql://root:test@mariadb:3306/unishare?serverVersion=10.11.2-MariaDB&charset=utf8mb4"
     APP_ENV: test
     APP_DEBUG: "0"
     MAILER_DSN: "null://null"
   before_script:
-    - apt-get update -qq && apt-get install -y -qq git unzip curl ca-certificates
+    - apt-get update -qq && apt-get install -y -qq git unzip curl ca-certificates libonig-dev libicu-dev libpng-dev libjpeg62-turbo-dev libwebp-dev
+    - docker-php-ext-configure gd --with-jpeg --with-webp
+    - docker-php-ext-install pdo_mysql mbstring intl gd
     - curl -fsSL https://getcomposer.org/installer -o /tmp/composer-setup.php
     - curl -fsSL https://composer.github.io/installer.sig -o /tmp/composer.sig
     - >-
@@ -25,7 +36,7 @@ test:
     - composer install --no-interaction --prefer-dist --no-progress
   script:
     - composer validate --strict
-    - find src config public deploy tests -name '*.php' -print0 | xargs -0 -r -n1 php -l
+    - find src config public deploy tests migrations -name '*.php' -print0 | xargs -0 -r -n1 php -l
     - find deploy -type f -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
     - |
       missing=""
@@ -39,6 +50,10 @@ test:
     - php bin/console importmap:install
     - php bin/console cache:warmup
     - php bin/console lint:twig templates
+    - php bin/console doctrine:database:create --if-not-exists --no-interaction
+    - php bin/console doctrine:migrations:migrate --no-interaction
+    - php bin/console app:seed-users --no-interaction
+    - php bin/phpunit
     - php tests/smoke.php
     - php bin/console mailer:test recipient@example.invalid --from=unishare@example.invalid
     - APP_ENV=prod APP_DEBUG=0 php bin/console asset-map:compile --no-interaction

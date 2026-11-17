@@ -1,0 +1,100 @@
+{% extends 'admin/base.html.twig' %}
+
+{% block title %}Configuration · Administration · UniShare
+{% endblock %}
+
+{% block admin_body %}
+  <h2>Configuration</h2>
+  <div class="admin-config-grid">
+  <form action="{{ path('unishare_admin_settings_save', {section: 'general'}) }}" method="post" class="admin-card admin-config">
+    <h3>Général</h3>
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_settings_general') }}">
+    <label for="platform-name">Nom de la plateforme</label>
+    <input id="platform-name" name="platform_name" value="{{ settings.platform_name }}" maxlength="80" required>
+    <p>Trajet de référence · Rotonde P+R ↔ IUT de Haguenau</p>
+    <button class="primary" type="submit">Enregistrer le nom</button>
+  </form>
+
+  <form action="{{ path('unishare_admin_settings_save', {section: 'appearance'}) }}" method="post" class="admin-card admin-config">
+    <h3>Apparence</h3>
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_settings_appearance') }}">
+    <label for="mail-color">Couleur de l’application et des e-mails</label>
+    <input id="mail-color" name="mail_couleur" type="color" value="{{ settings.mail_couleur }}" required>
+    <p>La couleur doit conserver un contraste lisible avec le texte blanc.</p>
+    <label for="mail-logo">Logo des e-mails (adresse HTTPS)</label>
+    <input id="mail-logo" name="mail_logo" type="url" value="{{ settings.mail_logo }}" maxlength="255" placeholder="{{ absolute_url(path('unishare_logo')) }}">
+    <p>Le logo UniShare est utilisé lorsque ce champ est vide.</p>
+    <button class="primary" type="submit">Enregistrer l’apparence</button>
+    <button class="outline" type="submit" name="action" value="reset" formnovalidate>Réinitialiser l’apparence</button>
+  </form>
+
+  <form action="{{ path('unishare_admin_settings_save', {section: 'security'}) }}" method="post" class="admin-card admin-config">
+    <h3>Sécurité</h3>
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_settings_security') }}">
+    <label for="password-minimum">Longueur minimale des mots de passe</label>
+    <input id="password-minimum" name="password_min_length" type="number" min="8" max="64" value="{{ settings.password_min_length }}" required>
+    <label for="register-role">Rôle à l’inscription</label>
+    <select id="register-role" name="default_register_role"><option value="ROLE_ENSEIGNANT">Enseignant</option></select>
+    <label for="validation-days">Durée de validité du lien de confirmation (jours)</label>
+    <input id="validation-days" name="validation_delai_jours" type="number" min="1" max="90" value="{{ settings.validation_delai_jours }}" required>
+    <label for="validation-cooldown">Délai entre les renvois du lien (secondes)</label>
+    <input id="validation-cooldown" name="validation_renvoi_cooldown" type="number" min="10" max="3600" value="{{ settings.validation_renvoi_cooldown }}" required>
+    <button class="primary" type="submit">Enregistrer la sécurité</button>
+  </form>
+
+  <section class="admin-card admin-config">
+    <h3>Courriels</h3>
+    <p>Transport {{ mailTransport == 'null' ? 'désactivé' : mailTransport|upper }}</p>
+    <form action="{{ path('unishare_admin_settings_save', {section: 'mail'}) }}" method="post" class="admin-config">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_settings_mail') }}">
+      <label for="mail-from">Adresse d’expédition</label>
+      <input id="mail-from" type="email" name="mail_from" value="{{ settings.mail_from }}" maxlength="180" required>
+      <label for="mail-host">Serveur SMTP</label>
+      <input id="mail-host" name="mail_host" value="{{ settings.mail_host }}" maxlength="253" autocomplete="off">
+      <p>Laissez ce champ vide pour utiliser la connexion du serveur.</p>
+      <label for="mail-port">Port SMTP</label>
+      <input id="mail-port" type="number" min="1" max="65535" name="mail_port" value="{{ settings.mail_port }}" required>
+      <label for="mail-user">Identifiant SMTP</label>
+      <input id="mail-user" name="mail_user" value="{{ settings.mail_user }}" maxlength="180" autocomplete="off">
+      <label for="mail-password">Mot de passe SMTP</label>
+      <input id="mail-password" name="mail_password" type="password" value="" maxlength="128" autocomplete="new-password" aria-describedby="smtp-password-help">
+      <p id="smtp-password-help">{{ settings.smtp_configured ? 'Un mot de passe est configuré.' : 'Aucun mot de passe enregistré.' }} Laissez vide pour conserver le secret actuel.</p>
+      <label for="mail-greeting">Accueil des e-mails</label>
+      <input id="mail-greeting" name="mail_accueil" value="{{ settings.mail_accueil }}" maxlength="255">
+      <label for="mail-signature">Signature des e-mails</label>
+      <input id="mail-signature" name="mail_signature" value="{{ settings.mail_signature }}" maxlength="255">
+      <button type="submit" class="primary">Enregistrer les courriels</button>
+    </form>
+    <form action="{{ path('unishare_admin_mail_test') }}" method="post">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_mail_test') }}">
+      <button type="submit" class="outline">Envoyer un courriel de test à mon adresse</button>
+    </form>
+  </section>
+
+
+
+  <section class="admin-card admin-config">
+    <h3>Changement d’année ADE</h3>
+    <p>Pour importer son emploi du temps, chaque enseignant ajoute son lien ADE dans Mon compte. Aucun réglage administrateur n’est nécessaire.</p>
+    <p>Ce réglage facultatif sert uniquement si ADE change de projet à la rentrée. Renseignez alors le nouveau numéro fourni par ADE : il remplacera le numéro de projet dans les liens lors des prochaines synchronisations.</p>
+      <form action="{{ path('unishare_admin_config_save') }}" method="post" class="admin-config">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_config') }}">
+        <label for="project-id">Nouveau numéro de projet ADE (facultatif)</label>
+        <input id="project-id" name="project_id" value="{{ projectId }}" maxlength="20" inputmode="numeric" pattern="[1-9][0-9]{0,19}" aria-describedby="project-id-help">
+        <p id="project-id-help">Vous ne changez pas d’année ADE ? Laissez ce champ vide. Les liens personnels restent utilisés tels quels. Ce réglage ne choisit aucun enseignant et ne lance pas de synchronisation automatique.</p>
+        <button class="primary" type="submit">Enregistrer le réglage ADE</button>
+      </form>
+  </section>
+  {% if examplesAvailable %}
+    <section class="admin-card admin-config">
+      <h3>Exemples</h3>
+      <p>{{ examplesEnabled ? 'Les trajets et créneaux d’exemple sont activés.' : 'Les exemples sont désactivés.' }}</p>
+      <p>Les comptes et les imports ADE réels sont conservés.</p>
+      <form action="{{ path('unishare_admin_examples') }}" method="post">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_examples') }}">
+        <button class="outline" name="action" value="{{ examplesEnabled ? 'disable' : 'enable' }}" type="submit">{{ examplesEnabled ? 'Désactiver les exemples' : 'Activer les exemples' }}</button>
+      </form>
+    </section>
+  {% endif %}
+  </div>
+{% endblock %}

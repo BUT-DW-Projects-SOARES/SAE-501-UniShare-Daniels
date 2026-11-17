@@ -1,0 +1,35 @@
+.weekday-1,
+.week-tone-1 {
+  --day-ink: #22398E;
+  --day-bg: #E7EDF9;
+}
+.weekday-2,
+.week-tone-2 {
+  --day-ink: #00462E;
+  --day-bg: #E7F3EC;
+}
+.weekday-3,
+.week-tone-3 {
+  --day-ink: #7D340D;
+  --day-bg: #FEF0E7;
+}
+.weekday-4,
+.week-tone-4 {
+  --day-ink: #3B2983;
+  --day-bg: #EDE7F4;
+}
+.weekday-5,
+.week-tone-5 {
+  --day-ink: #003F75;
+  --day-bg: #E2F3FC;
+}
+.weekday-6,
+.week-tone-6 {
+  --day-ink: #004C4C;
+  --day-bg: #DCEFF4;
+}
+.weekday-0,
+.week-tone-0 {
+  --day-ink: #7E0F44;
+  --day-bg: #FCEAF4;
+}

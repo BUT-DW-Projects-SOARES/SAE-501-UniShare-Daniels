@@ -1,0 +1,30 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Valider mon adresse · UniShare{% endblock %}
+
+{% block content %}
+  <section class="auth-page">
+    <div class="intro">
+      <h1>{{ verified ? 'Adresse e-mail confirmée' : 'Confirmez votre adresse e-mail' }}</h1>
+    </div>
+    <div class="panel">
+      {% if verified %}
+        <p>Votre inscription attend maintenant l’approbation de l’équipe UniShare.</p>
+        <p class="auth-links"><a href="{{ path('unishare_login') }}">Retour à la connexion</a></p>
+      {% else %}
+        {% if error %}
+          <p class="auth-error" role="alert">La confirmation a échoué. Vérifiez les mots de passe saisis ou demandez un nouveau lien.</p>
+        {% endif %}
+        <form class="auth-form" method="post" data-turbo="false" action="{{ path('unishare_verify_email', {token: token}) }}">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token('verify_email_' ~ token) }}">
+          <label for="verification-password">Mot de passe à utiliser pour vous connecter</label>
+          <input id="verification-password" type="password" name="password" autocomplete="new-password" minlength="{{ passwordMinimum }}" maxlength="72" required>
+          <label for="verification-password-confirmation">Confirmez ce mot de passe</label>
+          <input id="verification-password-confirmation" type="password" name="password_confirmation" autocomplete="new-password" minlength="{{ passwordMinimum }}" maxlength="72" required>
+          <button class="primary login-button" type="submit">Confirmer mon adresse e-mail</button>
+        </form>
+        <p class="auth-links"><a href="{{ path('unishare_registration_pending') }}">Demander un nouveau lien</a></p>
+      {% endif %}
+    </div>
+  </section>
+{% endblock %}

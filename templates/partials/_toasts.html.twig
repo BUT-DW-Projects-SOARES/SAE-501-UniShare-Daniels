@@ -1,0 +1,18 @@
+{% set toastMessages = app.flashes(['success', 'error', 'danger', 'warning', 'info', 'admin_success', 'admin_error', 'account_success', 'account_error', 'ride_success', 'ride_error', 'notification_success', 'notification_error'])|filter(messages => messages is not empty) %}
+{% if toastMessages is not empty %}
+  <div class="toast-container" aria-label="Messages de confirmation et d’erreur">
+    {% for label, messages in toastMessages %}
+      {% set error = label in ['error', 'danger', 'admin_error', 'account_error', 'ride_error', 'notification_error'] %}
+      {% set warning = label == 'warning' %}
+      {% set informational = label == 'info' %}
+      {% for message in messages %}
+        <div class="toast flash-message toast-{{ error ? 'error' : (warning ? 'warning' : (informational ? 'info' : 'success')) }}"
+             role="{{ error ? 'alert' : 'status' }}" aria-atomic="true" data-toast{% if not error and not warning %} data-toast-autohide="5000"{% endif %}>
+          <span class="toast-symbol" aria-hidden="true">{{ error or warning ? '!' : (informational ? 'i' : '✓') }}</span>
+          <p class="toast-message">{{ message }}</p>
+          <button class="toast-close" type="button" data-toast-close aria-label="Fermer ce message">×</button>
+        </div>
+      {% endfor %}
+    {% endfor %}
+  </div>
+{% endif %}

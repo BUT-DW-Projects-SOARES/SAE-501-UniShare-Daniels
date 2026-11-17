@@ -1,0 +1,155 @@
+body {
+  --blue: var(--app-accent, #22398E);
+  --blue-web: var(--blue);
+  --dark-blue: color-mix(in srgb, var(--blue) 85%, black);
+  --pale: color-mix(in srgb, var(--blue) 10%, white);
+  --blue-line: color-mix(in srgb, var(--blue) 45%, white);
+  accent-color: var(--app-accent, #22398E);
+}
+body[data-theme='sombre'] {
+  --ink: #F1F3F5;
+  --muted: #CDD2DB;
+  --canvas: #22252B;
+  --line: #747D8C;
+  --blue: color-mix(in srgb, var(--app-accent, #22398E) 30%, white);
+  --blue-web: var(--blue);
+  --pale: color-mix(in srgb, var(--app-accent, #22398E) 25%, #2C313B);
+  --blue-line: var(--blue);
+  color-scheme: dark;
+}
+body {
+  color: var(--ink);
+  background: var(--canvas);
+}
+body[data-theme='sombre'] :is(.panel, .admin-card, .account-feedback, .desktop-nav, .desktop-signature, .mobile-toolbar, .sidebar, .site-footer, .ride-db-card, .ride-presence, .ride-day-selector, .admin-table, .admin-config, .notification-card, .admin-nav, .presence-panel, .ride-panel) {
+  background-color: #2C313B;
+  color: var(--ink);
+}
+body[data-theme='sombre'] :is(input, select, textarea, button, .link-button, summary.outline, .toast) {
+  background-color: #2C313B;
+  color: var(--ink);
+  border-color: var(--line);
+}
+body[data-theme='sombre'] .primary {
+  background: var(--app-accent, #22398E);
+  color: white;
+}
+body[data-theme='sombre'] :is(.signature-row > *, .signature-university) {
+  color: #000;
+}
+body[data-theme='sombre'] .desktop-signature .wrap > :is(strong, span) {
+  color: var(--ink);
+}
+body[data-theme='sombre'] .presence-span {
+  stroke: var(--blue);
+  stroke-width: 1px;
+}
+body {
+  scrollbar-color: var(--blue) var(--canvas);
+  scrollbar-width: thin;
+}
+body * {
+  scrollbar-color: var(--blue) var(--canvas);
+  scrollbar-width: thin;
+}
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--canvas); }
+::-webkit-scrollbar-thumb {
+  background: var(--blue);
+  border: 2px solid var(--canvas);
+  border-radius: 5px;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--blue-web); }
+body[data-theme='sombre'] .toast-danger {
+  border-color: #F4A5AA;
+}
+body[data-theme='sombre'] .theme-toggle {
+  background: transparent;
+  border: 0;
+}
+
+body[data-theme='sombre'] :is(.calendar-date, .calendar-panel, .presence-week-title, .presence-sticky, .presence-card, .car-cabin, dialog) {
+  background: #2C313B;
+  color: var(--ink);
+}
+body[data-theme='sombre'] .day-selector {
+  background: var(--app-accent, #22398E);
+  color: white;
+}
+body[data-theme='sombre'] .day-selector button {
+  background: transparent;
+  border-color: white;
+  color: white;
+}
+body[data-theme='sombre'] :is(.weekday-1, .week-tone-1, .weekday-4, .week-tone-4, .weekday-5, .week-tone-5) {
+  --day-ink: #95B5E0;
+  --day-bg: #22398E;
+}
+body[data-theme='sombre'] :is(.weekday-2, .week-tone-2, .weekday-6, .week-tone-6) {
+  --day-ink: #73C09B;
+  --day-bg: #00462E;
+}
+body[data-theme='sombre'] :is(.weekday-3, .week-tone-3, .weekday-0) {
+  --day-ink: #FAC294;
+  --day-bg: #7D340D;
+}
+body[data-theme='sombre'] :is(.week-day-title, .demo-dates button) {
+  background: var(--day-bg);
+  color: var(--day-ink);
+  border-color: var(--day-ink);
+}
+body[data-theme='sombre'] .demo-dates button[aria-pressed='true'] {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+  background: #22398E;
+  color: white;
+}
+body[data-theme='sombre'] .presence-score {
+  color: var(--blue);
+}
+body[data-theme='sombre'] .presence-card.presence-self {
+  background: var(--pale);
+}
+body[data-theme='sombre'] .ride.in-crew {
+  background: var(--pale);
+}
+body .person-initials,
+body .account-grid .account-avatar-placeholder {
+  background: var(--app-accent, #22398E);
+  color: white;
+}
+
+body[data-theme='sombre'] :is(.weekday-1, .week-tone-1) {
+  --day-ink: #95B5E0;
+  --day-bg: #22398E;
+}
+body[data-theme='sombre'] :is(.weekday-2, .week-tone-2) {
+  --day-ink: #73C09B;
+  --day-bg: #00462E;
+}
+body[data-theme='sombre'] :is(.weekday-3, .week-tone-3) {
+  --day-ink: #FAC294;
+  --day-bg: #7D340D;
+}
+body[data-theme='sombre'] :is(.weekday-4, .week-tone-4) {
+  --day-ink: #AAA5D2;
+  --day-bg: #3B2983;
+}
+body[data-theme='sombre'] :is(.weekday-5, .week-tone-5) {
+  --day-ink: #8CD3F6;
+  --day-bg: #003F75;
+}
+body[data-theme='sombre'] :is(.weekday-6, .week-tone-6) {
+  --day-ink: #85CCD3;
+  --day-bg: #004C4C;
+}
+body[data-theme='sombre'] :is(.weekday-0, .week-tone-0) {
+  --day-ink: #F3A3C1;
+  --day-bg: #7E0F44;
+}
+body[data-theme='sombre'] :is(.week-day-title, .demo-dates button) {
+  color: white;
+}
+body[data-theme='sombre'] :is(.toast-success .toast-symbol, .toast-error .toast-symbol, .toast-warning .toast-symbol) {
+  color: white;
+}

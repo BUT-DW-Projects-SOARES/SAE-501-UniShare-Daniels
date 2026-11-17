@@ -1,0 +1,101 @@
+<?php
+
+namespace App\Security;
+
+use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
+use Symfony\Component\Security\Core\User\UserInterface;
+
+final class User implements UserInterface, PasswordAuthenticatedUserInterface
+{
+    public function __construct(
+        private readonly int $id,
+        private readonly string $email,
+        private readonly string $fullName,
+        private readonly string $role,
+        private readonly string $password,
+        private readonly ?string $adeIdentifier = null,
+        private readonly bool $hasAvatar = false,
+        private readonly ?string $themePreference = null,
+    ) {
+    }
+
+    public static function isDemoAddress(string $email): bool
+    {
+        return in_array($email, ['florian.seitz@sae501.fr', 'daniels.soares@sae501.fr', 'admin@sae501.fr'], true);
+    }
+
+    public function isDemoAccount(): bool
+    {
+        return self::isDemoAddress($this->email);
+    }
+
+    public function getId(): int
+    {
+        return $this->id;
+    }
+
+    public function getFullName(): string
+    {
+        return $this->fullName;
+    }
+
+    public function getThemePreference(): ?string
+    {
+        return $this->themePreference;
+    }
+
+    public function hasAvatar(): bool
+    {
+        return $this->hasAvatar;
+    }
+
+    public function getAdeIdentifier(): ?string
+    {
+        return $this->adeIdentifier;
+    }
+
+    public function getUserIdentifier(): string
+    {
+        return $this->email;
+    }
+
+    public function getRoles(): array
+    {
+        return [$this->role];
+    }
+
+    public function getPassword(): string
+    {
+        return $this->password;
+    }
+
+    public function eraseCredentials(): void
+    {
+    }
+
+    public function __serialize(): array
+    {
+        return [
+            'id' => $this->id,
+            'email' => $this->email,
+            'fullName' => $this->fullName,
+            'role' => $this->role,
+            'adeIdentifier' => $this->adeIdentifier,
+            'hasAvatar' => $this->hasAvatar,
+            'themePreference' => $this->themePreference,
+            'password' => hash('crc32c', $this->password),
+        ];
+    }
+
+    public function __unserialize(array $data): void
+    {
+        $this->id = $data['id'];
+        $this->email = $data['email'];
+        $this->fullName = $data['fullName'];
+        $this->role = $data['role'];
+        $this->password = $data['password'];
+        $this->adeIdentifier = $data['adeIdentifier'] ?? null;
+        $this->hasAvatar = $data['hasAvatar'] ?? false;
+        $this->themePreference = $data['themePreference'] ?? null;
+    }
+}

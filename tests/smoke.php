@@ -25,10 +25,12 @@ foreach ($pages as $path => $expected) {
     }
 }
 
-$response = $kernel->handle(Request::create('/calendrier'));
-if ($response->getStatusCode() !== 302 || $response->headers->get('Location') !== '/connexion') {
-    throw new RuntimeException('Le calendrier nécessite une session.');
+foreach (['/calendrier', '/admin', '/admin/utilisateurs'] as $path) {
+    $response = $kernel->handle(Request::create($path));
+    if ($response->getStatusCode() !== 302 || parse_url($response->headers->get('Location') ?? '', PHP_URL_PATH) !== '/connexion') {
+        throw new RuntimeException('Une session est requise pour '.$path);
+    }
 }
 
 $kernel->shutdown();
-echo "Pages publiques et accès au calendrier vérifiés.\n";
+echo "Pages publiques et routes protégées vérifiées.\n";

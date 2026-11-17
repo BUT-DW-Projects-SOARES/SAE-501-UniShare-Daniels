@@ -1,0 +1,243 @@
+<?php
+
+namespace App\Tests\Functional\Covoiturage;
+
+use App\Kernel;
+use App\Security\User;
+use App\Service\Covoiturage\RideService;
+use App\Service\Notification\NotificationService;
+use App\Service\Notification\UniShareMailer;
+use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\TestCase;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+
+final class RideTest extends TestCase
+{
+    private Kernel $kernel;
+    private Connection $database;
+    private RideService $rides;
+    private string $date;
+
+    protected function setUp(): void
+    {
+        $this->kernel = new Kernel('test', false);
+        $this->kernel->boot();
+        $this->database = $this->kernel->getContainer()->get('doctrine')->getConnection();
+        self::assertStringEndsWith('_test', (string) $this->database->fetchOne('SELECT DATABASE()'));
+        $this->database->beginTransaction();
+        $this->rides = new RideService($this->database, new NotificationService($this->database),
+            $this->kernel->getContainer()->get('test.service_container')->get(UniShareMailer::class));
+        $this->date = (new \DateTimeImmutable('tomorrow', new \DateTimeZone('Europe/Paris')))->format('Y-m-d');
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->database->isTransactionActive()) {
+            $this->database->rollBack();
+        }
+        $this->kernel->shutdown();
+    }
+
+    public function testLastPlaceCannotBeOverbookedAndCancellationFreesIt(): void
+    {
+        $driver = $this->teacher();
+        $first = $this->teacher();
+        $second = $this->teacher();
+        $trip = $this->rides->propose($driver, $this->date, 'aller', '07:15', 1);
+
+        self::assertTrue($this->rides->changeReservation($first, $trip, true));
+        self::assertFalse($this->rides->changeReservation($first, $trip, true));
+        try {
+            $this->rides->changeReservation($second, $trip, true);
+            self::fail('La dernière place a été réservée deux fois.');
+        } catch (\DomainException $exception) {
+            self::assertSame('Toutes les places sont réservées.', $exception->getMessage());
+        }
+        self::assertSame(1, (int) $this->database->fetchOne("SELECT COUNT(*) FROM reservation WHERE trajet_id = ? AND statut = 'active'", [$trip]));
+        self::assertTrue($this->rides->changeReservation($first, $trip, false));
+        self::assertTrue($this->rides->changeReservation($second, $trip, true));
+        self::assertSame(0, (int) $this->rides->offers($this->date, $second)[0]['available']);
+    }
+
+    public function testPassengerNeedsPresenceAndCannotJoinTheirOwnCar(): void
+    {
+        $driver = $this->teacher();
+        $absent = $this->teacher(false);
+        $trip = $this->rides->propose($driver, $this->date, 'aller', '07:15', 2);
+        foreach ([$driver, $absent] as $user) {
+            try {
+                $this->rides->changeReservation($user, $trip, true);
+                self::fail('Cette réservation devait être refusée.');
+            } catch (\DomainException $exception) {
+                self::assertNotEmpty($exception->getMessage());
+            }
+        }
+        self::assertSame(0, (int) $this->database->fetchOne('SELECT COUNT(*) FROM reservation WHERE trajet_id = ?', [$trip]));
+        try {
+            $this->rides->propose($absent, $this->date, 'retour', '17:15', 2);
+            self::fail('La proposition exige une présence.');
+        } catch (\DomainException $exception) {
+            self::assertStringContainsString('créneau ADE', $exception->getMessage());
+        }
+    }
+
+    public function testSuspendedDriverCannotReceiveANewReservation(): void
+    {
+        $driver = $this->teacher();
+        $passenger = $this->teacher();
+        $trip = $this->rides->propose($driver, $this->date, 'aller', '07:15', 1);
+        $this->database->update('utilisateur', ['suspendu_le' => gmdate('Y-m-d H:i:s')], ['id' => $driver]);
+
+        $this->expectException(\DomainException::class);
+        $this->rides->changeReservation($passenger, $trip, true);
+    }
+
+    public function testOneTripPerDirectionAndIndependentReturn(): void
+    {
+        $firstDriver = $this->teacher();
+        $otherDriver = $this->teacher();
+        $passenger = $this->teacher();
+        $morning = $this->rides->propose($firstDriver, $this->date, 'aller', '07:15', 2);
+        $otherMorning = $this->rides->propose($otherDriver, $this->date, 'aller', '08:15', 2);
+        $evening = $this->rides->propose($otherDriver, $this->date, 'retour', '18:15', 2);
+
+        self::assertTrue($this->rides->changeReservation($passenger, $morning, true));
+        self::assertTrue($this->rides->changeReservation($passenger, $evening, true));
+        $this->expectException(\DomainException::class);
+        $this->rides->changeReservation($passenger, $otherMorning, true);
+    }
+
+    public function testOnlyDriverCanCancelAndRecipientsAreNotDuplicated(): void
+    {
+        $driver = $this->teacher();
+        $passenger = $this->teacher();
+        $trip = $this->rides->propose($driver, $this->date, 'aller', '07:15', 2);
+        $this->rides->changeReservation($passenger, $trip, true);
+        try {
+            $this->rides->cancel($passenger, $trip);
+            self::fail('Un passager ne peut pas annuler le trajet.');
+        } catch (\DomainException $exception) {
+            self::assertStringContainsString('conducteur', $exception->getMessage());
+        }
+
+        self::assertTrue($this->rides->cancel($driver, $trip));
+        self::assertFalse($this->rides->cancel($driver, $trip));
+        self::assertSame('annule', $this->database->fetchOne('SELECT statut FROM trajet WHERE id = ?', [$trip]));
+        self::assertSame('annulee', $this->database->fetchOne('SELECT statut FROM reservation WHERE trajet_id = ?', [$trip]));
+        self::assertSame(2, (int) $this->database->fetchOne(
+            "SELECT COUNT(*) FROM notification WHERE type = 'trajet_annule' AND utilisateur_id IN (?, ?)",
+            [$driver, $passenger],
+        ));
+    }
+
+    public function testPresenceKeepsEachCourseBlockAndComputesDirectionScores(): void
+    {
+        $teacher = $this->teacher();
+        $peer = $this->teacher();
+        $people = $this->rides->presence($this->date, $teacher);
+        self::assertArrayHasKey($teacher, $people);
+        self::assertArrayHasKey($peer, $people);
+        self::assertCount(2, $people[$teacher]['blocks']);
+        self::assertSame('08:00', $people[$teacher]['blocks'][0]['start']);
+        self::assertSame('12:00', $people[$teacher]['blocks'][0]['end']);
+        self::assertSame('14:00', $people[$teacher]['blocks'][1]['start']);
+        self::assertSame(100, $people[$peer]['comparison']['morning_score']);
+        self::assertSame(0, $people[$peer]['comparison']['evening_gap']);
+    }
+
+    public function testOffersRankByDirectionAndStopRecommendingAnAlreadyBookedDirection(): void
+    {
+        $viewer = $this->teacher();
+        $best = $this->teacher();
+        $other = $this->teacher();
+        $this->database->executeStatement(
+            "UPDATE creneau_cours c JOIN calendrier_ade a ON a.id = c.calendrier_id
+             SET c.debut_utc = DATE_ADD(c.debut_utc, INTERVAL 1 HOUR)
+             WHERE a.utilisateur_id = ? AND c.uid_ical = ?", [$other, 'fixture-'.$other.'-0'],
+        );
+        $lessCompatible = $this->rides->propose($other, $this->date, 'aller', '07:00', 2);
+        $mostCompatible = $this->rides->propose($best, $this->date, 'aller', '07:15', 2);
+        $return = $this->rides->propose($other, $this->date, 'retour', '17:00', 2);
+        $offers = $this->rides->offers($this->date, $viewer);
+        self::assertSame([$mostCompatible, $return, $lessCompatible], array_map('intval', array_column($offers, 'id')));
+        self::assertSame([100, 100, 50], array_column($offers, 'score'));
+        self::assertSame([true, true, false], array_column($offers, 'recommended'));
+        $this->rides->changeReservation($viewer, $mostCompatible, true);
+        $offers = $this->rides->offers($this->date, $viewer);
+        self::assertFalse($offers[0]['recommended']);
+        self::assertFalse($offers[2]['recommended']);
+        $this->rides->propose($best, $this->date, 'retour', '16:30', 2);
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($viewer));
+        $page = $browser->request('GET', '/calendrier?date='.$this->date);
+        self::assertSame(1, $page->filter('.ride.in-crew')->count());
+        self::assertStringContainsString('Votre covoiturage · Aller', $page->filter('.ride.in-crew')->text());
+        self::assertStringContainsString('Votre conducteur · Aller', $page->filter('.presence-crew')->text());
+        self::assertStringContainsString('Trajet recommandé · Retour', $page->filter('.recommended-ride')->text());
+        self::assertStringContainsString('Trajet recommandé · Retour', $page->filter('.presence-row.in-crew .presence-recommendation')->text());
+    }
+
+    public function testHttpFormsPublishAndReserveWithCsrf(): void
+    {
+        $driver = $this->teacher();
+        $passenger = $this->teacher();
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($driver));
+
+        $browser->request('POST', '/trajets/proposer', ['_csrf_token' => 'invalid']);
+        self::assertSame(403, $browser->getResponse()->getStatusCode());
+        $page = $browser->request('GET', '/calendrier?date='.$this->date);
+        self::assertSame(200, $browser->getResponse()->getStatusCode());
+        $browser->submit($page->selectButton('Publier le covoiturage')->form([
+            'direction' => 'aller', 'departure' => '07:15', 'capacity' => '2',
+        ]));
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+
+        $browser->loginUser($this->securityUser($passenger));
+        $page = $browser->request('GET', '/calendrier?date='.$this->date);
+        $browser->submit($page->selectButton('Rejoindre')->first()->form());
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        $page = $browser->followRedirect();
+        self::assertStringContainsString('Votre place est réservée.', $browser->getResponse()->getContent());
+        $browser->submit($page->selectButton('Confirmer mon départ')->form());
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+    }
+
+    private function securityUser(int $id): User
+    {
+        $row = $this->database->fetchAssociative('SELECT email, mot_de_passe_hash FROM utilisateur WHERE id = ?', [$id]);
+
+        return new User($id, $row['email'], 'Camille Test', 'ROLE_ENSEIGNANT', $row['mot_de_passe_hash']);
+    }
+
+    private function teacher(bool $present = true): int
+    {
+        $now = gmdate('Y-m-d H:i:s');
+        $this->database->insert('utilisateur', [
+            'email' => bin2hex(random_bytes(8)).'@example.invalid',
+            'prenom' => 'Camille', 'nom' => 'Test',
+            'mot_de_passe_hash' => password_hash('test-fixture', PASSWORD_DEFAULT),
+            'role' => 'ROLE_ENSEIGNANT', 'email_verifie_le' => $now, 'approuve_le' => $now,
+            'cree_le' => $now, 'notifications_email' => 0,
+        ]);
+        $id = (int) $this->database->lastInsertId();
+        if ($present) {
+            $this->database->insert('calendrier_ade', ['utilisateur_id' => $id, 'url_ical_chiffree' => 'fixture', 'statut_sync' => 'reussi']);
+            $calendar = (int) $this->database->lastInsertId();
+            foreach ([['08:00', '12:00'], ['14:00', '16:00']] as $index => [$start, $end]) {
+                $from = new \DateTimeImmutable($this->date.' '.$start, new \DateTimeZone('Europe/Paris'));
+                $until = new \DateTimeImmutable($this->date.' '.$end, new \DateTimeZone('Europe/Paris'));
+                $this->database->insert('creneau_cours', [
+                    'calendrier_id' => $calendar, 'uid_ical' => 'fixture-'.$id.'-'.$index, 'identifiant_occurrence' => 'once',
+                    'date_locale' => $this->date,
+                    'debut_utc' => $from->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
+                    'fin_utc' => $until->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
+                ]);
+            }
+        }
+
+        return $id;
+    }
+}

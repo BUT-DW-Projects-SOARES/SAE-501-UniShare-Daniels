@@ -2,47 +2,55 @@
 
 Projet de la SAÉ 501 « Développer pour le web » (BUT MMI, S5, Université de Strasbourg). UniShare facilite les déplacements des enseignants entre le parking-relais Rotonde à Strasbourg et l’IUT de Haguenau.
 
+## Référence technique
+
+UniShare reprend la logique métier, l’organisation des dossiers, les commandes et la CI/CD de Gestion de projets collaboratifs. Le cahier des charges adapte ces principes au covoiturage. L’interface suit la charte de l’IUT de Haguenau et de l’Université de Strasbourg.
+
 ## Fonctionnalités
 
-- Consulter les présences et les trajets de la semaine.
-- Comparer les horaires, le score de compatibilité et le temps d’attente à l’aller et au retour.
-- Proposer un trajet, rejoindre une voiture ou annuler une réservation.
-- Consulter les places libres, l’équipage et ses propres trajets.
+- Inscription avec identifiant ADE, confirmation de l’e-mail et approbation de l’accès par l’administration.
+- Connexion, déconnexion et connexion persistante Symfony Security sur les comptes de la base.
+- Profil, identifiant ADE, photo, préférences e-mail, thème personnel clair ou sombre, changement d’adresse confirmé et changement de mot de passe.
+- Notifications personnelles avec compteur de non-lus et gestion de l’historique.
+- Gestion des utilisateurs, des trajets, des notifications, du paramètre ADE et de l’expéditeur des courriels dans le panneau admin.
+- Confirmation d’adresse, réinitialisation du mot de passe et avis d’annulation par e-mail aux couleurs de l’IUT.
 
-### Planifiées / en cours
+### Calendrier et covoiturage
 
-- Connexion des enseignants et import des plannings ADE via iCal.
-- Stockage des comptes, des trajets et des réservations en base de données.
-- Notifications par e-mail déclenchées par les réservations et les annulations.
+Le calendrier et Mes trajets lisent les données MariaDB. Les propositions et réservations sont contrôlées côté serveur. Un verrou sur le trajet protège la dernière place disponible, et chaque sens se réserve séparément. Les événements importants génèrent une notification et un e-mail si le compte a activé ce canal.
+
+L’import iCal ADE conserve chaque bloc de cours et regroupe la présence par date Europe/Paris. La version initiale reconnaît Haguenau dans le champ LOCATION des événements. Le libellé des salles reste à confirmer sur des exports couvrant tous les locaux de l’IUT. La fenêtre importée couvre le mois précédent et les six mois suivants.
 
 ### Technologies
 
 - **Serveur** · PHP 8.2 ou supérieur, Symfony 7.4 et Twig.
-- **Interface** · HTML, CSS, JavaScript et Bootstrap 5.
+- **Interface** · HTML, CSS Unistra, JavaScript et Turbo.
 - **Charte Unistra** · polices Unistra A et C, pictogrammes Unistra Symbol, nuancier et favicon officiels.
-- **Base de données** · MySQL / MariaDB (XAMPP ou Plesk), avec Doctrine ORM et migrations.
+- **Base de données** · MySQL / MariaDB (XAMPP ou Plesk), avec Doctrine DBAL, ORM disponible et migrations.
 - **Courriel et déploiement** · Symfony Mailer avec SMTP, GitLab CI et déploiement SSH vers Plesk.
 - **Tests** · PHPUnit pour les tests unitaires et d’intégration, dont les tests d’insertion en base.
 
-Symfony, Twig, l’interface HTML/CSS/JavaScript, les ressources Unistra, Mailer et la configuration GitLab CI sont déjà en place. Bootstrap, Doctrine, la base et PHPUnit restent à intégrer.
+Doctrine gère les connexions et les migrations MariaDB. Symfony Security vérifie les comptes et les habilitations. Les migrations servent de référence à `docs/sql/schema.sql`.
 
 ## Structure du projet
 
 | Dossier | Contenu |
 | --- | --- |
 | `src/Controller/` | Routes Symfony de l’application, de connexion et des pages publiques |
-| `config/` | Démarrage, routes et transport mail |
+| `config/` | Démarrage, sécurité, Doctrine et transport mail |
+| `migrations/` | Évolution du schéma MariaDB |
+| `docs/sql/` | Copie du schéma pour la revue et phpMyAdmin |
 | `templates/` | Layout Twig commun et vues par domaine |
 | `assets/` | Entrée Turbo, JavaScript par domaine, styles par zone et visuels Unistra |
 | `public/` | Point d’entrée HTTP |
 | `deploy/` | Déploiement et point d’entrée Plesk |
-| `tests/` | Vérification des routes publiques et des accès |
+| `tests/Unit/` et `tests/Functional/` | PHPUnit et tests sur MariaDB |
 
 ## Installation
 
 ### Prérequis
 
-PHP 8.2 ou supérieur, Composer et la CLI Symfony. Node.js est utile pour vérifier la syntaxe JavaScript.
+PHP 8.2 ou supérieur avec PDO MySQL, mbstring, intl, GD, XML et OpenSSL, Composer et la CLI Symfony. Node.js est utile pour vérifier la syntaxe JavaScript.
 
 ### 1. Cloner le dépôt
 
@@ -64,17 +72,29 @@ php bin/console importmap:install
 
 ```dotenv
 MAILER_DSN=smtp://127.0.0.1:1025
+MAILER_FROM=unishare@example.invalid
 ```
 
 La valeur par défaut `null://null` désactive l’envoi. Les identifiants SMTP restent dans l’environnement du serveur ou dans un fichier local ignoré par Git.
 
-### 4. Lancer l’application
+### 4. Préparer la base locale
+
+Configurer `DATABASE_URL` dans `.env.dev.local`. Pour un XAMPP local avec le compte root sans mot de passe, utiliser `mysql://root@127.0.0.1:3306/unishare?charset=utf8mb4`.
+
+```sh
+php bin/console doctrine:database:create --if-not-exists
+php bin/console doctrine:migrations:migrate --no-interaction
+php bin/console app:seed-users
+php bin/console app:seed-demo
+```
+
+### 5. Lancer l’application
 
 ```sh
 symfony server:start
 ```
 
-Ouvrir [le calendrier local](http://127.0.0.1:8000/calendrier). Depuis un autre poste du réseau, lancer le serveur en écoutant sur l’adresse privée du poste XAMPP, puis ouvrir cette adresse sur le port 8000.
+Ouvrir [le calendrier local](http://127.0.0.1:8000/calendrier). Depuis un autre poste du même réseau, lancer `symfony server:start --listen-ip=0.0.0.0 --port=8000 --no-tls`, autoriser Symfony dans le pare-feu du réseau privé, puis ouvrir l’adresse IPv4 du poste XAMPP sur le port 8000.
 
 ## Commandes utiles
 
@@ -87,37 +107,73 @@ Ouvrir [le calendrier local](http://127.0.0.1:8000/calendrier). Depuis un autre 
 
 ## Comptes de démonstration
 
-Dans **Connexion**, choisir **Se connecter** sur le profil Alex Renard. La semaine du 16 novembre 2026 contient les exemples de présence et de trajets. Les réservations et préférences actuelles restent dans le navigateur.
+Les trois comptes de Gestion de projets sont repris pour tester les parcours UniShare.
+
+| E-mail | Rôle |
+|---|---|
+| `florian.seitz@sae501.fr` | `ROLE_ENSEIGNANT` |
+| `daniels.soares@sae501.fr` | `ROLE_ENSEIGNANT` |
+| `admin@sae501.fr` | `ROLE_ADMIN` |
+
+```sh
+php bin/console app:seed-users
+php bin/console app:seed-demo
+php bin/console app:seed-demo --reset
+php bin/console app:seed-demo --clear
+```
+
+`app:seed-users` crée les comptes absents. Le mot de passe commun est `demo1234` sous XAMPP et en test. Le déploiement Plesk crée les mêmes comptes avec `DEMO_ACCOUNT_PASSWORD` pour les enseignants et `DEMO_ADMIN_PASSWORD` pour l’administrateur, tous deux conservés côté serveur.
+
+`app:seed-demo` crée sur XAMPP des trajets, une réservation et des créneaux pour les trois comptes visibles dans le panneau admin. `--reset` recrée ces trajets et leurs réservations avec des dates actualisées. `--clear` retire uniquement les créneaux et trajets marqués comme exemples. Dans la configuration locale, le bouton Activer / Désactiver les exemples utilise ces mêmes commandes. Ce contrôle est absent en production.
+
+Les confirmations et erreurs utilisent les toasts du projet de référence. Dans Mon compte, chaque utilisateur peut modifier son identité, sa photo, son mot de passe et son adresse e-mail avec confirmation, importer son planning ADE ou supprimer ce planning. La suppression retire le lien et les présences, en conservant les covoiturages existants.
+
+Dans Utilisateurs, « Consulter le planning » permet aux administrateurs de vérifier les présences et la synchronisation, avec une distinction entre exemples et imports ADE. Le lien ADE personnel reste privé. Le nettoyage admin des notifications supprime tout l’historique de tous les comptes après confirmation.
+
+La couleur d’apparence s’applique à l’application et aux e-mails, y compris les cases à cocher, les avatars avec initiales et les états de navigation. Réinitialiser restaure le bleu Unistra et le logo par défaut. Le thème clair ou sombre reste un choix individuel.
+
+Le compte Admin ouvre la section **Admin**. Les rubriques Général, Sécurité, Courriels, Apparence et ADE reprennent les réglages du projet de référence. Les mots de passe SMTP sont chiffrés et restent vides à l’affichage. Les trois comptes accèdent à leur historique via la cloche. Sur mobile, la cloche apparaît dans la barre et le menu.
+
+## Import ADE et compatibilité
+
+Les exports iCal sont lus en Europe/Paris puis stockés en UTC. Les événements annulés ou sans heure sont ignorés. Les lieux contenant Haguenau sont retenus ; les événements traversant minuit sont découpés par jour civil local. Une synchronisation réussie remplace les créneaux de ce compte ; un échec conserve le dernier import et affiche une erreur.
+
+Pour chaque jour et chaque enseignant, la première heure de cours et la dernière fin de cours déterminent la présence globale. Les intervalles de cours restent conservés séparément en base et affichés en texte. La frise continue entre le début et la fin correspond à la demande visuelle du groupe.
+
+Chaque sens utilise le score `max(0, 100 - arrondi(écart_en_minutes × 100 / 120))` : l’aller compare les premiers cours, le retour les derniers. Le score global affiché est la moyenne des deux. Les propositions sont triées par score décroissant du sens concerné ; les collègues sont triés par score global. Une proposition disponible est recommandée pour chaque sens tant que ce sens n’est pas déjà réservé. Les cartes des trajets rejoints et leurs conducteurs sont signalés dans le calendrier. Les écarts apparaissent en minutes et en hachures sous la frise ; ils ne bloquent pas une réservation. Sans présence personnelle ce jour-là, aucun score n’est inventé. Les tests couvrent notamment les horaires identiques, les écarts et les bornes 0 et 100.
+
+Le code actuel accède aux données avec Doctrine DBAL et utilise Migrations. Il utilise Twig, AssetMapper et Turbo, avec le CSS Unistra et des modules JavaScript ; Bootstrap, Stimulus et les entités ORM annoncés dans le cahier des charges ne sont pas implémentés à ce stade. Cette différence technique doit rester visible dans le suivi du projet.
 
 ## CI GitLab et Plesk
 
 La CI contrôle la configuration Composer, le démarrage de Symfony, les routes de test, le transport mail de test et la syntaxe JavaScript. Elle tourne sur les merge requests et la branche par défaut.
 
-Le job de déploiement reprend le principe du projet de gestion de projets. Il synchronise le code et relance le script serveur en SSH. Le script installe Composer, renouvelle le cache Symfony, installe les dépendances de l’import map et compile les assets avant de publier le docroot. La cible applicative est `app-sae501-unishare`, et le point d’entrée public se trouve dans `httpdocs/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1`. Le job préserve les fichiers d’environnement déjà présents sur Plesk. Il vérifie en HTTP la recherche et sa feuille de style avant d’écrire `.deployed-sha`. Les étapes et les échecs sont journalisés dans `app-sae501-unishare/deploy.log`.
+Le job de déploiement reprend le principe du projet de gestion de projets. Il synchronise le code et relance le script serveur en SSH. Le script installe Composer, renouvelle le cache Symfony, installe les dépendances de l’import map et compile les assets et applique les migrations sur la base UniShare avant de publier le docroot. La cible applicative est `app-sae501-unishare`, et le point d’entrée public se trouve dans `httpdocs/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1`. Le job préserve les fichiers d’environnement déjà présents sur Plesk. Il vérifie en HTTP la recherche et sa feuille de style avant d’écrire `.deployed-sha`. Les étapes et les échecs sont journalisés dans `app-sae501-unishare/deploy.log`.
 
 Configurer dans le **dépôt principal UniShare** :
 
 - `PLESK_SSH_KEY` avec la clé de déploiement privée, de préférence en variable GitLab de type fichier et protégée.
 - `PLESK_KNOWN_HOSTS` pour remplacer la clé hôte vérifiée déjà épinglée dans `deploy/known_hosts`, si nécessaire. Utiliser de préférence une variable Fichier protégée.
 
-Le déploiement se lance après les tests sur la branche par défaut du dépôt UniShare Main (ID 61343) uniquement. Si les variables SSH manquent, le job le signale dans son journal. Sur Plesk, renseigner le SMTP dans `app-sae501-unishare/.env.local` ou via l’environnement du serveur. En développement, un `.env.dev.local` ignoré par Git permet de reprendre le DSN de l’ancien projet.
+Le déploiement se lance après les tests sur la branche par défaut du dépôt UniShare Main (ID 61343) uniquement. Si les variables SSH manquent, le job le signale dans son journal. Sur Plesk, renseigner `DATABASE_URL`, `DEMO_ACCOUNT_PASSWORD`, `DEMO_ADMIN_PASSWORD`, `MAILER_DSN`, `MAILER_FROM` et `APP_PUBLIC_URL` dans `app-sae501-unishare/.env.local` ou via l’environnement du serveur. Ajouter aussi `APP_SECRET` et `ADE_LINK_KEY` avec des valeurs aléatoires propres à la production. Conserver `ADE_LINK_KEY` stable pour relire les liens et le secret SMTP chiffrés. Le DSN MariaDB doit cibler `soares_sae501_covoia`. Utiliser l’adresse de production complète pour `APP_PUBLIC_URL` et un expéditeur autorisé par le relais SMTP. En développement, un `.env.dev.local` ignoré par Git permet de reprendre le DSN de l’ancien projet.
 
 ## Tests
 
 ```sh
 composer validate --strict
+php bin/phpunit
 php tests/smoke.php
 node --check assets/js/app.js
 ```
 
 La CI vérifie également le transport Symfony Mailer avec `null://null`. Elle ne contacte aucun serveur SMTP pour ce test.
 
-La suite PHPUnit à ajouter couvrira deux niveaux.
+Le job CI crée `unishare_test`, applique les migrations, crée les trois comptes et lance PHPUnit. En local, renseigner le même `DATABASE_URL` de développement dans `.env.test.local`, puis lancer `php bin/console doctrine:database:create --env=test --if-not-exists` et `php bin/console doctrine:migrations:migrate --env=test --no-interaction`. Doctrine ajoute le suffixe `_test`. La suite couvre deux niveaux.
 
 | Test | Cas à couvrir |
 | --- | --- |
-| Unitaire | Calcul de compatibilité, temps d’attente et classement des trajets |
-| Intégration avec MySQL / MariaDB | Appliquer les migrations sur une base de test, insérer un trajet et une réservation, relire les données et vérifier le nombre de places disponibles |
+| Unitaire | Génération et réutilisation du jeton de session sur la page de connexion |
+| Fonctionnel sur MariaDB | Connexion, droits admin, inscription, administration, notifications et insertion d’un trajet et d’une réservation sans doublon |
 
 ## Liens utiles
 

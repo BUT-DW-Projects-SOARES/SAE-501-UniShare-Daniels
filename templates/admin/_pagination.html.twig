@@ -1,0 +1,11 @@
+{% if listing.page > 1 or listing.more %}
+  <nav class="admin-pagination" aria-label="Pagination">
+    {% if listing.page > 1 %}
+      <a href="{{ path(app.request.attributes.get('_route'), app.request.attributes.get('_route_params')|merge(app.request.query.all)|merge({page: listing.page - 1})) }}">Page précédente</a>
+    {% endif %}
+    <span>Page {{ listing.page }}</span>
+    {% if listing.more %}
+      <a href="{{ path(app.request.attributes.get('_route'), app.request.attributes.get('_route_params')|merge(app.request.query.all)|merge({page: listing.page + 1})) }}">Page suivante</a>
+    {% endif %}
+  </nav>
+{% endif %}

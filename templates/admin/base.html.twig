@@ -1,0 +1,30 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Administration · UniShare{% endblock %}
+
+{% block content %}
+  <section class="admin-page" aria-labelledby="admin-title">
+    <div class="intro">
+      <h1 id="admin-title">Administration</h1>
+    </div>
+    <div class="admin-layout">
+      <nav class="admin-nav" aria-label="Menu d’administration">
+        {% set current = app.request.attributes.get('_route') %}
+        {% set menu = {
+          unishare_admin: 'Tableau de bord',
+          unishare_admin_users: 'Utilisateurs',
+          unishare_admin_trips: 'Trajets',
+          unishare_admin_notifications: 'Notifications',
+          unishare_admin_config: 'Configuration'
+        } %}
+        {% for route, title in menu %}
+          <a href="{{ path(route) }}"{% if current == route or (route == 'unishare_admin_trips' and current == 'unishare_admin_trip') %} aria-current="page"{% endif %}>{{ title }}</a>
+        {% endfor %}
+        <a class="admin-back" href="{{ path('unishare_home') }}">Retour à UniShare</a>
+      </nav>
+      <div class="admin-content">
+        {% block admin_body %}{% endblock %}
+      </div>
+    </div>
+  </section>
+{% endblock %}

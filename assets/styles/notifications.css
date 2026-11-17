@@ -1,0 +1,105 @@
+.desktop-nav .notification-nav-actions {
+  display: flex;
+  align-items: stretch;
+  margin-inline-start: auto;
+}
+.notification-nav-actions a.admin-link {
+  margin-inline-start: 0;
+}
+.notification-link {
+  align-items: center;
+  gap: 8px;
+}
+.notification-link .notification-icon {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  font-size: 20px;
+  line-height: 1;
+}
+.notification-link .notification-count {
+  display: inline-grid;
+  min-width: 1.15rem;
+  min-height: 1.15rem;
+  padding: 2px 4px;
+  place-items: center;
+  color: #fff;
+  background: var(--blue);
+  border-radius: 999px;
+  font: 700 0.68rem/1 sans-serif;
+}
+.notification-link:not(.notification-link-menu) .notification-count {
+  position: absolute;
+  inset-block-start: -8px;
+  inset-inline-start: 10px;
+}
+.mobile-toolbar .notification-link {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  justify-content: center;
+  text-decoration: none;
+}
+.main-menu .notification-link {
+  display: flex;
+}
+.notifications-heading,
+.notification-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.notification-list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: var(--frame-space) 0;
+  padding: 0;
+}
+.notification-item {
+  padding: 12px 16px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-inline-start: 4px solid var(--line);
+}
+.notification-unread {
+  background: var(--pale);
+  border-inline-start-color: var(--blue);
+}
+.notification-item p {
+  margin: 0 0 4px;
+}
+.notification-state,
+.notification-item time {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.notification-state {
+  display: block;
+  font-weight: 700;
+}
+.notification-clear {
+  margin-block: var(--frame-space);
+}
+.notification-clear summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--blue-web);
+  text-decoration: underline;
+}
+@media (max-width: 899px) {
+  .mobile-toolbar:has(.notification-link-mobile) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .mobile-toolbar:has(.notification-link-mobile) .service {
+    justify-self: center;
+    min-width: 0;
+    max-width: 100%;
+  }
+}

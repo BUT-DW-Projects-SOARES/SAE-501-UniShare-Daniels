@@ -1,4 +1,12 @@
 @import './base.css';
 @import './coquille.css';
 @import './calendrier.css';
+@import './trajets.css';
+@import './admin.css';
 @import './pied-de-page.css';
+@import './notifications.css';
+@import './account.css';
+@import './ride-db.css';
+@import './toasts.css';
+@import './day-colors.css';
+@import './theme.css';

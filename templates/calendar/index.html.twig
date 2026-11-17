@@ -6,22 +6,23 @@
       <h1>Calendrier</h1>
       <p class="route">Rotonde P+R <span class="interface-icon" aria-hidden="true"><span class="us us-arrows-h"></span><span class="icon-fallback">↔</span></span> IUT de Haguenau</p>
     </div>
+    <form id="week-navigation" action="{{ path('unishare_calendar') }}" method="get"></form>
     <div class="calendar-date">
       <div class="day-selector">
-        <button type="button" id="prev" aria-label="Semaine précédente"><span class="interface-icon" aria-hidden="true"><span class="us us-arrow-left"></span><span class="icon-fallback">←</span></span>
-        </button>
-        <p id="selected-date" aria-live="polite">
-        </p>
-        <button type="button" id="next" aria-label="Semaine suivante"><span class="interface-icon" aria-hidden="true"><span class="us us-arrow-right"></span><span class="icon-fallback">→</span></span>
-        </button>
+        <button type="submit" form="week-navigation" name="date" value="{{ previousDate }}" id="prev" aria-label="Semaine précédente"><span class="interface-icon" aria-hidden="true"><span class="us us-arrow-left"></span><span class="icon-fallback">←</span></span></button>
+        <p id="selected-date" aria-live="polite">{{ weekLabel }}</p>
+        <button type="submit" form="week-navigation" name="date" value="{{ nextDate }}" id="next" aria-label="Semaine suivante"><span class="interface-icon" aria-hidden="true"><span class="us us-arrow-right"></span><span class="icon-fallback">→</span></span></button>
       </div>
-      <details id="date-options">
+      <details id="date-options" open>
         <summary>Choisir une semaine</summary>
-        <div class="date-tools">
-          <input type="date" id="date" aria-label="Une date dans la semaine">
-          <button type="button" class="outline" id="today">Aujourd’hui</button>
-        </div>
+        <form class="date-tools" action="{{ path('unishare_calendar') }}" method="get">
+          <input type="date" id="date" name="date" value="{{ date }}" aria-label="Une date dans la semaine">
+          <button type="submit" form="week-navigation" name="date" value="{{ today }}" class="outline" id="today">Aujourd’hui</button>
+        </form>
         <div id="demo-dates" class="demo-dates" role="group" aria-label="Semaines du mois affiché">
+          {% for week in weeks %}
+            <button type="submit" form="week-navigation" class="week-tone-{{ loop.index }}" name="date" value="{{ week.date }}" aria-pressed="{{ week.active ? 'true' : 'false' }}">{{ week.label }}</button>
+          {% endfor %}
         </div>
       </details>
     </div>
@@ -29,18 +30,83 @@
       <section class="calendar-panel ride-panel" aria-labelledby="ride-title">
         <h2 id="ride-title">Covoiturages</h2>
         <div id="rides">
+          {% set rideDayCount = 0 %}
+          {% for day in days %}
+            {% if day.teachers or day.offers %}
+              {% set rideDayCount = rideDayCount + 1 %}
+              <section class="ride-day weekday-{{ day.weekday }}">
+                <h3 class="week-day-title">{{ day.label }}</h3>
+                {% if day.offers %}
+                  <div class="ride-day-list" tabindex="0" role="region" aria-label="Trajets du {{ day.label }}" data-ride-day="{{ day.date }}">
+                    {% for ride in day.offers %}
+                      {% include 'calendar/_ride.html.twig' with {ride: ride, ownPresence: day.own, history: (ride.date_locale ~ ' ' ~ ride.heure_depart) < now} %}
+                    {% endfor %}
+                  </div>
+                {% else %}
+                  <p class="empty">Aucun covoiturage proposé.</p>
+                {% endif %}
+                {% if day.date >= today %}
+                  <button class="outline" data-propose="{{ day.date }}" type="button">
+                    <span class="interface-icon" aria-hidden="true"><span class="us us-plus"></span><span class="icon-fallback">+</span></span>
+                    Proposer une voiture
+                  </button>
+                {% endif %}
+              </section>
+            {% endif %}
+          {% endfor %}
+          {% if rideDayCount == 0 %}<p class="empty">Aucun covoiturage proposé cette semaine. Les jours de présence à Haguenau permettront de proposer une voiture.</p>{% endif %}
         </div>
       </section>
       <section class="calendar-panel presence-panel" aria-labelledby="presence-title">
-        <div class="presence-week-title">
-          <h2 id="presence-title">Présences à Haguenau</h2>
-        </div>
+        <div class="presence-week-title"><h2 id="presence-title">Présences à Haguenau</h2></div>
         <div id="presence">
+          {% set presenceCount = 0 %}
+          {% for day in days %}
+            {% if day.teachers %}
+              {% set presenceCount = presenceCount + 1 %}
+              <section class="presence-cards weekday-{{ day.weekday }}">
+                <div class="presence-sticky">
+                  <h3 class="week-day-title">{{ day.label }}</h3>
+                  {% if day.own %}<p class="presence-key"><i class="presence-delay" aria-hidden="true"></i> Attente si covoiturage</p>{% endif %}
+                  {% if day.own %}
+                    <section class="presence-card presence-self" aria-label="Votre présence">
+                      <span class="presence-self-label">Votre présence</span>
+                      <div class="presence-axis" aria-hidden="true"><span>{{ day.axisFirst }}</span><span>{{ day.axisMiddle }}</span><span>{{ day.axisLast }}</span></div>
+                      <ul class="presence-rows">{% include 'calendar/_presence.html.twig' with {teacher: day.own, own: true} %}</ul>
+                    </section>
+                  {% endif %}
+                </div>
+                {% set colleagues = day.teachers|filter(teacher => teacher.id != app.user.id) %}
+                {% if colleagues %}
+                  <section class="presence-card presence-colleagues" aria-label="Collègues à Haguenau">
+                    {% if not day.own %}<div class="presence-axis" aria-hidden="true"><span>{{ day.axisFirst }}</span><span>{{ day.axisMiddle }}</span><span>{{ day.axisLast }}</span></div>{% endif %}
+                    <ul class="presence-rows">
+                      {% for teacher in colleagues %}
+                        {% include 'calendar/_presence.html.twig' with {teacher: teacher, own: false} %}
+                      {% endfor %}
+                    </ul>
+                  </section>
+                {% endif %}
+              </section>
+            {% endif %}
+          {% endfor %}
+          {% if presenceCount == 0 %}<p class="empty">Aucune présence planifiée cette semaine. Ajoutez votre lien ADE dans <a href="{{ path('unishare_account') }}">Mon compte</a>.</p>{% endif %}
         </div>
       </section>
     </div>
   </section>
 {% endblock %}
 {% block dialogs %}
-  {% include 'calendar/_dialogs.html.twig' %}
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <form id="form" action="{{ path('unishare_trip_propose') }}" method="post">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_propose') }}">
+      <input type="hidden" name="date" value="{{ date }}">
+      <h2 id="dialog-title">Proposer une voiture</h2>
+      <p id="propose-date">{{ date|date('d/m/Y') }}</p>
+      <label>Sens<select name="direction"><option value="aller">Aller · Rotonde → IUT</option><option value="retour">Retour · IUT → Rotonde</option></select></label>
+      <label>Heure de départ<input name="departure" type="time" value="07:15" required></label>
+      <label>Places disponibles<input name="capacity" type="number" min="1" max="8" value="2" required></label>
+      <div class="actions"><button type="button" class="outline" id="cancel">Annuler</button><button class="primary" type="submit">Publier le covoiturage</button></div>
+    </form>
+  </dialog>
 {% endblock %}

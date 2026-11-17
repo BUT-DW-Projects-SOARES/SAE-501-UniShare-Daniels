@@ -1,0 +1,55 @@
+{% extends 'admin/base.html.twig' %}
+
+{% block admin_body %}
+  <h2>Tableau de bord</h2>
+  <p>Vue d’ensemble des comptes, des trajets et des services UniShare.</p>
+  {% if counts.a_approuver or counts.erreurs_ade %}
+    <section class="admin-card admin-attention" aria-label="À vérifier">
+      <h3>À vérifier</h3>
+      {% if counts.a_approuver %}<p><a href="{{ path('unishare_admin_users', {statut: 'a_approuver'}) }}">{{ counts.a_approuver }} comptes attendent votre approbation</a></p>{% endif %}
+      {% if counts.erreurs_ade %}<p><a href="{{ path('unishare_admin_users') }}">{{ counts.erreurs_ade }} calendriers ont rencontré une erreur de synchronisation</a></p>{% endif %}
+    </section>
+  {% endif %}
+  <div class="admin-overview">
+    <article class="admin-card">
+      <h3><a href="{{ path('unishare_admin_users') }}">Utilisateurs</a></h3>
+      <p class="admin-count">{{ counts.comptes_total }}</p>
+      <p><a href="{{ path('unishare_admin_users', {statut: 'actif'}) }}">{{ counts.comptes_actifs }} actifs</a></p>
+      <p><a href="{{ path('unishare_admin_users', {statut: 'a_approuver'}) }}">{{ counts.a_approuver }} à approuver</a></p>
+      <p><a href="{{ path('unishare_admin_users', {statut: 'email'}) }}">{{ counts.email_a_verifier }} e-mails à vérifier</a></p>
+      <p><a href="{{ path('unishare_admin_users', {statut: 'suspendu'}) }}">{{ counts.comptes_suspendus }} suspendus</a></p>
+      <p><a href="{{ path('unishare_admin_users', {statut: 'supprime'}) }}">{{ counts.comptes_supprimes }} supprimés</a></p>
+    </article>
+    <article class="admin-card">
+      <h3><a href="{{ path('unishare_admin_trips') }}">Trajets</a></h3>
+      <p class="admin-count">{{ counts.trajets_total }}</p>
+      <p><a href="{{ path('unishare_admin_trips', {statut: 'ouvert'}) }}">{{ counts.trajets_a_venir }} ouverts à venir</a></p>
+      <p><a href="{{ path('unishare_admin_trips', {statut: 'annule'}) }}">{{ counts.trajets_annules }} annulés</a></p>
+      <p>{{ counts.reservations_actives }} réservations actives</p>
+    </article>
+    <article class="admin-card">
+      <h3><a href="{{ path('unishare_admin_notifications') }}">Notifications</a></h3>
+      <p class="admin-count">{{ counts.notifications }}</p>
+      <p><a href="{{ path('unishare_admin_notifications', {statut: 'non_lue'}) }}">{{ counts.notifications_non_lues }} non lues</a></p>
+    </article>
+    <article class="admin-card">
+      <h3><a href="{{ path('unishare_admin_users') }}">Calendriers ADE</a></h3>
+      <p class="admin-count">{{ counts.calendriers_total }}</p>
+      <p>Calendriers avec un lien ADE enregistré</p>
+      <p>{{ counts.erreurs_ade == 0 ? 'Aucune erreur de synchronisation' : counts.erreurs_ade ~ ' calendriers en erreur' }}</p>
+      {% if counts.derniere_sync %}<p>Dernière synchronisation {{ (counts.derniere_sync ~ ' UTC')|date('d/m/Y H:i', 'Europe/Paris') }}</p>{% endif %}
+    </article>
+    <article class="admin-card">
+      <h3><a href="{{ path('unishare_admin_config') }}">Courriels</a></h3>
+      <p>Transport {{ mailTransport == 'null' ? 'désactivé' : mailTransport|upper }}</p>
+      <p>Expéditeur, connexion SMTP et test d’envoi.</p>
+      <p><a class="outline link-button" href="{{ path('unishare_admin_config') }}">Configurer les courriels</a></p>
+    </article>
+    <article class="admin-card">
+      <h3>Accès rapides</h3>
+      <p><a class="outline link-button" href="{{ path('unishare_calendar') }}">Ouvrir le calendrier</a></p>
+      <p><a class="outline link-button" href="{{ path('unishare_admin_users') }}">Consulter les plannings ADE</a></p>
+      <p><a class="outline link-button" href="{{ path('unishare_admin_config') }}">Réglages de la plateforme</a></p>
+    </article>
+  </div>
+{% endblock %}
