@@ -1,0 +1,93 @@
+{% from 'partials/_person.html.twig' import person %}
+<div
+    class="iut-presence"
+    data-iut-presence
+    data-presence-server-time="{{ presenceServerTime }}"
+    data-confirm-url="{{ path('unishare_presence', {action: 'confirmer'}) }}"
+    data-revoke-url="{{ path('unishare_presence', {action: 'retirer'}) }}"
+    data-csrf="{{ csrf_token('iut_presence') }}"
+>
+    <section class="panel" aria-labelledby="iut-presence-title">
+        <h2 id="iut-presence-title">Signaler ma présence</h2>
+        <p id="iut-presence-help">
+            Facultatif : choisissez Rotonde P+R ou l’IUT. Au clic, votre navigateur demande une position ponctuelle pour
+            vérifier la proximité du lieu choisi. Votre nom et votre signalement sont visibles par les autres
+            enseignants pendant une heure. Aucune coordonnée ni aucun historique de position n’est conservé. Cette
+            indication est déclarative et ne constitue pas une preuve de présence.
+        </p>
+        <p
+            data-presence-own
+            {% if ownSignal %}
+                data-presence-expiry="{{ ownSignal.until|date('U') }}"
+            {% endif %}
+        >
+            {% if ownSignal -%}
+                Présence signalée : {{ ownSignal.label|default('IUT de Haguenau') }}, jusqu’à
+                {{ ownSignal.until|date('H:i', 'Europe/Paris') }} (heure de Paris).
+            {%- else -%}
+                Vous n’avez pas signalé de présence actuelle.
+            {%- endif %}
+        </p>
+        <div class="actions">
+            <button
+                type="button"
+                class="primary"
+                data-presence-confirm
+                data-presence-location="iut"
+                aria-describedby="iut-presence-help"
+            >
+                <span class="interface-icon" aria-hidden="true">
+                    <span class="us us-map-marker"></span>
+                </span>
+                Je suis à l’IUT
+            </button>
+            <button
+                type="button"
+                class="primary"
+                data-presence-confirm
+                data-presence-location="rotonde"
+                aria-describedby="iut-presence-help"
+            >
+                <span class="interface-icon" aria-hidden="true"><span class="us us-map-marker"></span></span>
+                Je suis à Rotonde
+            </button>
+            <button
+                type="button"
+                class="outline"
+                data-presence-revoke
+                {% if not ownSignal %}
+                    hidden
+                {% endif %}
+            >
+                Retirer ma présence
+            </button>
+        </div>
+        <p class="sr-only" data-presence-message role="status" aria-live="polite" aria-atomic="true"></p>
+        <noscript>
+            <p>Activez JavaScript pour utiliser le bouton facultatif. Le calendrier ADE reste disponible.</p>
+        </noscript>
+    </section>
+    <section class="panel iut-presence-without-ade" aria-labelledby="iut-presence-list-title">
+        <h2 id="iut-presence-list-title">Présences signalées maintenant</h2>
+        <p>Signalements actuels uniquement, indépendants de la semaine affichée et des compatibilités ADE.</p>
+        <ul>
+            {% for teacher in currentSignals|default(withoutAde) %}
+                <li data-presence-expiry="{{ teacher.until|date('U') }}">
+                    {{ person(teacher.id, teacher.id == app.user.id ? 'Vous' : teacher.name, teacher.has_avatar) }}
+                    <span class="iut-presence-badge">
+                        {{- teacher.label|default('IUT de Haguenau') }} · jusqu’à
+                        {{ teacher.until|date('H:i', 'Europe/Paris') -}}
+                    </span>
+                </li>
+            {% endfor %}
+        </ul>
+        <p
+            data-presence-empty
+            {% if currentSignals|default(withoutAde) %}
+                hidden
+            {% endif %}
+        >
+            Aucune présence signalée actuellement à Rotonde ou à l’IUT.
+        </p>
+    </section>
+</div>

@@ -36,8 +36,7 @@
     place-items: center;
     width: 24px;
     height: 24px;
-    border: 1px solid currentColor;
-    border-radius: 50%;
+    border: 0;
     font-weight: 700;
 }
 .toast-success .toast-symbol {

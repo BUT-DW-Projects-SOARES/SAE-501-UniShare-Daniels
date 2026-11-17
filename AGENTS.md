@@ -52,6 +52,8 @@ Le projet de gestion de projets collaboratifs est la référence d’UniShare po
 
 Le visuel UniShare suit la charte de l’IUT de Haguenau et de l’Université de Strasbourg. Conserver cette charte pour les écrans adaptés depuis Gestion de projets. Rédiger chaque nouveau commit UniShare avec l’identité Git « SOARES DANIELS » du dépôt Daniels.
 
+Utiliser exclusivement les pictogrammes officiels Unistra Symbol 2.1.0, servis localement depuis `assets/fonts/` et `assets/styles/unistra-symbol.css`. Toutes les icônes utilisent le composant `.interface-icon`, avec une taille de 28 px sur ordinateur et mobile. Conserver les tracés natifs : aucun remplacement par SVG, emoji, dessin CSS ou normalisation JavaScript. Les boutons à icône seule gardent un nom accessible et une cible de 44 px minimum.
+
 
 ## Persistance et interactions
 

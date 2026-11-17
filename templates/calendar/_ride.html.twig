@@ -3,15 +3,14 @@
 <article class="ride{{ (ride.booked or driver) and not history ? ' in-crew' : '' }}{{ ride.recommended ? ' recommended-ride' : '' }}">
     {% if (ride.booked or driver) and not history %}
         <p class="ride-state">
-            <span class="interface-icon" aria-hidden="true"
-                ><span class="us us-check"></span><span class="icon-fallback">✓</span></span
-            >
+            <span class="interface-icon" aria-hidden="true"><span class="us us-check"></span></span>
             Votre covoiturage · {{ ride.sens == 'aller' ? 'Aller' : 'Retour' -}}
             {{- driver ? ' · Vous conduisez' : '' }}
         </p>
     {% elseif ride.recommended %}
         <p class="ride-state ride-recommendation">
-            ★ Trajet recommandé · {{ ride.sens == 'aller' ? 'Aller' : 'Retour' }}
+            <span class="interface-icon" aria-hidden="true"><span class="us us-check-alt"></span></span> Trajet
+            recommandé · {{ ride.sens == 'aller' ? 'Aller' : 'Retour' }}
         </p>
     {% endif %}
     <div class="ride-overview">
@@ -43,9 +42,7 @@
                         {% set occupied = index == 0 or index <= ride.capacite - ride.available %}
                         <span class="car-seat{{ occupied ? ' occupied' : '' }}{{ index > ride.capacite ? ' unavailable' : '' }}">
                             {%- if occupied -%}
-                                <span class="interface-icon"
-                                    ><span class="us us-user"></span><span class="icon-fallback">●</span></span
-                                >
+                                <span class="interface-icon"><span class="us us-user"></span></span>
                             {%- endif -%}
                         </span>
                     {% endfor %}

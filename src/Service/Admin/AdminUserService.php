@@ -154,6 +154,8 @@ final class AdminUserService
                         'avatar' => null,
                         'avatar_mime' => null,
                         'notifications_email' => 0,
+                        'presence_iut_jusqua' => null,
+                        'presence_lieu' => null,
                     ],
                     ['id' => $id],
                 );

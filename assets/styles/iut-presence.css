@@ -1,0 +1,65 @@
+.iut-presence {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+    width: 100%;
+    margin: 1rem 0;
+}
+.iut-presence > .panel {
+    min-width: 0;
+    max-width: none;
+    margin: 0;
+    color: var(--ink);
+    background: var(--canvas);
+    border: 1px solid var(--line);
+}
+@media (max-width: 767px) {
+    .iut-presence {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+.iut-presence .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+.iut-presence button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    min-width: 44px;
+}
+.iut-presence button[hidden],
+.iut-presence [hidden] {
+    display: none;
+}
+.iut-presence button:disabled {
+    opacity: 0.65;
+    cursor: wait;
+}
+.iut-presence [data-presence-message]:not(:empty) {
+    margin-top: 1rem;
+    padding: 0.75rem;
+    border-left: 3px solid var(--blue);
+}
+.iut-presence-without-ade ul {
+    list-style: none;
+    padding: 0;
+}
+.iut-presence-without-ade li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0.75rem 0;
+}
+.iut-presence-badge {
+    display: inline-block;
+    padding: 0.25rem 0.5rem;
+    color: var(--joined-ink);
+    background: var(--joined-bg);
+    border: 1px solid var(--joined-line);
+    font-size: 0.9rem;
+}

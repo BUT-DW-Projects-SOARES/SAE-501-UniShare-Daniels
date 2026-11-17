@@ -1,0 +1,72 @@
+@font-face {
+    font-family: 'Unistra A';
+    src:
+        url('../fonts/UnistraA-Italic.woff2') format('woff2'),
+        url('../fonts/UnistraA-Italic.woff') format('woff');
+    font-weight: 400;
+    font-style: italic;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Unistra A';
+    src:
+        url('../fonts/UnistraA-Regular.woff2') format('woff2'),
+        url('../fonts/UnistraA-Regular.woff') format('woff');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Unistra A';
+    src:
+        url('../fonts/UnistraA-Bold.woff2') format('woff2'),
+        url('../fonts/UnistraA-Bold.woff') format('woff');
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Unistra A';
+    src:
+        url('../fonts/UnistraA-BoldItalic.woff2') format('woff2'),
+        url('../fonts/UnistraA-BoldItalic.woff') format('woff');
+    font-weight: 700;
+    font-style: italic;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Unistra C';
+    src:
+        url('../fonts/UnistraC-Italic.woff2') format('woff2'),
+        url('../fonts/UnistraC-Italic.woff') format('woff');
+    font-weight: 400;
+    font-style: italic;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Unistra C';
+    src:
+        url('../fonts/UnistraC-Regular.woff2') format('woff2'),
+        url('../fonts/UnistraC-Regular.woff') format('woff');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Unistra C';
+    src:
+        url('../fonts/UnistraC-Bold.woff2') format('woff2'),
+        url('../fonts/UnistraC-Bold.woff') format('woff');
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Unistra C';
+    src:
+        url('../fonts/UnistraC-BoldItalic.woff2') format('woff2'),
+        url('../fonts/UnistraC-BoldItalic.woff') format('woff');
+    font-weight: 700;
+    font-style: italic;
+    font-display: swap;
+}

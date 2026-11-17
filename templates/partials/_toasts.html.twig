@@ -16,10 +16,16 @@
                     {% endif %}
                 >
                     <span class="toast-symbol" aria-hidden="true">
-                        {{- error or warning ? '!' : (informational ? 'i' : '✓') -}}
+                        <span class="interface-icon"
+                            ><span
+                                class="us {{ error or warning ? 'us-circle-exclamation' : (informational ? 'us-info' : 'us-check-alt') }}"
+                            ></span
+                        ></span>
                     </span>
                     <p class="toast-message">{{ message }}</p>
-                    <button class="toast-close" type="button" data-toast-close aria-label="Fermer ce message">×</button>
+                    <button class="toast-close" type="button" data-toast-close aria-label="Fermer ce message">
+                        <span class="interface-icon" aria-hidden="true"><span class="us us-times"></span></span>
+                    </button>
                 </div>
             {% endfor %}
         {% endfor %}

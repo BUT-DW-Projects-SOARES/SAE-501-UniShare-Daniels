@@ -106,7 +106,7 @@ body * {
 ::-webkit-scrollbar-thumb {
     background: var(--blue);
     border: 2px solid var(--canvas);
-    border-radius: 5px;
+    border-radius: 0;
 }
 ::-webkit-scrollbar-thumb:hover {
     background: var(--blue-web);
@@ -117,6 +117,23 @@ body[data-theme='sombre'] .toast-danger {
 body[data-theme='sombre'] .theme-toggle {
     background: transparent;
     border: 0;
+}
+.theme-toggle[aria-pressed='true'] {
+    background: var(--pale);
+    color: var(--blue);
+}
+
+body[data-theme='sombre']
+    :is(.desktop-nav, .mobile-toolbar, .main-menu)
+    :is(a, button, summary):is(:hover, :focus-visible) {
+    background-color: var(--pale);
+    color: var(--blue);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :is(.desktop-nav, .mobile-toolbar, .main-menu) :is(a, button, summary) {
+        transition: none;
+    }
 }
 
 body[data-theme='sombre']

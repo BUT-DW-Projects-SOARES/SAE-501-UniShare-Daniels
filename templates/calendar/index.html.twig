@@ -6,12 +6,11 @@
             <h1>Calendrier</h1>
             <p class="route">
                 Rotonde P+R
-                <span class="interface-icon" aria-hidden="true"
-                    ><span class="us us-arrows-h"></span><span class="icon-fallback">↔</span></span
-                >
+                <span class="interface-icon" aria-hidden="true"><span class="us us-arrows-h"></span></span>
                 IUT de Haguenau
             </p>
         </div>
+        {% include 'calendar/_iut_presence.html.twig' %}
         <form id="week-navigation" action="{{ path('unishare_calendar') }}" method="get"></form>
         <div class="calendar-date">
             <div class="day-selector">
@@ -23,9 +22,7 @@
                     id="prev"
                     aria-label="Semaine précédente"
                 >
-                    <span class="interface-icon" aria-hidden="true"
-                        ><span class="us us-arrow-left"></span><span class="icon-fallback">←</span></span
-                    >
+                    <span class="interface-icon" aria-hidden="true"><span class="us us-arrow-left"></span></span>
                 </button>
                 <p id="selected-date" aria-live="polite">{{ weekLabel }}</p>
                 <button
@@ -36,9 +33,7 @@
                     id="next"
                     aria-label="Semaine suivante"
                 >
-                    <span class="interface-icon" aria-hidden="true"
-                        ><span class="us us-arrow-right"></span><span class="icon-fallback">→</span></span
-                    >
+                    <span class="interface-icon" aria-hidden="true"><span class="us us-arrow-right"></span></span>
                 </button>
             </div>
             <details id="date-options" open>
@@ -100,8 +95,8 @@
                                 {% if day.date >= today %}
                                     <button class="outline" data-propose="{{ day.date }}" type="button">
                                         <span class="interface-icon" aria-hidden="true"
-                                            ><span class="us us-plus"></span><span class="icon-fallback">+</span></span
-                                        >
+                                            ><span class="us us-plus"></span
+                                        ></span>
                                         Proposer une voiture
                                     </button>
                                 {% endif %}

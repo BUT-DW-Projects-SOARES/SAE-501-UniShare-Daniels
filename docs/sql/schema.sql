@@ -18,10 +18,13 @@ CREATE TABLE `utilisateur` (
   `notifications_email` tinyint(1) NOT NULL DEFAULT 1,
   `anonymise_le` datetime DEFAULT NULL,
   `theme_preference` varchar(10) DEFAULT NULL,
+  `presence_iut_jusqua` datetime DEFAULT NULL,
+  `presence_lieu` varchar(10) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_utilisateur_email` (`email`),
   CONSTRAINT `chk_utilisateur_1` CHECK (`role` in ('ROLE_ENSEIGNANT','ROLE_ADMIN')),
-  CONSTRAINT `chk_utilisateur_2` CHECK (`approuve_le` is null or `email_verifie_le` is not null)
+  CONSTRAINT `chk_utilisateur_2` CHECK (`approuve_le` is null or `email_verifie_le` is not null),
+  CONSTRAINT `chk_utilisateur_presence_lieu` CHECK (`presence_lieu` is null or `presence_lieu` in ('iut','rotonde'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `jeton_compte` (

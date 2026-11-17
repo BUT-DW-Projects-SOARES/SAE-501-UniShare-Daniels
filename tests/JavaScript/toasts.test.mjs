@@ -71,6 +71,46 @@ test('errors persist until explicitly dismissed', () => {
     assert.equal(element.isConnected, false);
 });
 
+test('dynamic errors use the same Bootstrap component, official symbols and plain text', () => {
+    document.querySelector('.toast-container').remove();
+    initToasts(listeners.signal);
+    initToasts(listeners.signal);
+    document.dispatchEvent(
+        new window.CustomEvent('unishare:toast', {
+            detail: {
+                message: 'Position imprécise <img src=x onerror=alert(1)>',
+                type: 'error',
+            },
+        }),
+    );
+    const element = document.querySelector('[data-toast]');
+    assert.equal(document.querySelectorAll('[data-toast]').length, 1);
+    assert.ok(Toast.getInstance(element) instanceof Toast);
+    assert.ok(element.classList.contains('show'));
+    assert.ok(element.querySelector('.us-circle-exclamation'));
+    assert.equal(element.querySelector('img'), null);
+    assert.match(element.querySelector('.toast-message').textContent, /<img/);
+    clock.tick(60_000);
+    assert.ok(element.isConnected);
+    element.querySelector('[data-toast-close]').click();
+    assert.equal(element.isConnected, false);
+});
+
+test('dynamic success autohides and aborted controllers cannot create toasts', () => {
+    initToasts(listeners.signal);
+    document.dispatchEvent(
+        new window.CustomEvent('unishare:toast', { detail: { message: 'Présence signalée.', type: 'success' } }),
+    );
+    assert.ok(document.querySelector('.toast-success .us-check-alt'));
+    clock.tick(5000);
+    assert.equal(document.querySelector('[data-toast]'), null);
+    listeners.abort();
+    document.dispatchEvent(
+        new window.CustomEvent('unishare:toast', { detail: { message: 'Trop tard.', type: 'error' } }),
+    );
+    assert.equal(document.querySelector('[data-toast]'), null);
+});
+
 test('hover pauses autohide and leaving restarts the delay', () => {
     const element = toast();
     clock.tick(4000);

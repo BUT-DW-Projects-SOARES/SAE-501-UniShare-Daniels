@@ -618,6 +618,8 @@ if ($mode === 'all') {
             foreach ($preserved as $row) {
                 $id = $row['id'];
                 unset($row['id']);
+                $row['presence_iut_jusqua'] = null;
+                $row['presence_lieu'] = null;
                 $db->update('utilisateur', $row, ['id' => $id]);
             }
             $db->executeStatement('DELETE FROM parametre');

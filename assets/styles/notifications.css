@@ -15,10 +15,10 @@
     position: relative;
     align-items: center;
     justify-content: center;
-    flex: 0 0 20px;
-    width: 20px;
-    height: 20px;
-    font-size: 20px;
+    flex: 0 0 var(--interface-icon-size);
+    width: var(--interface-icon-size);
+    height: var(--interface-icon-size);
+    font-size: var(--interface-icon-size);
     line-height: 1;
 }
 .notification-link .notification-count {
@@ -29,8 +29,10 @@
     place-items: center;
     color: #fff;
     background: var(--blue);
-    border-radius: 999px;
-    font: 700 0.68rem/1 sans-serif;
+    border-radius: 0;
+    font:
+        700 0.68rem/1 'Unistra A',
+        sans-serif;
 }
 .notification-link:not(.notification-link-menu) .notification-count {
     position: absolute;

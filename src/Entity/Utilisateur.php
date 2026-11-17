@@ -61,6 +61,34 @@ class Utilisateur
     #[ORM\Column(name: 'theme_preference', type: 'string', length: 10, nullable: true)]
     private ?string $themePreference = null;
 
+    #[ORM\Column(name: 'presence_iut_jusqua', type: 'utc_datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $presenceIutJusqua = null;
+
+    #[ORM\Column(name: 'presence_lieu', type: 'string', length: 10, nullable: true)]
+    private ?string $presenceLieu = null;
+
+    public function getPresenceLieu(): ?string
+    {
+        return $this->presenceLieu;
+    }
+
+    public function setPresenceLieu(?string $value): self
+    {
+        $this->presenceLieu = $value;
+        return $this;
+    }
+
+    public function getPresenceIutJusqua(): ?\DateTimeImmutable
+    {
+        return $this->presenceIutJusqua;
+    }
+
+    public function setPresenceIutJusqua(?\DateTimeImmutable $value): self
+    {
+        $this->presenceIutJusqua = $value;
+        return $this;
+    }
+
     public function getId(): ?int
     {
         return $this->id;

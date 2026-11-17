@@ -14,25 +14,27 @@
 <!-- utilisateur -->
 <g id="node1" class="node">
 <title>utilisateur</title>
-<polygon fill="none" stroke="#22398e" points="0,-252 0,-548 159.27,-548 159.27,-252 0,-252"/>
-<polygon fill="#22398e" stroke="none" points="1,-511 1,-547 158.27,-547 158.27,-511 1,-511"/>
-<text xml:space="preserve" text-anchor="start" x="30.05" y="-525.5" font-family="Arial" font-weight="bold" font-size="15.00" fill="white">UTILISATEUR</text>
-<text xml:space="preserve" text-anchor="start" x="10" y="-489.5" font-family="Arial" text-decoration="underline" font-size="15.00">id</text>
-<text xml:space="preserve" text-anchor="start" x="10" y="-474.5" font-family="Arial" font-size="15.00">email</text>
-<text xml:space="preserve" text-anchor="start" x="10" y="-459.5" font-family="Arial" font-size="15.00">ade_identifiant</text>
-<text xml:space="preserve" text-anchor="start" x="10" y="-444.5" font-family="Arial" font-size="15.00">prenom</text>
-<text xml:space="preserve" text-anchor="start" x="10" y="-429.5" font-family="Arial" font-size="15.00">nom</text>
-<text xml:space="preserve" text-anchor="start" x="10" y="-414.5" font-family="Arial" font-size="15.00">mot_de_passe_hash</text>
-<text xml:space="preserve" text-anchor="start" x="10" y="-399.5" font-family="Arial" font-size="15.00">role</text>
-<text xml:space="preserve" text-anchor="start" x="10" y="-384.5" font-family="Arial" font-size="15.00">email_verifie_le</text>
-<text xml:space="preserve" text-anchor="start" x="10" y="-369.5" font-family="Arial" font-size="15.00">approuve_le</text>
-<text xml:space="preserve" text-anchor="start" x="10" y="-354.5" font-family="Arial" font-size="15.00">suspendu_le</text>
-<text xml:space="preserve" text-anchor="start" x="10" y="-339.5" font-family="Arial" font-size="15.00">cree_le</text>
-<text xml:space="preserve" text-anchor="start" x="10" y="-324.5" font-family="Arial" font-size="15.00">avatar</text>
-<text xml:space="preserve" text-anchor="start" x="10" y="-309.5" font-family="Arial" font-size="15.00">avatar_mime</text>
-<text xml:space="preserve" text-anchor="start" x="10" y="-294.5" font-family="Arial" font-size="15.00">notifications_email</text>
-<text xml:space="preserve" text-anchor="start" x="10" y="-279.5" font-family="Arial" font-size="15.00">anonymise_le</text>
-<text xml:space="preserve" text-anchor="start" x="10" y="-264.5" font-family="Arial" font-size="15.00">theme_preference</text>
+<polygon fill="none" stroke="#22398e" points="0,-237 0,-563 159.27,-563 159.27,-237 0,-237"/>
+<polygon fill="#22398e" stroke="none" points="1,-526 1,-562 158.27,-562 158.27,-526 1,-526"/>
+<text xml:space="preserve" text-anchor="start" x="30.05" y="-540.5" font-family="Arial" font-weight="bold" font-size="15.00" fill="white">UTILISATEUR</text>
+<text xml:space="preserve" text-anchor="start" x="10" y="-504.5" font-family="Arial" text-decoration="underline" font-size="15.00">id</text>
+<text xml:space="preserve" text-anchor="start" x="10" y="-489.5" font-family="Arial" font-size="15.00">email</text>
+<text xml:space="preserve" text-anchor="start" x="10" y="-474.5" font-family="Arial" font-size="15.00">ade_identifiant</text>
+<text xml:space="preserve" text-anchor="start" x="10" y="-459.5" font-family="Arial" font-size="15.00">prenom</text>
+<text xml:space="preserve" text-anchor="start" x="10" y="-444.5" font-family="Arial" font-size="15.00">nom</text>
+<text xml:space="preserve" text-anchor="start" x="10" y="-429.5" font-family="Arial" font-size="15.00">mot_de_passe_hash</text>
+<text xml:space="preserve" text-anchor="start" x="10" y="-414.5" font-family="Arial" font-size="15.00">role</text>
+<text xml:space="preserve" text-anchor="start" x="10" y="-399.5" font-family="Arial" font-size="15.00">email_verifie_le</text>
+<text xml:space="preserve" text-anchor="start" x="10" y="-384.5" font-family="Arial" font-size="15.00">approuve_le</text>
+<text xml:space="preserve" text-anchor="start" x="10" y="-369.5" font-family="Arial" font-size="15.00">suspendu_le</text>
+<text xml:space="preserve" text-anchor="start" x="10" y="-354.5" font-family="Arial" font-size="15.00">cree_le</text>
+<text xml:space="preserve" text-anchor="start" x="10" y="-339.5" font-family="Arial" font-size="15.00">avatar</text>
+<text xml:space="preserve" text-anchor="start" x="10" y="-324.5" font-family="Arial" font-size="15.00">avatar_mime</text>
+<text xml:space="preserve" text-anchor="start" x="10" y="-309.5" font-family="Arial" font-size="15.00">notifications_email</text>
+<text xml:space="preserve" text-anchor="start" x="10" y="-294.5" font-family="Arial" font-size="15.00">anonymise_le</text>
+<text xml:space="preserve" text-anchor="start" x="10" y="-279.5" font-family="Arial" font-size="15.00">theme_preference</text>
+<text xml:space="preserve" text-anchor="start" x="10" y="-264.5" font-family="Arial" font-size="15.00">presence_iut_jusqua</text>
+<text xml:space="preserve" text-anchor="start" x="10" y="-249.5" font-family="Arial" font-size="15.00">presence_lieu</text>
 </g>
 <!-- relation1 -->
 <g id="node10" class="node">
@@ -104,7 +106,7 @@
 <g id="edge15" class="edge">
 <title>utilisateur&#45;&gt;relation8</title>
 <path fill="none" stroke="#66748b" d="M159.18,-333.29C192.71,-304.81 224.27,-278 224.27,-278 224.27,-278 316.03,-248.52 374.99,-229.57"/>
-<text xml:space="preserve" text-anchor="middle" x="166.69" y="-313.03" font-family="Arial" font-size="13.00">0,n</text>
+<text xml:space="preserve" text-anchor="middle" x="188.11" y="-321.45" font-family="Arial" font-size="13.00">0,n</text>
 </g>
 <!-- relation9 -->
 <g id="node18" class="node">
@@ -116,7 +118,7 @@
 <g id="edge17" class="edge">
 <title>utilisateur&#45;&gt;relation9</title>
 <path fill="none" stroke="#66748b" d="M159.18,-278.61C192.71,-226.78 224.27,-178 224.27,-178 224.27,-178 333.41,-128.14 390.12,-102.23"/>
-<text xml:space="preserve" text-anchor="middle" x="161.65" y="-256.88" font-family="Arial" font-size="13.00">0,n</text>
+<text xml:space="preserve" text-anchor="middle" x="184.59" y="-258.77" font-family="Arial" font-size="13.00">0,n</text>
 </g>
 <!-- jeton_compte -->
 <g id="node2" class="node">

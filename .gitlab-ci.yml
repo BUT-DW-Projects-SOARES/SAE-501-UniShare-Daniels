@@ -48,6 +48,7 @@ test:
     - php bin/console doctrine:schema:validate
     - php bin/console app:seed-users --no-interaction
     - php bin/console app:purge-comptes-non-valides --dry-run --no-interaction
+    - php bin/console app:purge-presences --dry-run --no-interaction
     - php bin/phpunit
     - php tests/smoke.php
     - php bin/console mailer:test recipient@example.invalid --from=unishare@example.invalid

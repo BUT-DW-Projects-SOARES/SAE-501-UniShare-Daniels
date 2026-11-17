@@ -1,4 +1,9 @@
 :root {
+    --interface-icon-size: 28px;
+    --heading-gap: 12px;
+    --page-title-size: 2.25rem;
+    --section-title-size: 1.75rem;
+    --subtitle-size: 1.125rem;
     --ink: #000000;
     --muted: #333332;
     --blue: #22398e;
@@ -116,6 +121,16 @@ button,
 .intro {
     padding-block: 24px;
 }
+.intro > :is(h1, h2, h3) + :is(p, .route, .lead) {
+    margin-block: var(--heading-gap) 0;
+    font-family: 'Unistra A', sans-serif;
+    font-size: var(--subtitle-size);
+    font-weight: 400;
+    line-height: 1.4;
+}
+:is(h2, h3, h4, h5, h6) + p {
+    margin-block-start: var(--heading-gap);
+}
 .route,
 .muted,
 .lead {
@@ -129,19 +144,22 @@ button,
 }
 h1,
 h2,
-h3 {
+h3,
+h4,
+h5,
+h6 {
     margin: 0;
     font-family: 'Unistra C', 'Unistra A', 'Segoe UI', sans-serif;
     line-height: 1.15;
 }
 h1 {
-    font-size: clamp(2.125rem, 4vw, 2.625rem);
+    font-size: var(--page-title-size);
 }
 h2 {
-    font-size: clamp(1.5rem, 3vw, 1.9375rem);
+    font-size: var(--section-title-size);
 }
 h3 {
-    font-size: clamp(1.125rem, 2.2vw, 1.375rem);
+    font-size: 1.375rem;
 }
 .intro .link-button {
     margin: 0 6px 8px 0;

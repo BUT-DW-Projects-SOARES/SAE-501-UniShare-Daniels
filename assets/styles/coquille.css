@@ -98,41 +98,21 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    flex: 0 0 20px;
-    width: 20px;
-    height: 20px;
-    font-size: 20px;
+    flex: 0 0 var(--interface-icon-size);
+    width: var(--interface-icon-size);
+    height: var(--interface-icon-size);
+    font-size: var(--interface-icon-size);
     line-height: 1;
     vertical-align: middle;
 }
 .interface-icon .us {
-    display: none;
-    font-size: inherit;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--interface-icon-size);
+    height: var(--interface-icon-size);
+    font-size: var(--interface-icon-size);
     line-height: 1;
-}
-.unistra-symbol-ready .interface-icon .us {
-    display: inline-block;
-}
-.interface-icon .us.normalized-symbol {
-    width: 100%;
-    height: 100%;
-}
-.interface-icon .normalized-symbol::before {
-    content: none;
-}
-.interface-icon .normalized-symbol svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-}
-.interface-icon > svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-}
-.unistra-symbol-ready .interface-icon .icon-fallback {
-    display: none;
 }
 .main-menu {
     display: grid;
@@ -234,9 +214,6 @@
     text-decoration: none;
 }
 .service .interface-icon {
-    display: none;
-}
-.unistra-symbol-ready .service .interface-icon {
     display: inline-flex;
 }
 @media (hover: hover) {
@@ -340,15 +317,6 @@
     padding: 0;
     border: 0;
     background: white;
-}
-.mobile-menu-bars {
-    width: 20px;
-    height: 3px;
-    border-radius: 1px;
-    background: var(--ink);
-    box-shadow:
-        0 -6px var(--ink),
-        0 6px var(--ink);
 }
 #close-menu {
     position: fixed;
@@ -630,23 +598,6 @@ body:has(.app-shell:not(.sidebar-collapsed)) .footer-top {
 .result-list li + li {
     margin-top: 16px;
 }
-.search-fallback {
-    position: relative;
-    width: 14px;
-    height: 14px;
-    border: 2px solid currentColor;
-    border-radius: 50%;
-}
-.search-fallback::after {
-    position: absolute;
-    content: '';
-    width: 7px;
-    height: 2px;
-    background: currentColor;
-    right: -6px;
-    bottom: -3px;
-    transform: rotate(45deg);
-}
 @media (max-width: 575.98px) {
     .mobile-toolbar .topbar-actions {
         gap: 0;
@@ -671,29 +622,6 @@ body:has(.app-shell:not(.sidebar-collapsed)) .footer-top {
     font-size: 1rem;
 }
 
-.profile-icon {
-    display: grid;
-    width: 18px;
-    height: 19px;
-    justify-items: center;
-    align-content: center;
-}
-.profile-icon::before {
-    content: '';
-    width: 7px;
-    height: 7px;
-    border: 1.5px solid currentColor;
-    border-radius: 50%;
-}
-.profile-icon::after {
-    content: '';
-    width: 16px;
-    height: 8px;
-    margin-top: 2px;
-    border: 1.5px solid currentColor;
-    border-radius: 8px 8px 2px 2px;
-}
-
 .account-name {
     display: inline-flex;
     align-items: center;
@@ -703,7 +631,7 @@ body:has(.app-shell:not(.sidebar-collapsed)) .footer-top {
     display: inline-block;
     width: 32px;
     height: 32px;
-    border-radius: 50%;
+    border-radius: 0;
     object-fit: cover;
     flex-shrink: 0;
 }
@@ -720,7 +648,7 @@ body:has(.app-shell:not(.sidebar-collapsed)) .footer-top {
     height: 32px;
     justify-content: center;
     align-items: center;
-    border-radius: 50%;
+    border-radius: 0;
     font-size: 0.75rem;
     color: white;
     background: #22398e;
@@ -740,16 +668,16 @@ body:has(.app-shell:not(.sidebar-collapsed)) .footer-top {
     border: 0;
     background: transparent;
     color: var(--blue);
-    font-size: 20px;
+    font-size: var(--interface-icon-size);
 }
 .theme-toggle > span:first-child {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    flex: 0 0 20px;
-    width: 20px;
-    height: 20px;
-    font-size: 20px;
+    flex: 0 0 var(--interface-icon-size);
+    width: var(--interface-icon-size);
+    height: var(--interface-icon-size);
+    font-size: var(--interface-icon-size);
     line-height: 1;
 }
 .desktop-nav .theme-toggle {

@@ -5,6 +5,7 @@ namespace App\Controller\Home;
 use App\Security\User;
 use App\Service\Common\PageView;
 use App\Service\Covoiturage\RideService;
+use App\Service\Presence\IutPresence;
 use DateTimeImmutable;
 use DateTimeZone;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -22,6 +23,7 @@ final class RideController
 {
     public function __construct(
         private readonly RideService $rides,
+        private readonly IutPresence $iutPresence,
         private readonly PageView $view,
         private readonly Security $security,
         private readonly CsrfTokenManagerInterface $csrf,
@@ -38,6 +40,10 @@ final class RideController
         }
         $date = $selected->format('Y-m-d');
         $id = $this->user()->getId();
+        $currentPresence = $this->iutPresence->current();
+        $today = (new DateTimeImmutable('today', new DateTimeZone('Europe/Paris')))->format('Y-m-d');
+        $todayAde = $this->rides->presence($today, $id);
+        $withoutAde = array_diff_key($currentPresence, $todayAde);
         $monday = $selected->modify('-' . ((int) $selected->format('N') - 1) . ' days');
         $sunday = $monday->modify('+6 days');
         $days = [];
@@ -114,12 +120,17 @@ final class RideController
 
         return $this->view->render($request, 'calendar/index', [
             'date' => $date,
+            'currentPresence' => $currentPresence,
+            'currentSignals' => $currentPresence,
+            'ownSignal' => $currentPresence[$id] ?? null,
+            'withoutAde' => $withoutAde,
+            'presenceServerTime' => time(),
             'days' => $days,
             'weeks' => $weeks,
             'weekLabel' => self::dateLabel($monday, false) . ' – ' . self::dateLabel($sunday, false),
             'previousDate' => $monday->modify('-7 days')->format('Y-m-d'),
             'nextDate' => $monday->modify('+7 days')->format('Y-m-d'),
-            'today' => (new DateTimeImmutable('today', new DateTimeZone('Europe/Paris')))->format('Y-m-d'),
+            'today' => $today,
             'now' => (new DateTimeImmutable('now', new DateTimeZone('Europe/Paris')))->format('Y-m-d H:i:s'),
         ]);
     }

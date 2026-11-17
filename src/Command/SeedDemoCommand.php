@@ -87,6 +87,15 @@ final class SeedDemoCommand extends Command
             $reset,
             $today,
         ): void {
+            if ($reset) {
+                foreach ([$driver, $passenger, $admin] as $demoId) {
+                    $db->update(
+                        'utilisateur',
+                        ['presence_iut_jusqua' => null, 'presence_lieu' => null],
+                        ['id' => $demoId],
+                    );
+                }
+            }
             $db->executeStatement(
                 "INSERT INTO parametre (cle, valeur) VALUES (?, '[]') ON DUPLICATE KEY UPDATE cle = cle",
                 [self::FIXTURE_KEY],

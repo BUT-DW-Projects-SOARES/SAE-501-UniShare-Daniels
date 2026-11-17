@@ -9,6 +9,7 @@ return static function (ContainerConfigurator $container): void {
     $services->load('App\\Service\\', '../src/Service/');
     $services->load('App\\Repository\\', '../src/Repository/');
     $services->set(App\Command\PurgeAccountsCommand::class);
+    $services->set(App\Command\PurgePresenceCommand::class);
     $services
         ->set(App\Service\Notification\ConfigurableMailerTransport::class)
         ->decorate('mailer.transports')

@@ -19,6 +19,9 @@
 .account-grid > .panel > p {
     margin-block: 0;
 }
+.account-grid > .panel > h2 + p {
+    margin-block-start: calc(var(--heading-gap) - 16px);
+}
 .account-form {
     display: flex;
     flex: 1;
@@ -47,7 +50,7 @@
     width: 96px;
     height: 96px;
     margin-bottom: 16px;
-    border-radius: 50%;
+    border-radius: 0;
     object-fit: cover;
 }
 .account-grid .account-avatar-placeholder {

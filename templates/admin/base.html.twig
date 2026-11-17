@@ -12,24 +12,28 @@
                 {% set current = app.request.attributes.get('_route') %}
                 {%
                     set menu = {
-                      unishare_admin: 'Tableau de bord',
-                      unishare_admin_users: 'Utilisateurs',
-                      unishare_admin_trips: 'Trajets',
-                      unishare_admin_notifications: 'Notifications',
-                      unishare_admin_config: 'Configuration'
+                      unishare_admin: ['Tableau de bord', 'bar-chart'],
+                      unishare_admin_users: ['Utilisateurs', 'user'],
+                      unishare_admin_trips: ['Trajets', 'bus-sm'],
+                      unishare_admin_notifications: ['Notifications', 'comment-o'],
+                      unishare_admin_config: ['Configuration', 'head-side-gear']
                     }
                 %}
-                {% for route, title in menu %}
+                {% for route, item in menu %}
                     <a
                         href="{{ path(route) }}"
                         {% if current == route or (route == 'unishare_admin_trips' and current == 'unishare_admin_trip') %}
                             aria-current="page"
                         {% endif %}
                     >
-                        {{- title -}}
+                        <span class="interface-icon" aria-hidden="true"><span class="us us-{{ item[1] }}"></span></span>
+                        <span>{{ item[0] }}</span>
                     </a>
                 {% endfor %}
-                <a class="admin-back" href="{{ path('unishare_home') }}">Retour à UniShare</a>
+                <a class="admin-back" href="{{ path('unishare_home') }}">
+                    <span class="interface-icon" aria-hidden="true"><span class="us us-arrow-left"></span></span>
+                    <span>Retour à UniShare</span>
+                </a>
             </nav>
             <div class="admin-content">
                 {% block admin_body %}{% endblock %}
