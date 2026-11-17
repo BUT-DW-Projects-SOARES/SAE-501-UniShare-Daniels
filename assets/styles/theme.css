@@ -40,6 +40,23 @@ body[data-theme='sombre'] .primary {
   background: var(--app-accent, #22398E);
   color: white;
 }
+body[data-theme='sombre'] :is(.steps article, .search-panel, .footer-share-panel) {
+  background: #2C313B;
+  color: var(--ink);
+}
+body[data-theme='sombre'] .topbar-action {
+  background: transparent;
+  color: var(--blue);
+  border-color: transparent;
+}
+body[data-theme='sombre'] .signature :is(.signature-row > *, .signature-university) {
+  background: white;
+  color: black;
+}
+body[data-theme='sombre'] .signature:is(:hover, :focus-visible, :active) :is(strong, .signature-row:nth-child(2) > :last-child, .signature-university) {
+  background: var(--app-accent, #22398E);
+  color: white;
+}
 body[data-theme='sombre'] :is(.signature-row > *, .signature-university) {
   color: #000;
 }

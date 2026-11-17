@@ -113,6 +113,10 @@
 .unistra-symbol-ready .interface-icon .us {
   display: inline-block;
 }
+.interface-icon .us.normalized-symbol { width: 100%; height: 100%; }
+.interface-icon .normalized-symbol::before { content: none; }
+.interface-icon .normalized-symbol svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.interface-icon > svg { display: block; width: 100%; height: 100%; }
 .unistra-symbol-ready .interface-icon .icon-fallback {
   display: none;
 }
@@ -160,7 +164,7 @@
 }
 .signature:is(:focus-visible, :active)
   :is(strong, .signature-row:nth-child(2) > :last-child, .signature-university) {
-  background: var(--blue-web);
+  background: var(--app-accent, #22398E);
   color: white;
 }
 .mobile-menu-heading .signature {
@@ -398,6 +402,9 @@ body:has(.app-shell:not(.sidebar-collapsed)) {
   border-bottom: 1px solid var(--blue-line);
   font-weight: 700;
 }
+.main-menu .theme-form-menu { margin: 0; border-bottom: 1px solid var(--blue-line); }
+.main-menu .theme-form-menu .theme-toggle { min-height: 52px; padding: 12px 16px; gap: 10px; font-weight: 700; }
+.admin-menu-section { margin-top: 16px; padding-top: 12px; border-top: 2px solid var(--blue-line); }
 body:has(.app-shell:not(.sidebar-collapsed)) .footer-top {
   visibility: hidden;
 }

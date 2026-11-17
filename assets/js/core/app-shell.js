@@ -1,3 +1,5 @@
+import { normalizeIcons } from './icons.js';
+
 export function initShell(signal) {
   const find = (id) => document.getElementById(id);
 
@@ -105,7 +107,10 @@ export function initShell(signal) {
     document.fonts
       .load('16px "Unistra Symbol"')
       .then((fonts) => {
-        if (fonts.length) document.documentElement.classList.add('unistra-symbol-ready');
+        if (fonts.length && !signal.aborted) {
+          document.documentElement.classList.add('unistra-symbol-ready');
+          normalizeIcons(shell);
+        }
       })
       .catch(() => {});
   }
