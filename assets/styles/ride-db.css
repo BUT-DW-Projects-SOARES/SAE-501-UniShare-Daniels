@@ -127,10 +127,24 @@
   width: 100%;
 }
 .ride.in-crew {
-  border: 2px solid var(--blue);
+  border: 2px solid var(--joined-line);
   border-inline-start-width: 5px;
-  background: var(--pale);
+  background: var(--joined-bg);
 }
+.ride.in-crew,
+.presence-row.in-crew {
+  --blue: var(--joined-ink);
+  --blue-line: var(--joined-line);
+  --pale: var(--joined-bg);
+}
+.presence-row.in-crew {
+  border: 2px solid var(--joined-line);
+  border-inline-start-width: 5px;
+  padding: 12px;
+  margin-block: 8px;
+  background: var(--joined-bg);
+}
+.ride.in-crew > .ride-state { background: var(--green); }
 .ride-state {
   margin: 0 0 12px;
   padding: 6px 10px;

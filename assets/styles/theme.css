@@ -1,4 +1,7 @@
 body {
+  --joined-ink: var(--green);
+  --joined-bg: var(--green-light);
+  --joined-line: var(--green-accent);
   --blue: var(--app-accent, #22398E);
   --blue-web: var(--blue);
   --dark-blue: color-mix(in srgb, var(--blue) 85%, black);
@@ -7,6 +10,9 @@ body {
   accent-color: var(--app-accent, #22398E);
 }
 body[data-theme='sombre'] {
+  --joined-ink: #73C09B;
+  --joined-bg: color-mix(in srgb, #00462E 35%, #2C313B);
+  --joined-line: #73C09B;
   --ink: #F1F3F5;
   --muted: #CDD2DB;
   --canvas: #22252B;
@@ -111,7 +117,7 @@ body[data-theme='sombre'] .presence-card.presence-self {
   background: var(--pale);
 }
 body[data-theme='sombre'] .ride.in-crew {
-  background: var(--pale);
+  background: var(--joined-bg);
 }
 body .person-initials,
 body .account-grid .account-avatar-placeholder {

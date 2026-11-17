@@ -1,7 +1,7 @@
 {% from 'partials/_person.html.twig' import person %}
 {% set driver = ride.conducteur_id == app.user.id %}
 <article class="ride{{ (ride.booked or driver) and not history ? ' in-crew' : '' }}{{ ride.recommended ? ' recommended-ride' : '' }}">
-  {% if (ride.booked or driver) and not history %}<p class="ride-state">Votre covoiturage · {{ ride.sens == 'aller' ? 'Aller' : 'Retour' }}{{ driver ? ' · Vous conduisez' : '' }}</p>
+  {% if (ride.booked or driver) and not history %}<p class="ride-state"><span class="interface-icon" aria-hidden="true"><span class="us us-check"></span><span class="icon-fallback">✓</span></span> Votre covoiturage · {{ ride.sens == 'aller' ? 'Aller' : 'Retour' }}{{ driver ? ' · Vous conduisez' : '' }}</p>
   {% elseif ride.recommended %}<p class="ride-state ride-recommendation">★ Trajet recommandé · {{ ride.sens == 'aller' ? 'Aller' : 'Retour' }}</p>{% endif %}
   <div class="ride-overview">
     <div>
