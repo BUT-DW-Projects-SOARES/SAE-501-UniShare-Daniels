@@ -6,6 +6,16 @@
   <span class="signature-university">Université de Strasbourg</span>
   </span>
 {% endmacro %}
+{% macro admin_link(currentRoute, desktop = false) %}
+  <a{% if desktop %} class="admin-link"{% endif %} href="{{ path('unishare_admin') }}"{% if currentRoute starts with 'unishare_admin' %} aria-current="page"{% endif %}>
+    <span class="interface-icon" aria-hidden="true">
+      <span class="us us-head-side-gear"></span>
+      <span class="icon-fallback">&#9881;</span>
+    </span>
+    Admin
+  </a>
+{% endmacro %}
+
 {% macro logout(token, id, accountName, compact = false) %}
   <form class="{{ compact ? 'sticky-logout' : 'logout-form' }}" action="{{ path('unishare_logout') }}" method="post">
     <input type="hidden" name="token" value="{{ token }}">
@@ -71,7 +81,7 @@
           {% include 'partials/_nav_links.html.twig' with {desktop: true} %}
           {% include 'partials/_search.html.twig' with {placement: 'desktop'} %}
           {% if signedIn %}
-            <a class="admin-link" href="{{ path('unishare_admin') }}"{% if currentRoute starts with 'unishare_admin' %} aria-current="page"{% endif %}>Admin</a>
+            {{ _self.admin_link(currentRoute, true) }}
           {% endif %}
         </div>
       </nav>
@@ -101,7 +111,7 @@
         <nav class="main-menu" id="main-nav" aria-label="Navigation principale">
           {% include 'partials/_nav_links.html.twig' %}
           {% if signedIn %}
-            <a href="{{ path('unishare_admin') }}"{% if currentRoute starts with 'unishare_admin' %} aria-current="page"{% endif %}>Admin</a>
+            {{ _self.admin_link(currentRoute) }}
           {% endif %}
         </nav>
       </aside>
