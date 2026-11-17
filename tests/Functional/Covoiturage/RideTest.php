@@ -305,6 +305,193 @@ final class RideTest extends TestCase
         self::assertSame(303, $browser->getResponse()->getStatusCode());
     }
 
+    public function testRoundTripSharesDurableGroupAndActionsRemainIndependent(): void
+    {
+        $driver = $this->teacher();
+        $passenger = $this->teacher();
+        $ids = $this->rides->proposeRoundTrip($driver, $this->date, '07:15', '17:15', 1);
+        $rows = $this->database->fetchAllAssociative(
+            'SELECT * FROM trajet WHERE conducteur_id = ? ORDER BY heure_depart',
+            [$driver],
+        );
+        self::assertCount(2, $rows);
+        self::assertSame($ids['aller'], (int) $rows[0]['id']);
+        self::assertSame($ids['retour'], (int) $rows[1]['id']);
+        self::assertMatchesRegularExpression('/^[a-f0-9]{32}$/D', $rows[0]['groupe_aller_retour']);
+        self::assertSame($rows[0]['groupe_aller_retour'], $rows[1]['groupe_aller_retour']);
+        self::assertSame([1, 1], array_map('intval', array_column($rows, 'capacite')));
+        $this->rides->changeReservation($passenger, $ids['retour'], true);
+        $offers = array_column($this->rides->offers($this->date, $passenger), null, 'sens');
+        self::assertSame(1, (int) $offers['aller']['available']);
+        self::assertSame(0, (int) $offers['retour']['available']);
+        self::assertFalse((bool) $offers['aller']['booked']);
+        self::assertSame('17:15:00', $offers['aller']['associated_time']);
+        $this->rides->cancel($driver, $ids['aller']);
+        self::assertSame(
+            'ouvert',
+            $this->database->fetchOne('SELECT statut FROM trajet WHERE id = ?', [$ids['retour']]),
+        );
+        self::assertSame(
+            'active',
+            $this->database->fetchOne('SELECT statut FROM reservation WHERE trajet_id = ?', [$ids['retour']]),
+        );
+        $mine = array_column($this->rides->myRides($driver), null, 'sens');
+        self::assertSame($ids['aller'], (int) $mine['retour']['associated_id']);
+        self::assertSame($rows[0]['groupe_aller_retour'], $mine['aller']['groupe_aller_retour']);
+        $this->rides->changeReservation($passenger, $ids['retour'], false);
+        self::assertSame(
+            'annule',
+            $this->database->fetchOne('SELECT statut FROM trajet WHERE id = ?', [$ids['aller']]),
+        );
+        self::assertSame(1, (int) $this->rides->offers($this->date, $passenger)[0]['available']);
+    }
+
+    public function testSecondInsertFailureRollsBackTheFirstRide(): void
+    {
+        $driver = $this->teacher();
+        $manager = $this->kernel->getContainer()->get('doctrine')->getManager();
+        $listener = new class {
+            private int $flushes = 0;
+            public function onFlush(): void
+            {
+                if (++$this->flushes === 2) {
+                    throw new \RuntimeException('Second insertion failed');
+                }
+            }
+        };
+        $manager->getEventManager()->addEventListener(['onFlush'], $listener);
+        try {
+            $this->rides->proposeRoundTrip($driver, $this->date, '07:15', '17:15', 2);
+            self::fail('La seconde insertion doit échouer.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('Second insertion failed', $error->getMessage());
+        } finally {
+            $manager->getEventManager()->removeEventListener(['onFlush'], $listener);
+        }
+        self::assertSame(
+            0,
+            (int) $this->database->fetchOne('SELECT COUNT(*) FROM trajet WHERE conducteur_id = ?', [$driver]),
+        );
+    }
+
+    public function testRoundTripRequiresAdePresenceAndAcceptsEightPlaces(): void
+    {
+        $absent = $this->teacher(false);
+        try {
+            $this->rides->proposeRoundTrip($absent, $this->date, '07:15', '17:15', 8);
+            self::fail('Une présence ADE est nécessaire pour la paire.');
+        } catch (\DomainException $error) {
+            self::assertStringContainsString('créneau ADE', $error->getMessage());
+        }
+        self::assertSame(
+            0,
+            (int) $this->database->fetchOne('SELECT COUNT(*) FROM trajet WHERE conducteur_id = ?', [$absent]),
+        );
+        $driver = $this->teacher();
+        $this->rides->proposeRoundTrip($driver, $this->date, '07:15', '17:15', 8);
+        self::assertSame([8, 8], array_map('intval', array_column($this->rides->myRides($driver), 'available')));
+    }
+
+    public function testRoundTripReturnConflictCreatesNeitherDirection(): void
+    {
+        $driver = $this->teacher();
+        $other = $this->teacher();
+        $existing = $this->rides->propose($other, $this->date, 'retour', '18:00', 2);
+        $this->rides->changeReservation($driver, $existing, true);
+        try {
+            $this->rides->proposeRoundTrip($driver, $this->date, '07:15', '17:15', 2);
+            self::fail('Le conflit retour doit empêcher la paire.');
+        } catch (\DomainException $error) {
+            self::assertStringContainsString('déjà un trajet actif', $error->getMessage());
+        }
+        self::assertSame(
+            0,
+            (int) $this->database->fetchOne('SELECT COUNT(*) FROM trajet WHERE conducteur_id = ?', [$driver]),
+        );
+        self::assertNull($this->database->fetchOne('SELECT groupe_aller_retour FROM trajet WHERE id = ?', [$existing]));
+    }
+
+    public function testInvalidRoundTripInputsAndInactiveAccountNeverInsert(): void
+    {
+        $driver = $this->teacher();
+        foreach (
+            [
+                [$this->date, '07:15', '07:15', 2],
+                [$this->date, '17:15', '07:15', 2],
+                [$this->date, 'invalid', '17:15', 2],
+                [$this->date, '07:15', '25:00', 2],
+                ['2020-01-01', '07:15', '17:15', 2],
+                ['2099-02-30', '07:15', '17:15', 2],
+                [$this->date, '07:15', '17:15', 0],
+                [$this->date, '07:15', '17:15', 9],
+            ]
+            as [$date, $time, $returnTime, $capacity]
+        ) {
+            try {
+                $this->rides->proposeRoundTrip($driver, $date, $time, $returnTime, $capacity);
+                self::fail('Une paire invalide doit être refusée.');
+            } catch (\DomainException) {
+                self::assertSame(
+                    0,
+                    (int) $this->database->fetchOne('SELECT COUNT(*) FROM trajet WHERE conducteur_id = ?', [$driver]),
+                );
+            }
+        }
+        $this->database->update('utilisateur', ['suspendu_le' => gmdate('Y-m-d H:i:s')], ['id' => $driver]);
+        try {
+            $this->rides->proposeRoundTrip($driver, $this->date, '07:15', '17:15', 2);
+            self::fail('Un compte suspendu doit être refusé.');
+        } catch (\DomainException) {
+            self::assertSame(
+                0,
+                (int) $this->database->fetchOne('SELECT COUNT(*) FROM trajet WHERE conducteur_id = ?', [$driver]),
+            );
+        }
+    }
+
+    public function testRoundTripHttpCsrfAndAssociatedCards(): void
+    {
+        $driver = $this->teacher();
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($driver));
+        $browser->request('POST', '/trajets/proposer', [
+            '_csrf_token' => 'invalid',
+            'date' => $this->date,
+            'direction' => 'aller_retour',
+            'departure' => '07:15',
+            'return_time' => '17:15',
+            'capacity' => '2',
+        ]);
+        self::assertSame(403, $browser->getResponse()->getStatusCode());
+        self::assertSame(
+            0,
+            (int) $this->database->fetchOne('SELECT COUNT(*) FROM trajet WHERE conducteur_id = ?', [$driver]),
+        );
+        $page = $browser->request('GET', '/calendrier?date=' . $this->date);
+        self::assertSame(1, $page->filter('#form option[value="aller_retour"]')->count());
+        self::assertSame(1, $page->filter('#return-time-field input[name="return_time"]')->count());
+        $token = $page->filter('#form input[name="_csrf_token"]')->attr('value');
+        $browser->request('POST', '/trajets/proposer', [
+            '_csrf_token' => $token,
+            'date' => $this->date,
+            'direction' => 'aller_retour',
+            'departure' => '07:15',
+            'return_time' => '17:15',
+            'capacity' => '2',
+        ]);
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        $page = $browser->followRedirect();
+        self::assertStringContainsString(
+            'Vos covoiturages aller et retour ont été publiés',
+            $browser->getResponse()->getContent(),
+        );
+        self::assertSame(2, $page->filter('.ride')->count());
+        self::assertStringContainsString('Retour associé à 17 h 15', $page->filter('.ride')->first()->text());
+        $page = $browser->request('GET', '/trajets');
+        self::assertStringContainsString('Proposition aller-retour', $page->text());
+    }
+
     private function securityUser(int $id): User
     {
         $row = $this->database->fetchAssociative('SELECT email, mot_de_passe_hash FROM utilisateur WHERE id = ?', [

@@ -7,6 +7,7 @@ use App\Repository\TrajetRepository;
 
 #[ORM\Entity(repositoryClass: TrajetRepository::class)]
 #[ORM\Table(name: 'trajet')]
+#[ORM\Index(name: 'ix_trajet_groupe_aller_retour', columns: ['groupe_aller_retour'])]
 #[ORM\Index(name: 'fk_trajet_conducteur_id', columns: ['conducteur_id'])]
 #[ORM\Index(name: 'ix_trajet_date_sens_statut', columns: ['date_locale', 'sens', 'statut'])]
 class Trajet
@@ -34,6 +35,21 @@ class Trajet
 
     #[ORM\Column(name: 'statut', type: 'string', length: 20)]
     private string $statut = '';
+
+    #[ORM\Column(name: 'groupe_aller_retour', type: 'string', length: 32, nullable: true)]
+    private ?string $groupeAllerRetour = null;
+
+    public function getGroupeAllerRetour(): ?string
+    {
+        return $this->groupeAllerRetour;
+    }
+
+    public function setGroupeAllerRetour(?string $value): self
+    {
+        $this->groupeAllerRetour = $value;
+
+        return $this;
+    }
 
     public function getId(): ?int
     {

@@ -13,6 +13,7 @@
             recommandé · {{ ride.sens == 'aller' ? 'Aller' : 'Retour' }}
         </p>
     {% endif %}
+    {% include 'calendar/_round_trip.html.twig' with {ride: ride} %}
     <div class="ride-overview">
         <div>
             <h3>{{ person(ride.conducteur_id, ride.driver, ride.has_avatar) }}</h3>

@@ -9,6 +9,7 @@
         {{ ride.available }} place{{ ride.available == 1 ? '' : 's' }} libre{{ ride.available == 1 ? '' : 's' }} sur
         {{ ride.capacite }}
     </p>
+    {% include 'calendar/_round_trip.html.twig' with {ride: ride} %}
     {% set driver = ride.conducteur_id == app.user.id %}
     {% set booked = ride.booked|default(ride.reservation_status|default('') == 'active') %}
     {% if driver %}

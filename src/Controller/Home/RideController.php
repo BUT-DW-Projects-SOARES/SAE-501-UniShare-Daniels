@@ -186,14 +186,34 @@ final class RideController
         $this->checkCsrf($request, 'trip_propose');
         $date = $request->request->getString('date');
         try {
-            $this->rides->propose(
-                $this->user()->getId(),
-                $date,
-                $request->request->getString('direction'),
-                $request->request->getString('departure'),
-                $request->request->getInt('capacity'),
-            );
-            $request->getSession()->getFlashBag()->add('ride_success', 'Votre covoiturage a été publié.');
+            $direction = $request->request->getString('direction');
+            $time = $request->request->getString('departure');
+            if ($direction === 'aller_retour') {
+                $this->rides->proposeRoundTrip(
+                    $this->user()->getId(),
+                    $date,
+                    $time,
+                    $request->request->getString('return_time'),
+                    $request->request->getInt('capacity'),
+                );
+            } else {
+                $this->rides->propose(
+                    $this->user()->getId(),
+                    $date,
+                    $direction,
+                    $time,
+                    $request->request->getInt('capacity'),
+                );
+            }
+            $request
+                ->getSession()
+                ->getFlashBag()
+                ->add(
+                    'ride_success',
+                    $direction === 'aller_retour'
+                        ? 'Vos covoiturages aller et retour ont été publiés. Les réservations restent séparées par sens.'
+                        : 'Votre covoiturage a été publié.',
+                );
         } catch (\DomainException $exception) {
             $request->getSession()->getFlashBag()->add('ride_error', $exception->getMessage());
         }

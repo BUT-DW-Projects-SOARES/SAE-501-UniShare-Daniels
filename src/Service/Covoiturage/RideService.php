@@ -95,10 +95,13 @@ final class RideService
     public function offers(string $date, int $viewer, ?array $presence = null): array
     {
         $offers = $this->database->fetchAllAssociative(
-            "SELECT t.*, CONCAT(u.prenom, ' ', u.nom) AS driver, (u.avatar IS NOT NULL) AS has_avatar,
+            "SELECT t.*, paired.id AS associated_id, paired.sens AS associated_direction, paired.heure_depart AS associated_time,
+              paired.date_locale AS associated_date, paired.statut AS associated_status,
+              CONCAT(u.prenom, ' ', u.nom) AS driver, (u.avatar IS NOT NULL) AS has_avatar,
               t.capacite - (SELECT COUNT(*) FROM reservation r WHERE r.trajet_id = t.id AND r.statut = 'active') AS available,
               EXISTS(SELECT 1 FROM reservation r WHERE r.trajet_id = t.id AND r.passager_id = ? AND r.statut = 'active') AS booked
              FROM trajet t JOIN utilisateur u ON u.id = t.conducteur_id
+             LEFT JOIN trajet paired ON paired.groupe_aller_retour = t.groupe_aller_retour AND paired.id <> t.id
              WHERE t.date_locale = ? AND t.statut = 'ouvert' AND u.suspendu_le IS NULL
              ORDER BY t.sens, t.heure_depart, t.id",
             [$viewer, $date],
@@ -142,10 +145,13 @@ final class RideService
     public function myRides(int $userId): array
     {
         $rides = $this->database->fetchAllAssociative(
-            "SELECT t.*, CONCAT(u.prenom, ' ', u.nom) AS driver, (u.avatar IS NOT NULL) AS has_avatar,
+            "SELECT t.*, paired.id AS associated_id, paired.sens AS associated_direction, paired.heure_depart AS associated_time,
+              paired.date_locale AS associated_date, paired.statut AS associated_status,
+              CONCAT(u.prenom, ' ', u.nom) AS driver, (u.avatar IS NOT NULL) AS has_avatar,
              r.statut AS reservation_status,
              t.capacite - (SELECT COUNT(*) FROM reservation q WHERE q.trajet_id = t.id AND q.statut = 'active') AS available
              FROM trajet t JOIN utilisateur u ON u.id = t.conducteur_id
+             LEFT JOIN trajet paired ON paired.groupe_aller_retour = t.groupe_aller_retour AND paired.id <> t.id
              LEFT JOIN reservation r ON r.trajet_id = t.id AND r.passager_id = ?
              WHERE t.conducteur_id = ? OR r.passager_id IS NOT NULL
              ORDER BY t.date_locale DESC, t.heure_depart, t.id",
@@ -208,6 +214,48 @@ final class RideService
             ]);
 
             return (int) $this->orm->row($entity)['id'];
+        });
+    }
+
+    /** @return array{aller: int, retour: int} */
+    public function proposeRoundTrip(int $userId, string $date, string $time, string $returnTime, int $capacity): array
+    {
+        if ($capacity < 1 || $capacity > 8) {
+            throw new \DomainException('Vérifiez le nombre de places (1 à 8).');
+        }
+        self::ensureFuture($date, $time);
+        self::ensureFuture($date, $returnTime);
+        if ($returnTime <= $time) {
+            throw new \DomainException('Le retour doit partir après l’aller.');
+        }
+
+        return $this->transactional(function (Connection $db) use (
+            $userId,
+            $date,
+            $time,
+            $returnTime,
+            $capacity,
+        ): array {
+            $this->lockUser($userId);
+            $this->requirePresence($userId, $date);
+            $this->requireNoConflict($userId, $date, 'aller');
+            $this->requireNoConflict($userId, $date, 'retour');
+            $group = bin2hex(random_bytes(16));
+            $ids = [];
+            foreach (['aller' => $time, 'retour' => $returnTime] as $direction => $departure) {
+                $entity = $this->orm->insert('trajet', [
+                    'conducteur_id' => $userId,
+                    'date_locale' => $date,
+                    'sens' => $direction,
+                    'heure_depart' => $departure,
+                    'capacite' => $capacity,
+                    'statut' => 'ouvert',
+                    'groupe_aller_retour' => $group,
+                ]);
+                $ids[$direction] = (int) $this->orm->row($entity)['id'];
+            }
+
+            return $ids;
         });
     }
 

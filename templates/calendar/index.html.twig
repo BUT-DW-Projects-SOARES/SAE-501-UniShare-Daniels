@@ -183,9 +183,17 @@
                 >Sens<select name="direction">
                     <option value="aller">Aller · Rotonde → IUT</option>
                     <option value="retour">Retour · IUT → Rotonde</option>
+                    <option value="aller_retour">Aller et retour</option>
                 </select></label
             >
-            <label>Heure de départ<input name="departure" type="time" value="07:15" required></label>
+            <label
+                ><span id="departure-label">Heure de départ</span
+                ><input name="departure" type="time" value="07:15" required
+            ></label>
+            <label id="return-time-field" hidden
+                >Heure de départ du retour<input name="return_time" type="time" value="17:15" disabled
+            ></label>
+            <p>Chaque sens se réserve et s’annule séparément.</p>
             <label>Places disponibles<input name="capacity" type="number" min="1" max="8" value="2" required></label>
             <div class="actions">
                 <button type="button" class="outline" id="cancel">Annuler</button

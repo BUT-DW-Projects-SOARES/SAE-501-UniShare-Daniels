@@ -10,6 +10,27 @@ export function initCalendar(signal) {
     const form = document.getElementById('form');
     if (!dialog || !form) return;
 
+    const direction = form.elements.direction;
+    const returnTime = form.elements.return_time;
+    const updateDirection = () => {
+        const grouped = direction.value === 'aller_retour';
+        document.getElementById('return-time-field').hidden = !grouped;
+        returnTime.required = grouped;
+        returnTime.disabled = !grouped;
+        document.getElementById('departure-label').textContent = grouped
+            ? 'Heure de départ de l’aller'
+            : 'Heure de départ';
+    };
+    const cleanup = () => {
+        dialog.close();
+        form.reset();
+        updateDirection();
+    };
+    direction.addEventListener('change', updateDirection, { signal });
+    document.addEventListener('turbo:before-cache', cleanup, { signal });
+    signal?.addEventListener('abort', cleanup, { once: true });
+    updateDirection();
+
     document.querySelectorAll('[data-propose]').forEach((button) => {
         button.addEventListener(
             'click',
