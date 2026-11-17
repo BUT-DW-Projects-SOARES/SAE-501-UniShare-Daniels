@@ -1,25 +1,75 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 
 revision="${1:?Le SHA du commit est requis}"
-app="$(cd "$(dirname "$0")/.." && pwd)"
-vhost="$(dirname "$app")"
+if [[ ! "$revision" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "SHA de déploiement invalide" >&2
+  exit 1
+fi
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+if [ "$(basename "$script_dir")" = deploy ]; then
+  app="$(dirname "$script_dir")"
+else
+  app="$script_dir"
+fi
 if [ "$(basename "$app")" != app-sae501-unishare ]; then
   echo "Ce script doit être exécuté dans app-sae501-unishare." >&2
   exit 1
 fi
 
-export PATH="$vhost/.phpenv/shims:$PATH"
+vhost="$(dirname "$app")"
+site="SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1"
+web="$vhost/httpdocs/$site"
+url="https://soares.etu.mmi-unistra.fr/$site"
+export PATH="$vhost/.phpenv/shims:/usr/local/bin:/usr/bin:/bin"
 export APP_ENV=prod APP_DEBUG=0
-cd "$app"
-composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
-php bin/console importmap:install
-php bin/console cache:clear
-php bin/console asset-map:compile
 
-web="$vhost/httpdocs/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1"
-install -d "$web/assets"
-rsync -a --delete "$app/public/assets/" "$web/assets/"
-install -m 644 deploy/index.php "$web/index.php"
-install -m 644 deploy/.htaccess "$web/.htaccess"
+cd "$app"
+log() {
+  local message
+  message="[$(date '+%Y-%m-%d %H:%M:%S')] $1"
+  printf '%s\n' "$message"
+  printf '%s\n' "$message" >> "$app/deploy.log" || true
+}
+
+phase="initialisation"
+trap 'log "ÉCHEC ($revision), étape $phase, ligne $LINENO"' ERR
+log "Début du déploiement $revision"
+
+phase="dépendances PHP"
+composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
+
+phase="cache Symfony et compilation AssetMapper"
+php bin/console cache:clear --no-warmup --no-interaction
+php bin/console importmap:install --no-interaction
+php bin/console asset-map:compile --no-interaction
+php bin/console cache:warmup --no-interaction
+
+phase="publication du docroot"
+stage="$(mktemp -d "$app/var/docroot.XXXXXXXX")"
+trap 'rm -rf -- "$stage"' EXIT
+rsync -a "$app/public/" "$stage/"
+chmod 755 "$stage"
+install -m 644 deploy/index.php "$stage/index.php"
+install -m 644 deploy/.htaccess "$stage/.htaccess"
+install -d "$web"
+rsync -a --delete-delay --delay-updates --exclude '/.user.ini' --exclude '/.well-known/' "$stage/" "$web/"
+
+phase="vérification HTTP"
+page=""
+for attempt in 1 2 3 4; do
+  if page="$(curl -fsS --max-time 15 "$url/recherche?q=reservation")" &&
+    grep -Fq 'Points de rendez-vous, export iCal ADE' <<< "$page"; then
+    break
+  fi
+  sleep 2
+done
+grep -Fq 'Points de rendez-vous, export iCal ADE' <<< "$page"
+stylesheet="$(grep -Eo '/[^" ]*/assets/styles/style-[^" ]+\.css' <<< "$page" | sed -n '1p')"
+test -n "$stylesheet"
+curl -fsS --retry 3 --retry-delay 2 --max-time 15 -o /dev/null "https://soares.etu.mmi-unistra.fr$stylesheet"
+
+phase="enregistrement de la version"
 printf '%s\n' "$revision" > "$app/.deployed-sha"
+log "Déploiement vérifié ($revision) : $url/"
