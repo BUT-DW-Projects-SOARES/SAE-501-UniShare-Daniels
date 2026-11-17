@@ -1,6 +1,5 @@
-.admin-link {
-  border-color: var(--blue-line);
-  font-weight: 700;
+.desktop-nav .admin-link {
+  margin-inline-start: auto;
 }
 .admin-layout,
 .admin-content,
