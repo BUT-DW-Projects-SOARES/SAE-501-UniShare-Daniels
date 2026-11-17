@@ -1,0 +1,49 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Notifications · UniShare{% endblock %}
+
+{% block content %}
+  {% set unread = notifications|filter(notification => notification.lue_le is null)|length %}
+  <section class="notifications-page">
+    <header class="intro notifications-heading">
+      <h1>Notifications</h1>
+      {% if unread > 0 %}
+        <form method="post" action="{{ path('unishare_notifications_read_all') }}">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token('notification-read-all') }}">
+          <button type="submit" class="outline">Tout marquer comme lu</button>
+        </form>
+      {% endif %}
+    </header>
+    {% if notifications is empty %}
+      <p class="panel">Vous n’avez aucune notification.</p>
+    {% else %}
+      <ul class="notification-list">
+        {% for notification in notifications %}
+          <li class="notification-item{{ notification.lue_le is null ? ' notification-unread' : '' }}">
+            <div>
+              {% if notification.lue_le is null %}
+                <span class="notification-state">Non lue</span>
+              {% endif %}
+              <p>{{ notification.contenu }}</p>
+              <time datetime="{{ date(notification.cree_le, 'UTC')|date('c', 'UTC') }}">{{ date(notification.cree_le, 'UTC')|date('d/m/Y à H:i', 'Europe/Paris') }}</time>
+            </div>
+            {% if notification.lue_le is null %}
+              <form method="post" action="{{ path('unishare_notification_read', {id: notification.id}) }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('notification-read-' ~ notification.id) }}">
+                <button type="submit" class="outline">Marquer comme lue</button>
+              </form>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+      <details class="notification-clear">
+        <summary>Vider l’historique</summary>
+        <form method="post" action="{{ path('unishare_notifications_clear') }}">
+          <p>Retirer toutes les notifications de votre historique&nbsp;?</p>
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token('notification-clear') }}">
+          <button type="submit" class="outline danger">Confirmer</button>
+        </form>
+      </details>
+    {% endif %}
+  </section>
+{% endblock %}

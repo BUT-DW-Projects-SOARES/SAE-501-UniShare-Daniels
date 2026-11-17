@@ -1,8 +1,8 @@
 <?php
 
-use App\Command\SeedUsersCommand;
+use App\Command\SeedDemoCommand;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
 return static function (ContainerConfigurator $container): void {
-    $container->services()->set(SeedUsersCommand::class)->autowire()->autoconfigure();
+    $container->services()->set(SeedDemoCommand::class)->autowire()->autoconfigure();
 };

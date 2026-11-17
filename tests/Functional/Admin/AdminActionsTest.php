@@ -1,0 +1,182 @@
+<?php
+
+namespace App\Tests\Functional\Admin;
+
+use App\Kernel;
+use App\Security\User;
+use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\TestCase;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+
+final class AdminActionsTest extends TestCase
+{
+    private Kernel $kernel;
+    private Connection $connection;
+    private array $ids = [];
+    private array $tripIds = [];
+
+    protected function setUp(): void
+    {
+        $this->kernel = new Kernel('test', false);
+        $this->kernel->boot();
+        $this->connection = $this->kernel->getContainer()->get('doctrine')->getConnection();
+        self::assertStringEndsWith('_test', (string) $this->connection->fetchOne('SELECT DATABASE()'));
+    }
+
+    protected function tearDown(): void
+    {
+        foreach ($this->tripIds as $tripId) {
+            $this->connection->delete('reservation', ['trajet_id' => $tripId]);
+            $this->connection->delete('trajet', ['id' => $tripId]);
+        }
+        foreach ($this->ids as $id) {
+            $this->connection->delete('utilisateur', ['id' => $id]);
+        }
+        $this->kernel->shutdown();
+    }
+
+    public function testApprovalRequiresAdminAndValidCsrf(): void
+    {
+        $teacher = $this->account('ROLE_ENSEIGNANT', true);
+        $admin = $this->account('ROLE_ADMIN', true);
+        $target = $this->account('ROLE_ENSEIGNANT', false);
+        $path = '/admin/utilisateurs/'.$target->getId().'/approuver';
+
+        $browser = new KernelBrowser($this->kernel);
+        $browser->loginUser($teacher);
+        $browser->request('POST', $path, ['_csrf_token' => 'invalide']);
+        self::assertSame(403, $browser->getResponse()->getStatusCode());
+
+        $browser->loginUser($admin);
+        $browser->request('POST', $path, ['_csrf_token' => 'invalide']);
+        self::assertSame(403, $browser->getResponse()->getStatusCode());
+        self::assertNull($this->connection->fetchOne('SELECT approuve_le FROM utilisateur WHERE id = ?', [$target->getId()]));
+
+        $search = '/admin/utilisateurs?'.http_build_query(['q' => $target->getUserIdentifier()]);
+        $page = $browser->request('GET', $search);
+        self::assertSame(200, $browser->getResponse()->getStatusCode());
+        $browser->submit($page->selectButton('Approuver')->form());
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        self::assertNotNull($this->connection->fetchOne('SELECT approuve_le FROM utilisateur WHERE id = ?', [$target->getId()]));
+    }
+
+    public function testTripCancellationAndDeletionUseTheRenderedForms(): void
+    {
+        $admin = $this->account('ROLE_ADMIN', true);
+        $driver = $this->account('ROLE_ENSEIGNANT', true);
+        $this->connection->insert('trajet', [
+            'conducteur_id' => $driver->getId(),
+            'date_locale' => '2026-11-19',
+            'sens' => 'aller',
+            'heure_depart' => '07:30:00',
+            'capacite' => 2,
+            'statut' => 'ouvert',
+        ]);
+        $id = (int) $this->connection->lastInsertId();
+        $this->tripIds[] = $id;
+        $browser = new KernelBrowser($this->kernel);
+        $browser->loginUser($admin);
+        $page = $browser->request('GET', '/admin/trajets/'.$id);
+        $browser->submit($page->selectButton('Confirmer l’annulation du trajet')->form());
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        self::assertSame('annule', $this->connection->fetchOne('SELECT statut FROM trajet WHERE id = ?', [$id]));
+        self::assertSame(1, (int) $this->connection->fetchOne("SELECT COUNT(*) FROM notification WHERE utilisateur_id = ? AND type = 'trajet_annule'", [$driver->getId()]));
+
+        $page = $browser->followRedirect();
+        $browser->submit($page->selectButton('Confirmer la suppression du trajet')->form());
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        self::assertFalse($this->connection->fetchOne('SELECT id FROM trajet WHERE id = ?', [$id]));
+    }
+
+    public function testConfigurationSectionsAndSecretAreSubmittedThroughCsrfForms(): void
+    {
+        $admin = $this->account('ROLE_ADMIN', true);
+        $browser = new KernelBrowser($this->kernel);
+        $browser->loginUser($admin);
+        $page = $browser->request('GET', '/admin/configuration');
+        self::assertSame(200, $browser->getResponse()->getStatusCode());
+        self::assertSame('', $page->filter('#mail-password')->attr('value'));
+        foreach (['Général', 'Sécurité', 'Courriels', 'Apparence', 'Calendriers ADE'] as $heading) {
+            self::assertStringContainsString($heading, $page->text());
+        }
+        $browser->request('POST', '/admin/configuration/reglages/general', [
+            '_csrf_token' => 'invalid',
+            'platform_name' => 'Invalid',
+        ]);
+        self::assertSame(403, $browser->getResponse()->getStatusCode());
+    }
+
+    public function testNotificationCleanupRemovesAllAndRequiresAdminCsrf(): void
+    {
+        $admin = $this->account('ROLE_ADMIN', true);
+        $teacher = $this->account('ROLE_ENSEIGNANT', true);
+        $ids = [];
+        foreach ([[], ['lue_le' => '2026-11-17 10:00:00'], ['masquee_le' => '2026-11-17 10:00:00']] as $status) {
+            $this->connection->insert('notification', $status + [
+                'utilisateur_id' => $teacher->getId(), 'type' => 'test', 'contenu' => 'Test nettoyage',
+            ]);
+            $ids[] = (int) $this->connection->lastInsertId();
+        }
+        $browser = new KernelBrowser($this->kernel);
+        $browser->loginUser($teacher);
+        $browser->request('POST', '/admin/notifications/nettoyer');
+        self::assertSame(403, $browser->getResponse()->getStatusCode());
+        $browser->loginUser($admin);
+        $browser->request('POST', '/admin/notifications/nettoyer', ['_csrf_token' => 'incorrect']);
+        self::assertSame(403, $browser->getResponse()->getStatusCode());
+        self::assertSame(3, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM notification WHERE utilisateur_id = ?', [$teacher->getId()]));
+        $page = $browser->request('GET', '/admin/notifications');
+        $browser->submit($page->selectButton('Supprimer toutes les notifications')->form());
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        self::assertSame([], array_map('intval', $this->connection->fetchFirstColumn('SELECT id FROM notification WHERE utilisateur_id = ?', [$teacher->getId()])));
+    }
+
+    public function testUserCalendarIsAdminOnlyAndDistinguishesExamplesWithoutExposingLink(): void
+    {
+        $admin = $this->account('ROLE_ADMIN', true);
+        $teacher = $this->account('ROLE_ENSEIGNANT', true);
+        $this->connection->insert('calendrier_ade', [
+            'utilisateur_id' => $teacher->getId(), 'url_ical_chiffree' => 'private-calendar-secret', 'statut_sync' => 'reussi',
+        ]);
+        $calendar = (int) $this->connection->lastInsertId();
+        foreach (['unishare-demo-fixture', 'real-import-hash'] as $uid) {
+            $this->connection->insert('creneau_cours', [
+                'calendrier_id' => $calendar, 'uid_ical' => $uid, 'identifiant_occurrence' => 'test',
+                'date_locale' => '2026-11-17', 'debut_utc' => '2026-11-17 08:00:00', 'fin_utc' => '2026-11-17 09:00:00',
+            ]);
+        }
+        $browser = new KernelBrowser($this->kernel);
+        $path = '/admin/utilisateurs/'.$teacher->getId().'/calendrier';
+        $browser->loginUser($teacher);
+        $browser->request('GET', $path);
+        self::assertSame(403, $browser->getResponse()->getStatusCode());
+        $browser->loginUser($admin);
+        $page = $browser->request('GET', $path);
+        self::assertSame(200, $browser->getResponse()->getStatusCode());
+        self::assertCount(2, $page->filter('tbody tr'));
+        self::assertStringContainsString('Exemple', $page->filter('tbody')->text());
+        self::assertStringContainsString('Import ADE', $page->filter('tbody')->text());
+        self::assertStringNotContainsString('private-calendar-secret', $browser->getResponse()->getContent());
+        self::assertStringContainsString('no-store', $browser->getResponse()->headers->get('Cache-Control'));
+    }
+
+    private function account(string $role, bool $active): User
+    {
+        $email = bin2hex(random_bytes(8)).'@example.invalid';
+        $password = password_hash('test-fixture', PASSWORD_DEFAULT);
+        $this->connection->insert('utilisateur', [
+            'email' => $email,
+            'prenom' => 'Camille',
+            'nom' => 'Test',
+            'mot_de_passe_hash' => $password,
+            'role' => $role,
+            'email_verifie_le' => '2026-11-17 12:00:00',
+            'approuve_le' => $active ? '2026-11-17 12:00:00' : null,
+            'cree_le' => '2026-11-17 12:00:00',
+        ]);
+        $id = (int) $this->connection->lastInsertId();
+        $this->ids[] = $id;
+
+        return new User($id, $email, 'Camille Test', $role, $password);
+    }
+}

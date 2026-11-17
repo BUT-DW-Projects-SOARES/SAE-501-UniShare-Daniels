@@ -49,6 +49,7 @@ php bin/console cache:warmup --no-interaction
 phase="migrations Doctrine"
 php deploy/check-database.php
 php bin/console doctrine:migrations:migrate --no-interaction
+php bin/console app:seed-users --no-interaction
 
 phase="publication du docroot"
 stage="$(mktemp -d "$app/var/docroot.XXXXXXXX")"

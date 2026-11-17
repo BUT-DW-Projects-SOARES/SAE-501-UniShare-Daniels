@@ -27,7 +27,7 @@ foreach ($pages as $path => $expected) {
 
 foreach (['/calendrier', '/admin', '/admin/utilisateurs'] as $path) {
     $response = $kernel->handle(Request::create($path));
-    if ($response->getStatusCode() !== 302 || $response->headers->get('Location') !== '/connexion') {
+    if ($response->getStatusCode() !== 302 || parse_url($response->headers->get('Location') ?? '', PHP_URL_PATH) !== '/connexion') {
         throw new RuntimeException('Une session est requise pour '.$path);
     }
 }

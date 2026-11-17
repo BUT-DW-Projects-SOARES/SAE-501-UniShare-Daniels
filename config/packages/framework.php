@@ -3,5 +3,11 @@
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
 return static function (ContainerConfigurator $container): void {
-    $container->extension('framework', ['session' => true]);
+    $framework = ['secret' => '%env(APP_SECRET)%', 'session' => ['cookie_secure' => 'auto', 'cookie_samesite' => 'lax'], 'csrf_protection' => true];
+    if ($container->env() === 'test') {
+        $framework['test'] = true;
+        $framework['session']['storage_factory_id'] = 'session.storage.factory.mock_file';
+    }
+
+    $container->extension('framework', $framework);
 };

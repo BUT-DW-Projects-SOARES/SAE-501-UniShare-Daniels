@@ -1,0 +1,11 @@
+{% macro person(id, name, hasAvatar = false) %}
+  <span class="person">
+    {% if hasAvatar %}
+      <img class="account-avatar" src="{{ path('unishare_account_avatar', {id: id}) }}" alt="" width="32" height="32" loading="lazy">
+    {% else %}
+      {% set words = name|trim|split(' ') %}
+      <span class="person-initials" aria-hidden="true">{{ words|first|first|upper }}{{ words|length > 1 ? words[1]|first|upper : '' }}</span>
+    {% endif %}
+    <span>{{ name }}</span>
+  </span>
+{% endmacro %}

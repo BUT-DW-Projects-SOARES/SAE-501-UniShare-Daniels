@@ -1,0 +1,86 @@
+<?php
+
+namespace App\Tests\Functional\Security;
+
+use Doctrine\DBAL\Connection;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Mailer\Event\MessageEvent;
+use Symfony\Component\Mime\Email;
+
+final class RegistrationTest extends WebTestCase
+{
+    private Connection $connection;
+    private string $email;
+
+    public function testAnEnrolleeConfirmsTheirAddressBeforeTheAdminCanApprove(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        $database = self::getContainer()->get('doctrine')->getConnection();
+        self::assertStringEndsWith('_test', (string) $database->fetchOne('SELECT DATABASE()'));
+        $this->connection = $database;
+        $this->email = 'inscription-'.bin2hex(random_bytes(8)).'@example.invalid';
+        $messages = [];
+        self::getContainer()->get('event_dispatcher')->addListener(MessageEvent::class, static function (MessageEvent $event) use (&$messages): void {
+            $messages[] = $event->getMessage();
+        });
+
+        $fields = [
+            'first_name' => 'Camille',
+            'last_name' => 'Test',
+            'email' => $this->email,
+            'ade_identifier' => 'HAG-4321',
+            'password' => 'inscription-valide-123',
+        ];
+        $page = $client->request('GET', '/inscription');
+        $client->submit($page->selectButton('Créer mon compte')->form($fields));
+        self::assertResponseRedirects('/attente-validation', 303);
+        self::assertCount(1, $messages);
+        $mail = $messages[0];
+        self::assertInstanceOf(Email::class, $mail);
+        self::assertSame($this->email, $mail->getTo()[0]->getAddress());
+        self::assertSame(1, preg_match('~/validation/([a-f0-9]{64})~', $mail->getTextBody(), $match));
+
+        $tokenRow = $database->fetchAssociative(
+            'SELECT u.id, u.role, u.ade_identifiant, u.email_verifie_le, u.approuve_le, t.jeton_hash
+             FROM utilisateur u JOIN jeton_compte t ON t.utilisateur_id = u.id WHERE u.email = ?',
+            [$this->email],
+        );
+        self::assertSame('ROLE_ENSEIGNANT', $tokenRow['role']);
+        self::assertSame('HAG-4321', $tokenRow['ade_identifiant']);
+        self::assertNull($tokenRow['email_verifie_le']);
+        self::assertNull($tokenRow['approuve_le']);
+        self::assertSame(hash('sha256', $match[1]), $tokenRow['jeton_hash']);
+
+        $page = $client->request('GET', '/attente-validation');
+        $client->submit($page->selectButton('Renvoyer le lien de confirmation')->form(['email' => $this->email]));
+        self::assertResponseRedirects('/attente-validation', 303);
+        self::assertCount(1, $messages);
+
+        $page = $client->request('GET', $match[0]);
+        self::assertNull($database->fetchOne('SELECT email_verifie_le FROM utilisateur WHERE id = ?', [$tokenRow['id']]));
+        $client->submit($page->selectButton('Confirmer mon adresse e-mail')->form(['password' => 'incorrect', 'password_confirmation' => 'mismatch']));
+        self::assertNull($database->fetchOne('SELECT email_verifie_le FROM utilisateur WHERE id = ?', [$tokenRow['id']]));
+
+        $page = $client->request('GET', $match[0]);
+        $client->submit($page->selectButton('Confirmer mon adresse e-mail')->form(['password' => 'nouveau-mot-de-passe-456', 'password_confirmation' => 'nouveau-mot-de-passe-456']));
+        self::assertResponseIsSuccessful();
+        $user = $database->fetchAssociative('SELECT email_verifie_le, approuve_le, mot_de_passe_hash FROM utilisateur WHERE id = ?', [$tokenRow['id']]);
+        self::assertTrue(password_verify('nouveau-mot-de-passe-456', $user['mot_de_passe_hash']));
+        self::assertNotNull($user['email_verifie_le']);
+        self::assertNull($user['approuve_le']);
+
+        $page = $client->request('GET', $match[0]);
+        $client->submit($page->selectButton('Confirmer mon adresse e-mail')->form(['password' => 'nouveau-mot-de-passe-456', 'password_confirmation' => 'nouveau-mot-de-passe-456']));
+        self::assertSelectorTextContains('[role="alert"]', 'La confirmation a échoué');
+    }
+
+    protected function tearDown(): void
+    {
+        if (isset($this->connection, $this->email)) {
+            $this->connection->delete('utilisateur', ['email' => $this->email]);
+        }
+
+        parent::tearDown();
+    }
+}

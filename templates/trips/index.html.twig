@@ -1,53 +1,32 @@
 {% extends 'base.html.twig' %}
-
 {% block title %}Mes trajets · UniShare{% endblock %}
-
 {% block content %}
-  <section id="trips" aria-labelledby="trips-title">
+  <section id="trips" class="ride-db-page" aria-labelledby="trips-title">
     <div class="intro trips-intro">
-      <div>
-        <h1 id="trips-title">Mes trajets</h1>
-        <p class="route">Rotonde P+R ↔ IUT de Haguenau</p>
-      </div>
-      <a class="outline link-button" href="{{ path('unishare_calendar') }}">
-        <span class="interface-icon" aria-hidden="true">
-          <span class="us us-calendar"></span>
-        </span>
-        Voir le calendrier
-      </a>
+      <div><h1 id="trips-title">Mes trajets</h1><p class="route">Rotonde P+R ↔ IUT de Haguenau</p></div>
+      <a class="outline link-button" href="{{ path('unishare_calendar') }}">Voir le calendrier</a>
     </div>
-
     <div class="trips-layout">
       <section aria-labelledby="active-trips-title">
-        <h2 class="trips-section-title" id="active-trips-title">Réservations et propositions</h2>
-        <div id="mine" class="my-rides"></div>
-        <div class="trips-empty" id="empty-trips">
-          <p><strong>Vous n’avez aucun trajet actif.</strong></p>
-          <p>Ouvrez le calendrier pour rejoindre un équipage ou proposer une voiture.</p>
+        <h2 id="active-trips-title">Réservations et propositions</h2>
+        <div class="ride-db-list">
+          {% for ride in active %}
+            {% include 'trips/_card.html.twig' with {ride: ride, calendar: false} %}
+          {% else %}
+            <p>Vous n’avez aucun trajet actif. Ouvrez le calendrier pour rejoindre un covoiturage ou proposer votre voiture.</p>
+          {% endfor %}
         </div>
       </section>
-
-      <section aria-labelledby="trip-history-title">
-        <h2 class="trips-section-title" id="trip-history-title">Historique de démonstration</h2>
-        <section class="my-rides-week">
-          <h3>9-15 novembre 2026</h3>
-          <article class="trip-history-entry">
-            <time datetime="2026-11-12">Jeudi 12 novembre</time>
-            <h4>Sophie Weber</h4>
-            <p class="muted">Passager</p>
-            <dl>
-              <div>
-                <dt>Départ de Rotonde</dt>
-                <dd>07 h 30</dd>
-              </div>
-            </dl>
-          </article>
-        </section>
+      <section aria-labelledby="history-title">
+        <h2 id="history-title">Historique des trajets</h2>
+        <div class="ride-db-list">
+          {% for ride in history %}
+            {% include 'trips/_card.html.twig' with {ride: ride, history: true, calendar: false} %}
+          {% else %}
+            <p>Aucun trajet dans votre historique.</p>
+          {% endfor %}
+        </div>
       </section>
     </div>
   </section>
-{% endblock %}
-
-{% block dialogs %}
-  {% include 'calendar/_dialogs.html.twig' %}
 {% endblock %}

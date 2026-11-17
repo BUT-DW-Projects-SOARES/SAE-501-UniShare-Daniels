@@ -1,0 +1,90 @@
+<?php
+
+namespace App\Controller\Home;
+
+use App\Security\User;
+use App\Service\Common\PageView;
+use App\Service\Notification\NotificationService;
+use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Security\Csrf\CsrfToken;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
+
+#[Route('/notifications')]
+final class NotificationController
+{
+    public function __construct(
+        private readonly PageView $view,
+        private readonly NotificationService $notifications,
+        private readonly Security $security,
+        private readonly CsrfTokenManagerInterface $csrf,
+        private readonly UrlGeneratorInterface $urls,
+    ) {
+    }
+
+    #[Route('', name: 'unishare_notifications', methods: ['GET'])]
+    public function index(Request $request): Response
+    {
+        $response = $this->view->render($request, 'notifications/index', [
+            'notifications' => $this->notifications->listForUser($this->userId()),
+        ]);
+        $response->setPrivate();
+        $response->headers->addCacheControlDirective('no-store');
+
+        return $response;
+    }
+
+    #[Route('/{id<[1-9][0-9]{0,9}>}/lue', name: 'unishare_notification_read', methods: ['POST'])]
+    public function read(Request $request, int $id): Response
+    {
+        $this->checkToken($request, 'notification-read-'.$id);
+        $this->notifications->markRead($this->userId(), $id);
+
+        return $this->redirectToList();
+    }
+
+    #[Route('/tout-lire', name: 'unishare_notifications_read_all', methods: ['POST'])]
+    public function readAll(Request $request): Response
+    {
+        $this->checkToken($request, 'notification-read-all');
+        $this->notifications->markAllRead($this->userId());
+
+        return $this->redirectToList();
+    }
+
+    #[Route('/vider', name: 'unishare_notifications_clear', methods: ['POST'])]
+    public function clear(Request $request): Response
+    {
+        $this->checkToken($request, 'notification-clear');
+        $this->notifications->clearHistory($this->userId());
+
+        return $this->redirectToList();
+    }
+
+    private function userId(): int
+    {
+        $user = $this->security->getUser();
+        if (!$user instanceof User) {
+            throw new AccessDeniedHttpException();
+        }
+
+        return $user->getId();
+    }
+
+    private function checkToken(Request $request, string $id): void
+    {
+        if (!$this->csrf->isTokenValid(new CsrfToken($id, $request->request->getString('_csrf_token')))) {
+            throw new AccessDeniedHttpException('Le formulaire a expiré. Rechargez la page.');
+        }
+    }
+
+    private function redirectToList(): RedirectResponse
+    {
+        return new RedirectResponse($this->urls->generate('unishare_notifications'), Response::HTTP_SEE_OTHER);
+    }
+}

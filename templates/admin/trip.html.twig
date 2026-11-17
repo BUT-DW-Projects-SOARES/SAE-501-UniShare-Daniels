@@ -1,0 +1,61 @@
+{% extends 'admin/base.html.twig' %}
+{% from 'partials/_person.html.twig' import person %}
+
+{% block title %}Participants · Administration · UniShare{% endblock %}
+
+{% block admin_body %}
+  <h2>Trajet {{ trip.sens }} du {{ trip.date_locale|date('d/m/Y') }}</h2>
+  <a href="{{ path('unishare_admin_trips') }}">Retour aux trajets</a>
+  <div class="admin-card">
+    <dl class="admin-settings">
+      <div><dt>Conducteur</dt><dd>{{ person(trip.conducteur_id, trip.conducteur, trip.has_avatar) }}</dd></div>
+      <div><dt>Départ</dt><dd>{{ trip.heure_depart|slice(0, 5) }}</dd></div>
+      <div><dt>Statut</dt><dd>{{ trip.statut == 'annule' ? 'Annulé' : 'Ouvert' }}</dd></div>
+    </dl>
+  </div>
+  <h3>Passagers</h3>
+  {% if passengers is empty %}
+    <p>Aucune réservation pour ce trajet.</p>
+  {% else %}
+    <table class="admin-table">
+      <thead><tr><th scope="col">Passager</th><th scope="col">Réservation</th></tr></thead>
+      <tbody>
+        {% for passenger in passengers %}
+          <tr><th scope="row">{{ person(passenger.utilisateur_id, passenger.passager, passenger.has_avatar) }}</th><td>{{ passenger.statut == 'active' ? 'Active' : 'Annulée' }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+  {% if trip.statut == 'ouvert' %}
+    <form class="admin-card admin-config" method="post" action="{{ path('unishare_admin_trip_edit', {id: trip.id}) }}">
+      <h3>Modifier le trajet</h3>
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_trip_edit_' ~ trip.id) }}">
+      <label for="trip-date">Date</label><input id="trip-date" type="date" name="date" value="{{ trip.date_locale }}" required>
+      <label for="trip-direction">Sens</label>
+      <select id="trip-direction" name="sens">
+        <option value="aller"{% if trip.sens == 'aller' %} selected{% endif %}>Aller</option>
+        <option value="retour"{% if trip.sens == 'retour' %} selected{% endif %}>Retour</option>
+      </select>
+      <label for="trip-time">Heure de départ</label><input id="trip-time" type="time" name="heure" value="{{ trip.heure_depart|slice(0,5) }}" required>
+      <label for="trip-capacity">Places proposées</label><input id="trip-capacity" name="capacite" type="number" min="1" max="8" value="{{ trip.capacite }}" required>
+      <button type="submit" class="primary">Enregistrer le trajet</button>
+    </form>
+    <details class="admin-card admin-confirmation">
+      <summary>Annuler le trajet</summary>
+      <p>Les réservations actives seront annulées. Le conducteur et les passagers recevront une notification.</p>
+      <form action="{{ path('unishare_admin_trip_cancel', {id: trip.id}) }}" method="post">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_trip_cancel_' ~ trip.id) }}">
+        <button type="submit" class="outline">Confirmer l’annulation du trajet</button>
+      </form>
+    </details>
+  {% else %}
+    <details class="admin-card admin-confirmation">
+      <summary>Supprimer le trajet</summary>
+      <p>Le trajet annulé et son historique de réservations seront supprimés définitivement.</p>
+      <form action="{{ path('unishare_admin_trip_delete', {id: trip.id}) }}" method="post">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_trip_delete_' ~ trip.id) }}">
+        <button class="outline" type="submit">Confirmer la suppression du trajet</button>
+      </form>
+    </details>
+  {% endif %}
+{% endblock %}

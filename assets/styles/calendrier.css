@@ -582,7 +582,7 @@ label input {
 .weekday-4,
 .week-tone-4 {
   --day-ink: var(--blue);
-  --day-bg: var(--canvas);
+  --day-bg: var(--pale);
 }
 .weekday-5,
 .week-tone-5 {

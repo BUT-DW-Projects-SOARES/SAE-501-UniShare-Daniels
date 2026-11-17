@@ -1,0 +1,236 @@
+<?php
+
+namespace App\Tests\Functional\Account;
+
+use App\Security\User;
+use Doctrine\DBAL\Connection;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\Mailer\Event\MessageEvent;
+use Symfony\Component\Mime\Email;
+
+final class AccountTest extends WebTestCase
+{
+    private Connection $database;
+    private array $ids = [];
+    private array $temporaryFiles = [];
+
+    protected function tearDown(): void
+    {
+        if (isset($this->database)) {
+            foreach ($this->ids as $id) {
+                $this->database->delete('utilisateur', ['id' => $id]);
+            }
+        }
+        foreach ($this->temporaryFiles as $path) {
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+
+        parent::tearDown();
+    }
+
+    public function testProfileUpdatePersistsAndRejectsInvalidCsrf(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        $user = $this->account();
+        $client->loginUser($user);
+
+        $client->request('POST', '/compte/modifier/profil', [
+            '_csrf_token' => 'incorrect',
+            'first_name' => 'Mallory',
+        ]);
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame('Camille', $this->database->fetchOne('SELECT prenom FROM utilisateur WHERE id = ?', [$user->getId()]));
+
+        $page = $client->request('GET', '/compte');
+        self::assertResponseIsSuccessful();
+        $client->submit($page->selectButton('Enregistrer le profil')->form([
+            'first_name' => 'Amina',
+            'last_name' => 'Schmitt',
+            'ade_identifier' => 'HAG-4321',
+            'notifications_email' => false,
+        ]));
+        self::assertResponseRedirects('/compte', 303);
+        $profile = $this->database->fetchAssociative('SELECT prenom, nom, ade_identifiant, notifications_email FROM utilisateur WHERE id = ?', [$user->getId()]);
+        self::assertSame('Amina', $profile['prenom']);
+        self::assertSame('Schmitt', $profile['nom']);
+        self::assertSame('HAG-4321', $profile['ade_identifiant']);
+        self::assertSame(0, (int) $profile['notifications_email']);
+    }
+
+    public function testPasswordChangeRejectsWrongPasswordThenRequiresNewLogin(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        $user = $this->account();
+        $client->loginUser($user);
+
+        $page = $client->request('GET', '/compte');
+        $client->submit($page->selectButton('Changer mon mot de passe')->form([
+            'current_password' => 'incorrect',
+            'password' => 'nouveau-secret-12345',
+            'password_confirmation' => 'nouveau-secret-12345',
+        ]));
+        self::assertResponseRedirects('/compte', 303);
+        $client->followRedirect();
+        self::assertSelectorTextContains('[role="alert"]', 'Le mot de passe actuel est incorrect.');
+
+        $page = $client->request('GET', '/compte');
+        $client->submit($page->selectButton('Changer mon mot de passe')->form([
+            'current_password' => 'profil-secret-12345',
+            'password' => 'nouveau-secret-12345',
+            'password_confirmation' => 'nouveau-secret-12345',
+        ]));
+        self::assertResponseRedirects('/connexion', 303);
+        $hash = $this->database->fetchOne('SELECT mot_de_passe_hash FROM utilisateur WHERE id = ?', [$user->getId()]);
+        self::assertTrue(password_verify('nouveau-secret-12345', $hash));
+        $client->request('GET', '/compte');
+        self::assertResponseRedirects('/connexion');
+    }
+
+    public function testEmailChangeWaitsForConfirmationAndIsBoundToTheOwner(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        $owner = $this->account();
+        $other = $this->account();
+        $client->loginUser($owner);
+        $messages = [];
+        self::getContainer()->get('event_dispatcher')->addListener(MessageEvent::class, static function (MessageEvent $event) use (&$messages): void {
+            $messages[] = $event->getMessage();
+        });
+
+        $newEmail = 'nouveau-'.bin2hex(random_bytes(8)).'@example.invalid';
+        $page = $client->request('GET', '/compte');
+        $client->submit($page->selectButton('Confirmer la nouvelle adresse')->form([
+            'email' => $newEmail,
+            'current_password' => 'profil-secret-12345',
+        ]));
+        self::assertResponseRedirects('/compte', 303);
+        self::assertCount(1, $messages);
+        self::assertInstanceOf(Email::class, $messages[0]);
+        self::assertSame($newEmail, $messages[0]->getTo()[0]->getAddress());
+        self::assertSame(1, preg_match('~/compte/confirmer-email/([a-f0-9]{64})~', $messages[0]->getTextBody(), $match));
+        self::assertSame($owner->getUserIdentifier(), $this->database->fetchOne('SELECT email FROM utilisateur WHERE id = ?', [$owner->getId()]));
+
+        $client->loginUser($other);
+        $page = $client->request('GET', $match[0]);
+        $client->submit($page->selectButton('Confirmer ma nouvelle adresse')->form());
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('[role="alert"]', 'ne correspond pas à votre compte');
+        self::assertSame($owner->getUserIdentifier(), $this->database->fetchOne('SELECT email FROM utilisateur WHERE id = ?', [$owner->getId()]));
+
+        $client->loginUser($owner);
+        $page = $client->request('GET', $match[0]);
+        $client->submit($page->selectButton('Confirmer ma nouvelle adresse')->form());
+        self::assertResponseRedirects('/connexion', 303);
+        self::assertSame($newEmail, $this->database->fetchOne('SELECT email FROM utilisateur WHERE id = ?', [$owner->getId()]));
+        self::assertFalse($this->database->fetchOne('SELECT utilisateur_id FROM changement_email WHERE utilisateur_id = ?', [$owner->getId()]));
+    }
+
+    public function testAvatarUploadIsReencodedAndCanBeRemoved(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        $user = $this->account();
+        $client->loginUser($user);
+        $path = tempnam(sys_get_temp_dir(), 'unishare-photo-');
+        $this->temporaryFiles[] = $path;
+        $image = imagecreatetruecolor(4, 4);
+        imagepng($image, $path);
+        imagedestroy($image);
+
+        $page = $client->request('GET', '/compte');
+        $form = $page->selectButton('Enregistrer la photo')->form();
+        $form['avatar']->upload($path);
+        $client->submit($form);
+        self::assertResponseRedirects('/compte', 303);
+        $client->request('GET', '/compte/photo/'.$user->getId());
+        self::assertResponseIsSuccessful();
+        self::assertResponseHeaderSame('Content-Type', 'image/png');
+        self::assertResponseHeaderSame('X-Content-Type-Options', 'nosniff');
+        self::assertStringContainsString('no-store', $client->getResponse()->headers->get('Cache-Control'));
+        self::assertNotFalse(getimagesizefromstring($client->getResponse()->getContent()));
+
+        $page = $client->request('GET', '/compte');
+        $client->submit($page->selectButton('Supprimer ma photo')->form());
+        self::assertResponseRedirects('/compte', 303);
+        $client->request('GET', '/compte/photo/'.$user->getId());
+        self::assertResponseStatusCodeSame(404);
+    }
+
+    public function testAdeRejectsAnUntrustedUrlAndShowsTheError(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        $user = $this->account();
+        $client->loginUser($user);
+        $page = $client->request('GET', '/compte');
+        $client->submit($page->selectButton('Enregistrer et synchroniser le calendrier')->form([
+            'calendar_url' => 'http://127.0.0.1/private',
+        ]));
+        self::assertResponseRedirects('/compte', 303);
+        $client->followRedirect();
+        self::assertSelectorTextContains('[role="alert"]', 'Utilisez un lien d’export iCal HTTPS d’ADE Unistra.');
+    }
+
+    public function testRemovingPlanningDeletesOnlyItsOwnersImportedData(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        $owner = $this->account();
+        $other = $this->account();
+        $calendars = [];
+        foreach ([$owner, $other] as $user) {
+            $this->database->insert('calendrier_ade', [
+                'utilisateur_id' => $user->getId(), 'url_ical_chiffree' => '', 'statut_sync' => 'reussi',
+            ]);
+            $calendar = (int) $this->database->lastInsertId();
+            $calendars[] = $calendar;
+            $this->database->insert('creneau_cours', [
+                'calendrier_id' => $calendar, 'uid_ical' => 'test', 'identifiant_occurrence' => 'test',
+                'date_locale' => '2026-11-17', 'debut_utc' => '2026-11-17 08:00:00', 'fin_utc' => '2026-11-17 09:00:00',
+            ]);
+        }
+        $client->loginUser($owner);
+        $client->request('POST', '/compte/modifier/supprimer-calendrier', ['_csrf_token' => 'incorrect']);
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame(2, (int) $this->database->fetchOne('SELECT COUNT(*) FROM calendrier_ade WHERE id IN (?, ?)', $calendars));
+        $page = $client->request('GET', '/compte');
+        $client->submit($page->selectButton('Confirmer la suppression du planning')->form());
+        self::assertResponseRedirects('/compte', 303);
+        self::assertFalse($this->database->fetchOne('SELECT id FROM calendrier_ade WHERE id = ?', [$calendars[0]]));
+        self::assertSame(0, (int) $this->database->fetchOne('SELECT COUNT(*) FROM creneau_cours WHERE calendrier_id = ?', [$calendars[0]]));
+        self::assertSame(1, (int) $this->database->fetchOne('SELECT COUNT(*) FROM creneau_cours WHERE calendrier_id = ?', [$calendars[1]]));
+        $client->followRedirect();
+        self::assertSelectorNotExists('.account-calendar-delete');
+        self::assertSelectorTextContains('.toast-success', 'Votre planning et son lien ADE ont été supprimés.');
+    }
+
+    private function account(): User
+    {
+        $this->database = self::getContainer()->get('doctrine')->getConnection();
+        self::assertStringEndsWith('_test', (string) $this->database->fetchOne('SELECT DATABASE()'));
+        $email = bin2hex(random_bytes(8)).'@example.invalid';
+        $hash = password_hash('profil-secret-12345', PASSWORD_DEFAULT);
+        $now = gmdate('Y-m-d H:i:s');
+        $this->database->insert('utilisateur', [
+            'email' => $email,
+            'prenom' => 'Camille',
+            'nom' => 'Test',
+            'ade_identifiant' => 'HAG-123',
+            'mot_de_passe_hash' => $hash,
+            'role' => 'ROLE_ENSEIGNANT',
+            'email_verifie_le' => $now,
+            'approuve_le' => $now,
+            'cree_le' => $now,
+        ]);
+        $id = (int) $this->database->lastInsertId();
+        $this->ids[] = $id;
+
+        return new User($id, $email, 'Camille Test', 'ROLE_ENSEIGNANT', $hash);
+    }
+}

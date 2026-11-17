@@ -5,21 +5,35 @@
   <div class="admin-overview">
     <article class="admin-card">
       <h3><a href="{{ path('unishare_admin_users') }}">Utilisateurs</a></h3>
-      <p class="admin-count">{{ users|length }}</p>
-      <p>Profils de démonstration</p>
+      <p class="admin-count">{{ counts.comptes_total }}</p>
+      <p><a href="{{ path('unishare_admin_users', {statut: 'actif'}) }}">{{ counts.comptes_actifs }} actifs</a></p>
+      <p><a href="{{ path('unishare_admin_users', {statut: 'a_approuver'}) }}">{{ counts.a_approuver }} à approuver</a></p>
+      <p><a href="{{ path('unishare_admin_users', {statut: 'email'}) }}">{{ counts.email_a_verifier }} e-mails à vérifier</a></p>
+      <p><a href="{{ path('unishare_admin_users', {statut: 'suspendu'}) }}">{{ counts.comptes_suspendus }} suspendus</a></p>
+      <p><a href="{{ path('unishare_admin_users', {statut: 'supprime'}) }}">{{ counts.comptes_supprimes }} supprimés</a></p>
     </article>
     <article class="admin-card">
       <h3><a href="{{ path('unishare_admin_trips') }}">Trajets</a></h3>
-      <p class="admin-count">{{ trips|length }}</p>
-      <p>Allers-retours d’exemple</p>
+      <p class="admin-count">{{ counts.trajets_total }}</p>
+      <p>{{ counts.trajets_a_venir }} ouverts à venir</p>
+      <p>{{ counts.trajets_annules }} annulés</p>
+      <p>{{ counts.reservations_actives }} réservations actives</p>
     </article>
     <article class="admin-card">
       <h3><a href="{{ path('unishare_admin_notifications') }}">Notifications</a></h3>
-      <p>Aperçu des messages de réservation et d’annulation.</p>
+      <p class="admin-count">{{ counts.notifications }}</p>
+      <p><a href="{{ path('unishare_admin_notifications', {statut: 'non_lue'}) }}">{{ counts.notifications_non_lues }} non lues</a></p>
     </article>
     <article class="admin-card">
-      <h3><a href="{{ path('unishare_admin_config') }}">Configuration</a></h3>
-      <p>Trajet de référence, emploi du temps et stockage.</p>
+      <h3><a href="{{ path('unishare_admin_config') }}">Calendriers ADE</a></h3>
+      <p class="admin-count">{{ counts.calendriers_total }} calendriers enregistrés</p>
+      <p>{{ counts.erreurs_ade == 0 ? 'Aucune erreur de synchronisation' : counts.erreurs_ade ~ ' calendriers en erreur' }}</p>
+      {% if counts.derniere_sync %}<p>Dernière synchronisation {{ (counts.derniere_sync ~ ' UTC')|date('d/m/Y H:i', 'Europe/Paris') }}</p>{% endif %}
+    </article>
+    <article class="admin-card">
+      <h3><a href="{{ path('unishare_admin_config') }}">Courriels</a></h3>
+      <p>Transport {{ mailTransport == 'null' ? 'désactivé' : mailTransport|upper }}</p>
+      <p>Expéditeur, connexion SMTP et test d’envoi.</p>
     </article>
   </div>
 {% endblock %}
