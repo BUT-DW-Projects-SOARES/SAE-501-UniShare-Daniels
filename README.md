@@ -93,7 +93,7 @@ Dans **Connexion**, choisir **Se connecter** sur le profil Alex Renard. La semai
 
 La CI contrôle la configuration Composer, le démarrage de Symfony, les routes de test, le transport mail de test et la syntaxe JavaScript. Elle tourne sur les merge requests et la branche par défaut.
 
-Le job de déploiement reprend le principe du projet de gestion de projets. Il synchronise le code et lance Composer, le cache Symfony et la compilation AssetMapper en SSH. La cible applicative est `app-sae501-unishare`, et le point d’entrée public se trouve dans `httpdocs/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1`. Le job préserve les fichiers d’environnement déjà présents sur Plesk.
+Le job de déploiement reprend le principe du projet de gestion de projets. Il synchronise le code et relance le script serveur en SSH. Le script installe Composer, renouvelle le cache Symfony, installe les dépendances de l’import map et compile les assets avant de publier le docroot. La cible applicative est `app-sae501-unishare`, et le point d’entrée public se trouve dans `httpdocs/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1`. Le job préserve les fichiers d’environnement déjà présents sur Plesk. Il vérifie en HTTP la recherche et sa feuille de style avant d’écrire `.deployed-sha`. Les étapes et les échecs sont journalisés dans `app-sae501-unishare/deploy.log`.
 
 Configurer dans le **dépôt principal UniShare** :
 
