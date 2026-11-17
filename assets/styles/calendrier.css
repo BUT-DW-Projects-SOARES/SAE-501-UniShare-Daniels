@@ -68,6 +68,8 @@
 }
 .calendar-panel {
   min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
   border: 1px solid var(--line);
   background: white;
   padding: var(--frame-space);
@@ -205,6 +207,22 @@
   padding: 12px;
   border: 1px solid var(--line);
   container-type: inline-size;
+}
+.presence-card.presence-self {
+  border: 2px solid var(--blue);
+  border-inline-start-width: 5px;
+  background: var(--pale);
+}
+.presence-self-label {
+  display: inline-block;
+  margin-bottom: 12px;
+  padding: 5px 10px;
+  background: var(--app-accent, #22398E);
+  color: white;
+  font-weight: 700;
+}
+.presence-self .presence-heading > strong {
+  font-size: 1.25rem;
 }
 .presence-sticky {
   position: sticky;

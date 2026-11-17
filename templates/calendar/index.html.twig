@@ -70,6 +70,7 @@
                   {% if day.own %}<p class="presence-key"><i class="presence-delay" aria-hidden="true"></i> Attente si covoiturage</p>{% endif %}
                   {% if day.own %}
                     <section class="presence-card presence-self" aria-label="Votre présence">
+                      <span class="presence-self-label">Votre présence</span>
                       <div class="presence-axis" aria-hidden="true"><span>{{ day.axisFirst }}</span><span>{{ day.axisMiddle }}</span><span>{{ day.axisLast }}</span></div>
                       <ul class="presence-rows">{% include 'calendar/_presence.html.twig' with {teacher: day.own, own: true} %}</ul>
                     </section>

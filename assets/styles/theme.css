@@ -84,6 +84,9 @@ body[data-theme='sombre'] .demo-dates button[aria-pressed='true'] {
 body[data-theme='sombre'] .presence-score {
   color: var(--blue);
 }
+body[data-theme='sombre'] .presence-card.presence-self {
+  background: var(--pale);
+}
 body .person-initials,
 body .account-grid .account-avatar-placeholder {
   background: var(--app-accent, #22398E);
