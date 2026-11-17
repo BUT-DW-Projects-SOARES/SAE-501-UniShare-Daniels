@@ -2,7 +2,7 @@
 
 namespace App\Security;
 
-use Doctrine\DBAL\Connection;
+use App\Service\Persistence\OrmStore;
 use Symfony\Component\Security\Core\Exception\UnsupportedUserException;
 use Symfony\Component\Security\Core\Exception\UserNotFoundException;
 use Symfony\Component\Security\Core\User\UserInterface;
@@ -11,7 +11,7 @@ use Symfony\Component\Security\Core\User\UserProviderInterface;
 /** Recharge le compte en base pour appliquer les suspensions et les changements de rôle. */
 final class UserProvider implements UserProviderInterface
 {
-    public function __construct(private readonly Connection $connection) {}
+    public function __construct(private readonly OrmStore $orm) {}
 
     public function loadUserByIdentifier(string $identifier): User
     {
@@ -34,15 +34,11 @@ final class UserProvider implements UserProviderInterface
 
     private function findActiveUser(string $column, int|string $value): User
     {
-        $row = $this->connection->fetchAssociative(
-            'SELECT id, email, prenom, nom, role, mot_de_passe_hash, ade_identifiant, (avatar IS NOT NULL) AS has_avatar, theme_preference
-             FROM utilisateur
-             WHERE ' .
-                $column .
-                ' = ? AND email_verifie_le IS NOT NULL AND approuve_le IS NOT NULL AND suspendu_le IS NULL',
-            [$value],
-        );
-        if ($row === false) {
+        $row = $this->orm
+            ->manager()
+            ->getRepository(\App\Entity\Utilisateur::class)
+            ->securityProjection($column, $value);
+        if ($row === null) {
             throw new UserNotFoundException();
         }
 
@@ -51,10 +47,10 @@ final class UserProvider implements UserProviderInterface
             $row['email'],
             $row['prenom'] . ' ' . $row['nom'],
             $row['role'],
-            $row['mot_de_passe_hash'],
-            $row['ade_identifiant'],
+            $row['motDePasseHash'],
+            $row['adeIdentifiant'],
             (bool) $row['has_avatar'],
-            $row['theme_preference'],
+            $row['themePreference'],
         );
     }
 }

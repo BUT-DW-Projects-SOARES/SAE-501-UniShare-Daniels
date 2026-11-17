@@ -21,7 +21,9 @@ final class AdminDataTest extends TestCase
         $actor = $this->insertUser('ROLE_ENSEIGNANT', true);
         $recipient = $this->insertUser('ROLE_ENSEIGNANT', true);
         $otherActor = $this->insertUser('ROLE_ENSEIGNANT', true);
-        $notifications = new NotificationService($this->connection);
+        $notifications = new NotificationService(
+            new \App\Service\Persistence\OrmStore($this->kernel->getContainer()->get('doctrine')),
+        );
         $notifications->publish($recipient, 'reservation', 'Ancien Nom a rejoint le trajet aller.', $actor);
         $notifications->publish($recipient, 'reservation', 'Ancien Nom a rejoint le trajet retour.', $otherActor);
         $this->connection->update('utilisateur', ['prenom' => 'Nouveau', 'nom' => 'Nom'], ['id' => $actor]);
@@ -43,7 +45,7 @@ final class AdminDataTest extends TestCase
         $this->connection = $this->kernel->getContainer()->get('doctrine')->getConnection();
         self::assertStringEndsWith('_test', (string) $this->connection->fetchOne('SELECT DATABASE()'));
         $this->connection->beginTransaction();
-        $this->admin = new AdminData($this->connection, new NotificationService($this->connection));
+        $this->admin = $this->kernel->getContainer()->get('test.service_container')->get(AdminData::class);
     }
 
     protected function tearDown(): void

@@ -1,0 +1,248 @@
+<?php
+
+namespace App\Entity;
+
+use Doctrine\ORM\Mapping as ORM;
+use App\Repository\UtilisateurRepository;
+
+/** Représente une ligne du schéma UniShare existant. */
+#[ORM\Entity(repositoryClass: UtilisateurRepository::class)]
+#[ORM\Table(name: 'utilisateur')]
+#[ORM\UniqueConstraint(name: 'uq_utilisateur_email', columns: ['email'])]
+class Utilisateur
+{
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column(name: 'id', type: 'integer')]
+    private ?int $id = null;
+
+    #[ORM\Column(name: 'email', type: 'string', length: 180)]
+    private string $email = '';
+
+    #[ORM\Column(name: 'ade_identifiant', type: 'string', length: 100, nullable: true)]
+    private ?string $adeIdentifiant = null;
+
+    #[ORM\Column(name: 'prenom', type: 'string', length: 100)]
+    private string $prenom = '';
+
+    #[ORM\Column(name: 'nom', type: 'string', length: 100)]
+    private string $nom = '';
+
+    #[ORM\Column(name: 'mot_de_passe_hash', type: 'string', length: 255)]
+    private string $motDePasseHash = '';
+
+    #[ORM\Column(name: 'role', type: 'string', length: 20)]
+    private string $role = '';
+
+    #[ORM\Column(name: 'email_verifie_le', type: 'utc_datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $emailVerifieLe = null;
+
+    #[ORM\Column(name: 'approuve_le', type: 'utc_datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $approuveLe = null;
+
+    #[ORM\Column(name: 'suspendu_le', type: 'utc_datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $suspenduLe = null;
+
+    #[ORM\Column(name: 'cree_le', type: 'utc_datetime_immutable')]
+    private \DateTimeImmutable $creeLe;
+
+    #[ORM\Column(name: 'avatar', type: 'blob', length: 16777215, nullable: true)]
+    private mixed $avatar = null;
+
+    #[ORM\Column(name: 'avatar_mime', type: 'string', length: 30, nullable: true)]
+    private ?string $avatarMime = null;
+
+    #[ORM\Column(name: 'notifications_email', type: 'boolean', options: ['default' => 1])]
+    private bool $notificationsEmail = true;
+
+    #[ORM\Column(name: 'anonymise_le', type: 'utc_datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $anonymiseLe = null;
+
+    #[ORM\Column(name: 'theme_preference', type: 'string', length: 10, nullable: true)]
+    private ?string $themePreference = null;
+
+    public function getId(): ?int
+    {
+        return $this->id;
+    }
+
+    public function getEmail(): string
+    {
+        return $this->email;
+    }
+
+    public function setEmail(string $value): self
+    {
+        $this->email = $value;
+
+        return $this;
+    }
+
+    public function getAdeIdentifiant(): ?string
+    {
+        return $this->adeIdentifiant;
+    }
+
+    public function setAdeIdentifiant(?string $value): self
+    {
+        $this->adeIdentifiant = $value;
+
+        return $this;
+    }
+
+    public function getPrenom(): string
+    {
+        return $this->prenom;
+    }
+
+    public function setPrenom(string $value): self
+    {
+        $this->prenom = $value;
+
+        return $this;
+    }
+
+    public function getNom(): string
+    {
+        return $this->nom;
+    }
+
+    public function setNom(string $value): self
+    {
+        $this->nom = $value;
+
+        return $this;
+    }
+
+    public function getMotDePasseHash(): string
+    {
+        return $this->motDePasseHash;
+    }
+
+    public function setMotDePasseHash(string $value): self
+    {
+        $this->motDePasseHash = $value;
+
+        return $this;
+    }
+
+    public function getRole(): string
+    {
+        return $this->role;
+    }
+
+    public function setRole(string $value): self
+    {
+        $this->role = $value;
+
+        return $this;
+    }
+
+    public function getEmailVerifieLe(): ?\DateTimeImmutable
+    {
+        return $this->emailVerifieLe;
+    }
+
+    public function setEmailVerifieLe(?\DateTimeImmutable $value): self
+    {
+        $this->emailVerifieLe = $value;
+
+        return $this;
+    }
+
+    public function getApprouveLe(): ?\DateTimeImmutable
+    {
+        return $this->approuveLe;
+    }
+
+    public function setApprouveLe(?\DateTimeImmutable $value): self
+    {
+        $this->approuveLe = $value;
+
+        return $this;
+    }
+
+    public function getSuspenduLe(): ?\DateTimeImmutable
+    {
+        return $this->suspenduLe;
+    }
+
+    public function setSuspenduLe(?\DateTimeImmutable $value): self
+    {
+        $this->suspenduLe = $value;
+
+        return $this;
+    }
+
+    public function getCreeLe(): \DateTimeImmutable
+    {
+        return $this->creeLe;
+    }
+
+    public function setCreeLe(\DateTimeImmutable $value): self
+    {
+        $this->creeLe = $value;
+
+        return $this;
+    }
+
+    public function getAvatar(): mixed
+    {
+        return $this->avatar;
+    }
+
+    public function setAvatar(mixed $value): self
+    {
+        $this->avatar = $value;
+
+        return $this;
+    }
+
+    public function getAvatarMime(): ?string
+    {
+        return $this->avatarMime;
+    }
+
+    public function setAvatarMime(?string $value): self
+    {
+        $this->avatarMime = $value;
+
+        return $this;
+    }
+
+    public function getNotificationsEmail(): bool
+    {
+        return $this->notificationsEmail;
+    }
+
+    public function setNotificationsEmail(bool $value): self
+    {
+        $this->notificationsEmail = $value;
+
+        return $this;
+    }
+
+    public function getAnonymiseLe(): ?\DateTimeImmutable
+    {
+        return $this->anonymiseLe;
+    }
+
+    public function setAnonymiseLe(?\DateTimeImmutable $value): self
+    {
+        $this->anonymiseLe = $value;
+
+        return $this;
+    }
+
+    public function getThemePreference(): ?string
+    {
+        return $this->themePreference;
+    }
+
+    public function setThemePreference(?string $value): self
+    {
+        $this->themePreference = $value;
+
+        return $this;
+    }
+}

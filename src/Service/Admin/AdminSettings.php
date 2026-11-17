@@ -3,6 +3,7 @@
 namespace App\Service\Admin;
 
 use Doctrine\DBAL\Connection;
+use App\Service\Persistence\OrmStore;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /** Valide les réglages en base et conserve le mot de passe SMTP chiffré et non relisible dans les formulaires. */
@@ -22,7 +23,7 @@ final class AdminSettings
     ];
 
     public function __construct(
-        private readonly Connection $database,
+        private readonly OrmStore $orm,
         #[Autowire(env: 'MAILER_DSN')] private readonly string $defaultDsn,
         #[Autowire(env: 'MAILER_FROM')] private readonly string $defaultSender,
         #[Autowire(env: 'ADE_LINK_KEY')] private readonly string $secret,
@@ -30,7 +31,7 @@ final class AdminSettings
 
     public function text(string $name, string $default = ''): string
     {
-        $value = $this->database->fetchOne('SELECT valeur FROM parametre WHERE cle = ?', [$name]);
+        $value = $this->orm->one('parametre', ['cle' => $name])['valeur'] ?? false;
 
         return $value === false ? self::DEFAULTS[$name] ?? $default : (string) $value;
     }
@@ -106,12 +107,9 @@ final class AdminSettings
                 $validated[$name] = $value;
             }
         }
-        $this->database->transactional(static function (Connection $db) use ($validated): void {
+        $this->orm->transactional(function (Connection $db) use ($validated): void {
             foreach ($validated as $name => $value) {
-                $db->executeStatement(
-                    'INSERT INTO parametre (cle, valeur) VALUES (?, ?) ON DUPLICATE KEY UPDATE valeur = VALUES(valeur)',
-                    [$name, $value],
-                );
+                $this->orm->save('parametre', ['cle' => $name], ['valeur' => $value]);
             }
         });
     }
@@ -137,6 +135,25 @@ final class AdminSettings
             $host .
             ':' .
             $port;
+    }
+
+    public function projectId(): string
+    {
+        return $this->text('ade_project_id');
+    }
+
+    public function changeProjectId(string $projectId): void
+    {
+        if ($projectId === '') {
+            $this->orm->delete('parametre', ['cle' => 'ade_project_id']);
+
+            return;
+        }
+        if (preg_match('/^[1-9][0-9]{0,19}$/D', $projectId) !== 1) {
+            throw new AdminOperationException('Le projectId ADE doit être un entier positif de 20 chiffres maximum.');
+        }
+
+        $this->orm->save('parametre', ['cle' => 'ade_project_id'], ['valeur' => $projectId]);
     }
 
     private function encrypt(string $value): string

@@ -24,21 +24,23 @@ L’import iCal ADE conserve chaque bloc de cours et regroupe la présence par d
 ### Technologies
 
 - **Serveur** · PHP 8.2 ou supérieur, Symfony 7.4 et Twig.
-- **Interface** · HTML, CSS Unistra, JavaScript et Turbo.
+- **Interface** · HTML, CSS Unistra, Bootstrap 5, Stimulus et UX Turbo.
 - **Charte Unistra** · polices Unistra A et C, pictogrammes Unistra Symbol, nuancier et favicon officiels.
-- **Base de données** · MySQL / MariaDB (XAMPP ou Plesk), avec Doctrine DBAL, ORM disponible et migrations.
+- **Base de données** · MySQL / MariaDB (XAMPP ou Plesk), avec Doctrine ORM, DBAL pour les requêtes spécialisées et migrations.
 - **Courriel et déploiement** · Symfony Mailer avec SMTP, GitLab CI et déploiement SSH vers Plesk.
 - **Tests** · PHPUnit pour les tests unitaires et d’intégration, dont les tests d’insertion en base.
 
-Doctrine gère les connexions et les migrations MariaDB. Symfony Security vérifie les comptes et les habilitations. Les migrations servent de référence à `docs/sql/schema.sql`.
+Doctrine ORM mappe les neuf tables existantes et assure les lectures et écritures métier. DBAL conserve les agrégats, recherches spécialisées et verrous sur la même connexion transactionnelle. Symfony Security vérifie les comptes et les habilitations. Les migrations servent de référence à `docs/sql/schema.sql`.
 
-La structure reprend les domaines de Gestion de projets, mais la reprise technique n’est pas encore complète : l’accès métier utilise DBAL, et les formulaires et interactions utilisent des modules natifs. Doctrine ORM, Bootstrap 5 et Stimulus annoncés au cahier des charges restent à intégrer. L’administration est aussi plus regroupée dans `AdminData`, et la purge périodique des inscriptions expirées de la référence n’est pas encore reprise.
+La structure reprend Gestion de projets : entités et repositories Doctrine, services administratifs spécialisés derrière la façade `AdminData`, transport Mailer Symfony configurable, purge périodique et contrôleurs Stimulus. UX Turbo assure la navigation et Bootstrap 5 fournit les toasts. Les versions sont verrouillées par Composer et l’importmap ; les dépendances frontend sont installées et compilées localement, sans nouveau CDN à l’exécution. Les styles IUT restent prioritaires après Bootstrap.
 
 ## Structure du projet
 
 | Dossier | Contenu |
 | --- | --- |
 | `src/Controller/` | Routes Symfony de l’application, de connexion et des pages publiques |
+| `src/Entity/` et `src/Repository/` | Modèle Doctrine et requêtes par entité |
+| `src/Service/` | Logique métier répartie par domaine |
 | `config/` | Démarrage, sécurité, Doctrine et transport mail |
 | `migrations/` | Évolution du schéma MariaDB |
 | `docs/sql/` | Copie du schéma pour la revue et phpMyAdmin |
@@ -47,6 +49,7 @@ La structure reprend les domaines de Gestion de projets, mais la reprise techniq
 | `public/` | Point d’entrée HTTP |
 | `deploy/` | Déploiement et point d’entrée Plesk |
 | `tests/Unit/` et `tests/Functional/` | PHPUnit et tests sur MariaDB |
+| `tests/JavaScript/` | Tests des interactions avec les composants réels |
 
 ## Installation
 
@@ -106,7 +109,10 @@ Ouvrir [le calendrier local](http://127.0.0.1:8000/calendrier). Depuis un autre 
 | `php bin/console cache:clear` | Vider le cache Symfony |
 | `php tests/environment.php` | Vérifier les variables utilisées dans la configuration et les attributs PHP |
 | `php tests/smoke.php` | Vérifier les routes publiques, la recherche et l’accès au calendrier |
-| `node --check assets/js/app.js` | Vérifier la syntaxe JavaScript |
+| `php bin/console lint:container` | Vérifier les injections de services |
+| `php bin/console doctrine:schema:validate --env=test` | Vérifier les neuf mappings et leur conformité au schéma de test |
+| `npm run format:check` | Vérifier le formatage PHP, Twig, JavaScript et CSS |
+| `npm run test:javascript` | Vérifier les toasts Bootstrap et leur cycle de vie |
 
 ## Comptes de démonstration
 
@@ -145,7 +151,7 @@ Pour chaque jour et chaque enseignant, la première heure de cours et la derniè
 
 Chaque sens utilise le score `max(0, 100 - arrondi(écart_en_minutes × 100 / 120))` : l’aller compare les premiers cours, le retour les derniers. Le score global affiché est la moyenne des deux. Les propositions sont triées par score décroissant du sens concerné ; les collègues sont triés par score global. Une proposition disponible est recommandée pour chaque sens tant que ce sens n’est pas déjà réservé. Les cartes des trajets rejoints et leurs conducteurs sont signalés dans le calendrier. Les écarts apparaissent en minutes et en hachures sous la frise ; ils ne bloquent pas une réservation. Sans présence personnelle ce jour-là, aucun score n’est inventé. Les tests couvrent notamment les horaires identiques, les écarts et les bornes 0 et 100.
 
-Le code actuel accède aux données avec Doctrine DBAL et utilise Migrations. Il utilise Twig, AssetMapper et Turbo, avec le CSS Unistra et des modules JavaScript ; Bootstrap, Stimulus et les entités ORM annoncés dans le cahier des charges ne sont pas implémentés à ce stade. Cette différence technique doit rester visible dans le suivi du projet.
+Les neuf entités Doctrine suivent le schéma validé, sans migration supplémentaire. `OrmStore` adapte les entités aux tableaux des services et de Twig, le DTO de sécurité restant indépendant. Les dates UTC utilisent un type explicite ; les dates civiles et heures de trajet conservent leur représentation locale. Les transactions utilisent la connexion DBAL du manager, avec trois tentatives de verrouillage uniquement hors transaction imbriquée. Les erreurs de flush réinitialisent le manager avant une nouvelle opération. Les upserts et mutations en masse utilisent des requêtes atomiques spécialisées ; les imports de cours sont enregistrés par lots de 100. La projection de sécurité ne charge pas les photos.
 
 ## CI GitLab et Plesk
 
@@ -220,3 +226,16 @@ Le favicon Unistra est intégré aux courriels par CID lorsque le champ de logo 
 ## Licence
 
 Travail étudiant dans le cadre de la SAÉ 501 de l’Université de Strasbourg, non distribué.
+
+
+## Comptes et courriels
+
+Les principes de Gestion sont repris : renvoi avec échéance initiale conservée, remplacement du lien précédent uniquement après envoi réussi, premier renvoi possible immédiatement puis cooldown, réinitialisation par lien unique et réponses publiques génériques. Les anciens jetons de validation remplacés portent la date du renvoi dans `utilise_le`, ce qui permet de respecter le cooldown sans modifier le schéma. Un échec SMTP conserve le lien de validation précédent et permet de réessayer. Les réinitialisations remplacent leurs anciens liens ; un jeton dont le courriel échoue est retiré pour autoriser une nouvelle demande.
+
+L’adaptation enseignants conserve la confirmation par POST avec mot de passe, les empreintes de jetons et l’approbation administrative avant connexion. Le cookie signé « Se souvenir de moi » dure un an et respecte suspension et changement de mot de passe. Le profil privé, la photo et le changement d’adresse restent propres à UniShare. Le mailer du conteneur est toujours utilisé, son transport est décoré via `mailer.transport_factory`, avec réutilisation tant que le DSN ne change pas et événements Symfony conservés. Le favicon PNG Unistra est joint en CID.
+
+## Purge des inscriptions abandonnées
+
+Simulation locale sur la base de test : `php bin/console app:purge-comptes-non-valides --env=test --dry-run`. La même sélection est utilisée pour la suppression sans `--dry-run` : compte enseignant non vérifié, non approuvé, non suspendu, non anonymisé, avec au moins un jeton de validation et tous les jetons de validation expirés. Les jetons remplacés n’empêchent pas la purge après expiration. Les comptes démo, sans jeton, avec un jeton récent ou de réinitialisation, et toute relation métier (calendrier, trajet, réservation, notification comme destinataire ou acteur, changement d’adresse) sont conservés. Les comptes puis leurs jetons sont verrouillés et recontrôlés avant suppression.
+
+Planification quotidienne Plesk, par exemple à 03:15 : `15 3 * * * PHP_BIN=/chemin/vers/php /bin/bash /var/www/vhosts/soares.etu.mmi-unistra.fr/app-sae501-unishare/deploy/purge-cron.sh`. Choisir le même exécutable PHP que le déploiement. Tester d’abord avec `--dry-run`. Le script utilise l’environnement de production et ne modifie aucune configuration ni aucun secret.

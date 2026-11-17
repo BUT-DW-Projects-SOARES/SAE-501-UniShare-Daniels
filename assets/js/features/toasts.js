@@ -1,8 +1,12 @@
+import { Toast } from 'bootstrap';
+
 export function initToasts(signal) {
     const container = document.querySelector('.toast-container');
     if (!container) return;
 
     for (const toast of container.querySelectorAll('[data-toast]')) {
+        const instance = Toast.getOrCreateInstance(toast, { animation: false, autohide: false });
+        instance.show();
         let timer;
         const delay = Number(toast.dataset.toastAutohide || 0);
 
@@ -18,17 +22,26 @@ export function initToasts(signal) {
                     preventScroll: true,
                 });
             }
-            toast.remove();
-            if (!container.querySelector('[data-toast]')) container.remove();
+            instance.hide();
         }
 
         function scheduleDismissal() {
             clearTimer();
+            if (signal.aborted) return;
             if (delay && !toast.matches(':hover') && !toast.contains(document.activeElement)) {
                 timer = window.setTimeout(() => dismiss(), delay);
             }
         }
 
+        toast.addEventListener(
+            'hidden.bs.toast',
+            () => {
+                toast.remove();
+                if (!container.querySelector('[data-toast]')) container.remove();
+            },
+            { signal },
+        );
+        signal.addEventListener('abort', () => instance.dispose(), { once: true });
         toast.querySelector('[data-toast-close]')?.addEventListener('click', () => dismiss(true), { signal });
         toast.addEventListener('pointerenter', clearTimer, { signal });
         toast.addEventListener('pointerleave', scheduleDismissal, { signal });

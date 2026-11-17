@@ -51,3 +51,12 @@ Convention groupe (2026-10-19) : dans les commentaires et docblocks du code, jam
 Le projet de gestion de projets collaboratifs est la référence d’UniShare pour la logique métier, l’organisation des dossiers, les règles d’implémentation, l’authentification, les actions d’administration, les notifications, les tests et la CI/CD. Avant de créer ou modifier une fonctionnalité, examiner son équivalent dans Gestion de projets et reprendre son principe, sa structure et ses commandes quand ils s’appliquent. Le cahier des charges et les demandes explicites du groupe déterminent les adaptations propres au covoiturage.
 
 Le visuel UniShare suit la charte de l’IUT de Haguenau et de l’Université de Strasbourg. Conserver cette charte pour les écrans adaptés depuis Gestion de projets. Rédiger chaque nouveau commit UniShare avec l’identité Git « SOARES DANIELS » du dépôt Daniels.
+
+
+## Persistance et interactions
+
+Les neuf tables sont mappées dans `src/Entity/` et `src/Repository/`. `src/Service/Persistence/OrmStore` conserve les tableaux métier, avec ORM pour les lectures et écritures ordinaires et DBAL pour agrégats, requêtes spécialisées et verrous. Utiliser sa connexion transactionnelle et son traitement des erreurs de flush ; ne pas utiliser `wrapInTransaction`. Les reprises de verrous restent limitées à trois tentatives hors transaction imbriquée. Les courriels de covoiturage partent après la transaction métier.
+
+L’administration délègue à `AdminDashboardService`, `AdminUserService`, `AdminTripService` et `AdminNotificationService`. Les réglages et le projectId sont dans `AdminSettings`, sans dépendance au mailer. Le transport configurable décore `mailer.transports` via `mailer.transport_factory`. La purge `app:purge-comptes-non-valides --dry-run` et son script `deploy/purge-cron.sh` conservent les comptes ambigus et les relations métier.
+
+Stimulus est configuré explicitement dans `config/packages/stimulus.php`, avec contrôleurs dans `assets/js/controllers/`. Leur déconnexion et `turbo:before-cache` nettoient les écouteurs. Bootstrap est installé via l’importmap avant les styles IUT ; ses toasts conservent les erreurs persistantes et la pause sur survol ou focus. Vérifier le schéma Doctrine et toute insertion uniquement avec `--env=test` ou `APP_ENV=test`, donc une base suffixée `_test`.

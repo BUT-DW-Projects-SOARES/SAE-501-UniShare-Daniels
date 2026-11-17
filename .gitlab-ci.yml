@@ -42,9 +42,12 @@ test:
     - php bin/console importmap:install
     - php bin/console cache:warmup
     - php bin/console lint:twig templates
+    - php bin/console lint:container
     - php bin/console doctrine:database:create --if-not-exists --no-interaction
     - php bin/console doctrine:migrations:migrate --no-interaction
+    - php bin/console doctrine:schema:validate
     - php bin/console app:seed-users --no-interaction
+    - php bin/console app:purge-comptes-non-valides --dry-run --no-interaction
     - php bin/phpunit
     - php tests/smoke.php
     - php bin/console mailer:test recipient@example.invalid --from=unishare@example.invalid
@@ -58,6 +61,7 @@ test:javascript:
     - npm ci --ignore-scripts --no-audit --no-fund
   script:
     - npm run format:check
+    - npm run test:javascript
     - find assets/js -name '*.js' -print0 | xargs -0 -r -I '{}' sh -c 'node --input-type=module --check < "$1"' sh '{}'
 
 deploy:

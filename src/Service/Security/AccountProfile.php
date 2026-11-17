@@ -6,6 +6,7 @@ use App\Security\User;
 use App\Service\Admin\AdminSettings;
 use App\Service\Notification\UniShareMailer;
 use Doctrine\DBAL\Connection;
+use App\Service\Persistence\OrmStore;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
@@ -13,21 +14,29 @@ use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
 /** Les changements sensibles exigent le mot de passe actuel ou la confirmation du nouveau courriel. */
 final class AccountProfile
 {
+    private readonly Connection $database;
+
     public function __construct(
-        private readonly Connection $database,
+        private readonly OrmStore $orm,
         private readonly PasswordHasherFactoryInterface $hashers,
         private readonly UniShareMailer $mailer,
         private readonly AdminSettings $settings,
-    ) {}
+    ) {
+        $this->database = $orm->connection();
+    }
 
     /** @return array<string, mixed> Profil sans mot de passe ni lien ADE. */
     public function information(int $id): array
     {
-        return $this->database->fetchAssociative(
-            'SELECT email, prenom, nom, ade_identifiant, notifications_email, (avatar IS NOT NULL) AS has_avatar FROM utilisateur WHERE id = ?',
-            [$id],
-        ) ?:
-            [];
+        $row = $this->orm->one('utilisateur', ['id' => $id]);
+        if ($row === null) {
+            return [];
+        }
+
+        return array_intersect_key(
+            $row,
+            array_flip(['email', 'prenom', 'nom', 'ade_identifiant', 'notifications_email']),
+        ) + ['has_avatar' => $row['avatar'] !== null];
     }
 
     public function changeIdentity(int $id, string $first, string $last, string $ade, bool $notifications): void
@@ -39,7 +48,7 @@ final class AccountProfile
                 );
             }
         }
-        $this->database->update(
+        $this->orm->update(
             'utilisateur',
             [
                 'prenom' => $first,
@@ -77,7 +86,7 @@ final class AccountProfile
         if ($changed !== 1) {
             throw new \DomainException('Le compte a changé. Réessayez.');
         }
-        $this->database->delete('jeton_compte', ['utilisateur_id' => $id, 'type' => 'reinitialisation']);
+        $this->orm->delete('jeton_compte', ['utilisateur_id' => $id, 'type' => 'reinitialisation']);
     }
 
     public function requestEmail(int $id, #[\SensitiveParameter] string $password, string $email): void
@@ -87,16 +96,19 @@ final class AccountProfile
         }
 
         $this->requirePassword($id, $password);
-        if ($this->database->fetchOne('SELECT id FROM utilisateur WHERE email = ?', [$email])) {
+        if ($this->orm->one('utilisateur', ['email' => $email])) {
             throw new \DomainException('Cette adresse est déjà utilisée.');
         }
 
         $token = bin2hex(random_bytes(32));
-        $this->database->executeStatement(
-            'INSERT INTO changement_email (utilisateur_id, nouvelle_adresse, jeton_hash, expire_le)
-             VALUES (?, ?, ?, UTC_TIMESTAMP() + INTERVAL 1 HOUR)
-             ON DUPLICATE KEY UPDATE nouvelle_adresse = VALUES(nouvelle_adresse), jeton_hash = VALUES(jeton_hash), expire_le = VALUES(expire_le)',
-            [$id, $email, hash('sha256', $token)],
+        $this->orm->save(
+            'changement_email',
+            ['utilisateur_id' => $id],
+            [
+                'nouvelle_adresse' => $email,
+                'jeton_hash' => hash('sha256', $token),
+                'expire_le' => gmdate('Y-m-d H:i:s', time() + 3600),
+            ],
         );
         if (
             !$this->mailer->send(
@@ -114,7 +126,7 @@ final class AccountProfile
     public function confirmEmail(int $id, string $token): bool
     {
         try {
-            return $this->database->transactional(static function (Connection $db) use ($id, $token): bool {
+            return $this->orm->transactional(function (Connection $db) use ($id, $token): bool {
                 $new = $db->fetchOne(
                     'SELECT nouvelle_adresse FROM changement_email WHERE utilisateur_id = ? AND jeton_hash = ?
                     AND expire_le > UTC_TIMESTAMP() FOR UPDATE',
@@ -123,12 +135,13 @@ final class AccountProfile
                 if (!$new) {
                     return false;
                 }
-                $db->executeStatement(
-                    'UPDATE utilisateur SET email = ?, email_verifie_le = UTC_TIMESTAMP() WHERE id = ?',
-                    [$new, $id],
+                $this->orm->update(
+                    'utilisateur',
+                    ['email' => $new, 'email_verifie_le' => gmdate('Y-m-d H:i:s')],
+                    ['id' => $id],
                 );
-                $db->delete('changement_email', ['utilisateur_id' => $id]);
-                $db->delete('jeton_compte', ['utilisateur_id' => $id, 'type' => 'reinitialisation']);
+                $this->orm->delete('changement_email', ['utilisateur_id' => $id]);
+                $this->orm->delete('jeton_compte', ['utilisateur_id' => $id, 'type' => 'reinitialisation']);
 
                 return true;
             });
@@ -140,18 +153,17 @@ final class AccountProfile
     /** @return array{avatar: string|resource, avatar_mime: string}|null */
     public function avatar(int $id): ?array
     {
-        $row = $this->database->fetchAssociative(
-            'SELECT avatar, avatar_mime FROM utilisateur WHERE id = ? AND avatar IS NOT NULL',
-            [$id],
-        );
+        $row = $this->orm->one('utilisateur', ['id' => $id]);
 
-        return $row ?: null;
+        return $row !== null && $row['avatar'] !== null
+            ? ['avatar' => $row['avatar'], 'avatar_mime' => $row['avatar_mime']]
+            : null;
     }
 
     public function changeAvatar(int $id, ?UploadedFile $file): void
     {
         if ($file === null) {
-            $this->database->update('utilisateur', ['avatar' => null, 'avatar_mime' => null], ['id' => $id]);
+            $this->orm->update('utilisateur', ['avatar' => null, 'avatar_mime' => null], ['id' => $id]);
 
             return;
         }
@@ -180,17 +192,12 @@ final class AccountProfile
         if (!is_string($png) || $png === '') {
             throw new \DomainException('Cette image ne peut pas être enregistrée.');
         }
-        $this->database->update(
-            'utilisateur',
-            ['avatar' => $png, 'avatar_mime' => 'image/png'],
-            ['id' => $id],
-            ['avatar' => \Doctrine\DBAL\ParameterType::BINARY],
-        );
+        $this->orm->update('utilisateur', ['avatar' => $png, 'avatar_mime' => 'image/png'], ['id' => $id]);
     }
 
     private function requirePassword(int $id, #[\SensitiveParameter] string $password): string
     {
-        $hash = $this->database->fetchOne('SELECT mot_de_passe_hash FROM utilisateur WHERE id = ?', [$id]);
+        $hash = $this->orm->one('utilisateur', ['id' => $id])['mot_de_passe_hash'] ?? null;
         if (!$hash || !$this->hashers->getPasswordHasher(User::class)->verify($hash, $password)) {
             throw new \DomainException('Le mot de passe actuel est incorrect.');
         }

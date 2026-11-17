@@ -22,7 +22,7 @@ final class AdminSettingsTest extends TestCase
         self::assertStringEndsWith('_test', $this->database->fetchOne('SELECT DATABASE()'));
         $this->database->beginTransaction();
         $this->settings = new AdminSettings(
-            $this->database,
+            new \App\Service\Persistence\OrmStore($this->kernel->getContainer()->get('doctrine')),
             'smtp://fallback:secret@smtp.example.invalid:587',
             'sender@example.invalid',
             'unit-test-application-secret',

@@ -5,6 +5,7 @@ namespace App\Service\Covoiturage;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
+use App\Service\Persistence\OrmStore;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Exception\RetryableException;
 use App\Service\Notification\NotificationService;
@@ -13,11 +14,15 @@ use App\Service\Notification\UniShareMailer;
 /** Verrouille trajets et utilisateurs pour protéger les places et les engagements par sens. */
 final class RideService
 {
+    private readonly Connection $database;
+
     public function __construct(
-        private readonly Connection $database,
+        private readonly OrmStore $orm,
         private readonly NotificationService $notifications,
         private readonly UniShareMailer $mailer,
-    ) {}
+    ) {
+        $this->database = $orm->connection();
+    }
 
     /** @return array<int, array<string, mixed>> Présences indexées par compte, avec horaires en minutes locales. */
     public function presence(string $date, int $viewer): array
@@ -193,7 +198,7 @@ final class RideService
             $this->lockUser($userId);
             $this->requirePresence($userId, $date);
             $this->requireNoConflict($userId, $date, $direction);
-            $db->insert('trajet', [
+            $entity = $this->orm->insert('trajet', [
                 'conducteur_id' => $userId,
                 'date_locale' => $date,
                 'sens' => $direction,
@@ -202,7 +207,7 @@ final class RideService
                 'statut' => 'ouvert',
             ]);
 
-            return (int) $db->lastInsertId();
+            return (int) $this->orm->row($entity)['id'];
         });
     }
 
@@ -218,10 +223,7 @@ final class RideService
             if ($trip['statut'] !== 'ouvert') {
                 throw new \DomainException('Ce trajet a été annulé.');
             }
-            $reservation = $db->fetchAssociative(
-                'SELECT id, statut FROM reservation WHERE trajet_id = ? AND passager_id = ?',
-                [$tripId, $userId],
-            );
+            $reservation = $this->orm->one('reservation', ['trajet_id' => $tripId, 'passager_id' => $userId]);
             if (($reservation && $reservation['statut'] === 'active') === $join) {
                 return null;
             }
@@ -244,19 +246,20 @@ final class RideService
                 if ($count >= (int) $trip['capacite']) {
                     throw new \DomainException('Toutes les places sont réservées.');
                 }
-                $db->executeStatement(
-                    "INSERT INTO reservation (trajet_id, passager_id, statut, reserve_le)
-                     VALUES (?, ?, 'active', UTC_TIMESTAMP())
-                     ON DUPLICATE KEY UPDATE statut = 'active', reserve_le = UTC_TIMESTAMP(), annule_le = NULL",
-                    [$tripId, $userId],
+                $this->orm->save(
+                    'reservation',
+                    ['trajet_id' => $tripId, 'passager_id' => $userId],
+                    ['statut' => 'active', 'reserve_le' => gmdate('Y-m-d H:i:s'), 'annule_le' => null],
                 );
             } else {
-                $db->executeStatement(
-                    "UPDATE reservation SET statut = 'annulee', annule_le = UTC_TIMESTAMP() WHERE id = ?",
-                    [$reservation['id']],
+                $this->orm->update(
+                    'reservation',
+                    ['statut' => 'annulee', 'annule_le' => gmdate('Y-m-d H:i:s')],
+                    ['id' => $reservation['id']],
                 );
             }
-            $name = $db->fetchOne("SELECT CONCAT(prenom, ' ', nom) FROM utilisateur WHERE id = ?", [$userId]);
+            $actor = $this->orm->one('utilisateur', ['id' => $userId]);
+            $name = $actor['prenom'] . ' ' . $actor['nom'];
             $message = sprintf(
                 '%s %s le trajet %s du %s à %s.',
                 $name,
@@ -307,10 +310,11 @@ final class RideService
                 ]),
             );
             $recipients[] = $userId;
-            $db->update('trajet', ['statut' => 'annule'], ['id' => $tripId]);
-            $db->executeStatement(
-                "UPDATE reservation SET statut = 'annulee', annule_le = UTC_TIMESTAMP() WHERE trajet_id = ? AND statut = 'active'",
-                [$tripId],
+            $this->orm->update('trajet', ['statut' => 'annule'], ['id' => $tripId]);
+            $this->orm->update(
+                'reservation',
+                ['statut' => 'annulee', 'annule_le' => gmdate('Y-m-d H:i:s')],
+                ['trajet_id' => $tripId, 'statut' => 'active'],
             );
             $message = sprintf(
                 'Le conducteur a annulé le trajet %s du %s à %s.',
@@ -339,7 +343,7 @@ final class RideService
         $nested = $this->database->isTransactionActive();
         for ($attempt = 1; ; ++$attempt) {
             try {
-                return $this->database->transactional($operation);
+                return $this->orm->transactional($operation);
             } catch (RetryableException $error) {
                 if ($nested || $attempt >= 3) {
                     throw $error;
@@ -351,12 +355,14 @@ final class RideService
     private function send(array $recipients, string $message): void
     {
         foreach (array_unique($recipients) as $id) {
-            $email = $this->database->fetchOne(
-                'SELECT email FROM utilisateur WHERE id = ? AND notifications_email = 1 AND email_verifie_le IS NOT NULL AND suspendu_le IS NULL',
-                [$id],
-            );
-            if ($email !== false) {
-                $this->mailer->send($email, 'Votre covoiturage UniShare', $message);
+            $user = $this->orm->one('utilisateur', ['id' => $id]);
+            if (
+                $user !== null &&
+                $user['notifications_email'] &&
+                $user['email_verifie_le'] !== null &&
+                $user['suspendu_le'] === null
+            ) {
+                $this->mailer->send($user['email'], 'Votre covoiturage UniShare', $message);
             }
         }
     }

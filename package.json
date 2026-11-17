@@ -2,12 +2,16 @@
     "name": "unishare",
     "private": true,
     "scripts": {
-        "format": "prettier --write src config deploy tests migrations templates assets/js assets/styles composer.json package.json .prettierrc.json .vscode/settings.json .gitlab-ci.yml --ignore-unknown",
-        "format:check": "prettier --check src config deploy tests migrations templates assets/js assets/styles composer.json package.json .prettierrc.json .vscode/settings.json .gitlab-ci.yml --ignore-unknown"
+        "format": "prettier --write src config deploy tests migrations templates assets/js assets/styles importmap.php composer.json package.json .prettierrc.json .vscode/settings.json .gitlab-ci.yml --ignore-unknown",
+        "format:check": "prettier --check src config deploy tests migrations templates assets/js assets/styles importmap.php composer.json package.json .prettierrc.json .vscode/settings.json .gitlab-ci.yml --ignore-unknown",
+        "test:javascript": "node --test tests/JavaScript/*.test.mjs"
     },
     "devDependencies": {
         "@destination/prettier-plugin-twig": "3.1.0",
         "@prettier/plugin-php": "0.26.0",
+        "@sinonjs/fake-timers": "15.0.0",
+        "bootstrap": "5.3.8",
+        "jsdom": "26.1.0",
         "prettier": "3.10.1"
     }
 }

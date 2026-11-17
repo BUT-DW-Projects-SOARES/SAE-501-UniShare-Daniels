@@ -18,6 +18,7 @@
         {{ importmap('app') }}
     </head>
     <body
+        data-controller="app"
         data-theme="{{ platformTheme|default('clair') }}"
         style="--app-accent: {{ platformColor|default('#22398E') }};"
     >

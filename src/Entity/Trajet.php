@@ -1,0 +1,115 @@
+<?php
+
+namespace App\Entity;
+
+use Doctrine\ORM\Mapping as ORM;
+use App\Repository\TrajetRepository;
+
+/** Représente une ligne du schéma UniShare existant. */
+#[ORM\Entity(repositoryClass: TrajetRepository::class)]
+#[ORM\Table(name: 'trajet')]
+#[ORM\Index(name: 'fk_trajet_conducteur_id', columns: ['conducteur_id'])]
+#[ORM\Index(name: 'ix_trajet_date_sens_statut', columns: ['date_locale', 'sens', 'statut'])]
+class Trajet
+{
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column(name: 'id', type: 'integer')]
+    private ?int $id = null;
+
+    #[ORM\ManyToOne(targetEntity: Utilisateur::class)]
+    #[ORM\JoinColumn(name: 'conducteur_id', referencedColumnName: 'id', nullable: false)]
+    private ?Utilisateur $conducteur = null;
+
+    #[ORM\Column(name: 'date_locale', type: 'date_immutable')]
+    private \DateTimeImmutable $dateLocale;
+
+    #[ORM\Column(name: 'sens', type: 'string', length: 10)]
+    private string $sens = '';
+
+    #[ORM\Column(name: 'heure_depart', type: 'time_immutable')]
+    private \DateTimeImmutable $heureDepart;
+
+    #[ORM\Column(name: 'capacite', type: 'smallint')]
+    private int $capacite = 0;
+
+    #[ORM\Column(name: 'statut', type: 'string', length: 20)]
+    private string $statut = '';
+
+    public function getId(): ?int
+    {
+        return $this->id;
+    }
+
+    public function getConducteur(): ?Utilisateur
+    {
+        return $this->conducteur;
+    }
+
+    public function setConducteur(?Utilisateur $value): self
+    {
+        $this->conducteur = $value;
+
+        return $this;
+    }
+
+    public function getDateLocale(): \DateTimeImmutable
+    {
+        return $this->dateLocale;
+    }
+
+    public function setDateLocale(\DateTimeImmutable $value): self
+    {
+        $this->dateLocale = $value;
+
+        return $this;
+    }
+
+    public function getSens(): string
+    {
+        return $this->sens;
+    }
+
+    public function setSens(string $value): self
+    {
+        $this->sens = $value;
+
+        return $this;
+    }
+
+    public function getHeureDepart(): \DateTimeImmutable
+    {
+        return $this->heureDepart;
+    }
+
+    public function setHeureDepart(\DateTimeImmutable $value): self
+    {
+        $this->heureDepart = $value;
+
+        return $this;
+    }
+
+    public function getCapacite(): int
+    {
+        return $this->capacite;
+    }
+
+    public function setCapacite(int $value): self
+    {
+        $this->capacite = $value;
+
+        return $this;
+    }
+
+    public function getStatut(): string
+    {
+        return $this->statut;
+    }
+
+    public function setStatut(string $value): self
+    {
+        $this->statut = $value;
+
+        return $this;
+    }
+}

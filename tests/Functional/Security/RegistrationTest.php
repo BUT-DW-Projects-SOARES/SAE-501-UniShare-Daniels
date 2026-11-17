@@ -57,7 +57,16 @@ final class RegistrationTest extends WebTestCase
         $page = $client->request('GET', '/attente-validation');
         $client->submit($page->selectButton('Renvoyer le lien de confirmation')->form(['email' => $this->email]));
         self::assertResponseRedirects('/attente-validation', 303);
-        self::assertCount(1, $messages);
+        self::assertCount(2, $messages);
+        self::assertNotSame($mail->getTextBody(), $messages[1]->getTextBody());
+        self::assertSame(1, preg_match('~/validation/([a-f0-9]{64})~', $messages[1]->getTextBody(), $match));
+        $client->submit(
+            $client
+                ->request('GET', '/attente-validation')
+                ->selectButton('Renvoyer le lien de confirmation')
+                ->form(['email' => $this->email]),
+        );
+        self::assertCount(2, $messages);
 
         $page = $client->request('GET', $match[0]);
         self::assertNull(

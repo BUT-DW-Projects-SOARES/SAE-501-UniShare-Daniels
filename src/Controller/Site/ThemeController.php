@@ -3,7 +3,7 @@
 namespace App\Controller\Site;
 
 use App\Security\User;
-use Doctrine\DBAL\Connection;
+use App\Service\Persistence\OrmStore;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -20,7 +20,7 @@ final class ThemeController
     public function change(
         Request $request,
         Security $security,
-        Connection $database,
+        OrmStore $database,
         CsrfTokenManagerInterface $csrf,
     ): RedirectResponse {
         $theme = $request->request->getString('theme');

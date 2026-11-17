@@ -4,9 +4,6 @@ namespace App\Service\Notification;
 
 use App\Service\Admin\AdminOperationException;
 use App\Service\Admin\AdminSettings;
-use Symfony\Component\Mailer\Mailer;
-use Symfony\Component\Mailer\Transport;
-use Doctrine\DBAL\Connection;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
@@ -20,7 +17,6 @@ final class UniShareMailer
 {
     public function __construct(
         private readonly MailerInterface $mailer,
-        private readonly Connection $database,
         private readonly LoggerInterface $logger,
         private readonly UrlGeneratorInterface $urls,
         private readonly Environment $twig,
@@ -34,8 +30,7 @@ final class UniShareMailer
 
     public function sender(): string
     {
-        return $this->settings?->sender() ??
-            ($this->database->fetchOne("SELECT valeur FROM parametre WHERE cle = 'mail_from'") ?: $this->defaultSender);
+        return $this->settings?->sender() ?? $this->defaultSender;
     }
 
     public function changeSender(string $sender): void
@@ -44,10 +39,10 @@ final class UniShareMailer
             throw new AdminOperationException('Saisissez une adresse d’expédition valide.');
         }
 
-        $this->database->executeStatement(
-            "INSERT INTO parametre (cle, valeur) VALUES ('mail_from', ?) ON DUPLICATE KEY UPDATE valeur = VALUES(valeur)",
-            [$sender],
-        );
+        if ($this->settings === null) {
+            throw new \LogicException('Les réglages sont requis pour modifier le courriel.');
+        }
+        $this->settings->save(['mail_from' => $sender]);
     }
 
     public function transport(): string
@@ -80,8 +75,6 @@ final class UniShareMailer
                 return false;
             }
 
-            $dsn = $this->settings?->mailerDsn() ?? $this->dsn;
-            $mailer = $dsn === $this->dsn ? $this->mailer : new Mailer(Transport::fromDsn($dsn));
             $greeting = $this->settings?->text('mail_accueil') ?? 'Bonjour,';
             $signature = $this->settings?->text('mail_signature') ?? 'IUT de Haguenau · Université de Strasbourg';
             $color = $this->settings?->text('mail_couleur') ?? '#22398E';
@@ -118,7 +111,7 @@ final class UniShareMailer
                     ),
                 ),
             );
-            $mailer->send($email);
+            $this->mailer->send($email);
 
             return true;
         } catch (TransportExceptionInterface | AdminOperationException) {

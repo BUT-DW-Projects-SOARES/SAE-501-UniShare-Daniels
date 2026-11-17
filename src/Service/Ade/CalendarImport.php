@@ -5,24 +5,25 @@ namespace App\Service\Ade;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
+use App\Service\Persistence\OrmStore;
 use Sabre\VObject\Component\VCalendar;
 use Sabre\VObject\Reader;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpClient\HttpClient;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /** Convertit les cours de Haguenau en jours locaux tout en protégeant le lien ADE privé. */
 final class CalendarImport
 {
     public function __construct(
-        private readonly Connection $database,
+        private readonly OrmStore $orm,
         #[Autowire(env: 'ADE_LINK_KEY')] private readonly string $key,
+        private readonly ?HttpClientInterface $client = null,
     ) {}
 
     public function link(int $userId): string
     {
-        $encoded = $this->database->fetchOne('SELECT url_ical_chiffree FROM calendrier_ade WHERE utilisateur_id = ?', [
-            $userId,
-        ]);
+        $encoded = $this->orm->one('calendrier_ade', ['utilisateur_id' => $userId])['url_ical_chiffree'] ?? null;
         if (!$encoded) {
             return '';
         }
@@ -44,7 +45,7 @@ final class CalendarImport
 
     public function remove(int $userId): void
     {
-        $this->database->delete('calendrier_ade', ['utilisateur_id' => $userId]);
+        $this->orm->delete('calendrier_ade', ['utilisateur_id' => $userId]);
     }
 
     public function sync(int $userId, string $url): int
@@ -52,7 +53,11 @@ final class CalendarImport
         $source = $this->sourceUrl($url);
         $now = new DateTimeImmutable('today', new DateTimeZone('Europe/Paris'));
         try {
-            $client = HttpClient::create(['max_redirects' => 0, 'timeout' => 8, 'max_duration' => 15]);
+            $client = ($this->client ?? HttpClient::create())->withOptions([
+                'max_redirects' => 0,
+                'timeout' => 8,
+                'max_duration' => 15,
+            ]);
             $response = $client->request('GET', $source, ['headers' => ['Accept' => 'text/calendar']]);
             if ($response->getStatusCode() !== 200) {
                 throw new \RuntimeException();
@@ -72,13 +77,14 @@ final class CalendarImport
         }
 
         // Un import invalide doit conserver les derniers créneaux utilisables.
-        $this->database->transactional(function (Connection $db) use ($userId, $url, $rows): void {
+        $this->orm->transactional(function (Connection $db) use ($userId, $url, $rows): void {
             $this->saveStatus($userId, $url, 'reussi');
-            $calendar = $db->fetchOne('SELECT id FROM calendrier_ade WHERE utilisateur_id = ?', [$userId]);
-            $db->delete('creneau_cours', ['calendrier_id' => $calendar]);
-            foreach ($rows as $row) {
-                $db->insert('creneau_cours', $row + ['calendrier_id' => $calendar]);
-            }
+            $calendar = $this->orm->one('calendrier_ade', ['utilisateur_id' => $userId])['id'];
+            $this->orm->delete('creneau_cours', ['calendrier_id' => $calendar]);
+            $this->orm->insertMany(
+                'creneau_cours',
+                array_map(static fn(array $row): array => $row + ['calendrier_id' => $calendar], $rows),
+            );
         });
 
         return count($rows);
@@ -146,7 +152,7 @@ final class CalendarImport
         ) {
             throw new \DomainException('Utilisez un lien d’export iCal HTTPS d’ADE Unistra.');
         }
-        $projectId = $this->database->fetchOne("SELECT valeur FROM parametre WHERE cle = 'ade_project_id'");
+        $projectId = $this->orm->one('parametre', ['cle' => 'ade_project_id'])['valeur'] ?? null;
 
         return $projectId ? preg_replace('/([?&]projectId=)[^&]*/i', '${1}' . $projectId, $url) : $url;
     }
@@ -206,12 +212,10 @@ final class CalendarImport
             throw new \RuntimeException('Le lien ADE n’a pas pu être protégé.');
         }
         $timestamp = $status === 'reussi' ? gmdate('Y-m-d H:i:s') : null;
-        $this->database->executeStatement(
-            'INSERT INTO calendrier_ade (utilisateur_id, url_ical_chiffree, statut_sync, derniere_reussite_le)
-             VALUES (?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE url_ical_chiffree = VALUES(url_ical_chiffree), statut_sync = VALUES(statut_sync),
-             derniere_reussite_le = COALESCE(VALUES(derniere_reussite_le), derniere_reussite_le)',
-            [$userId, base64_encode($nonce . $tag . $cipher), $status, $timestamp],
-        );
+        $values = ['url_ical_chiffree' => base64_encode($nonce . $tag . $cipher), 'statut_sync' => $status];
+        if ($timestamp !== null) {
+            $values['derniere_reussite_le'] = $timestamp;
+        }
+        $this->orm->save('calendrier_ade', ['utilisateur_id' => $userId], $values);
     }
 }

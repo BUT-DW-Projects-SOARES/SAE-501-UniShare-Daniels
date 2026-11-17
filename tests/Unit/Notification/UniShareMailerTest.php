@@ -3,7 +3,6 @@
 namespace App\Tests\Unit\Notification;
 
 use App\Service\Notification\UniShareMailer;
-use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Mailer\Exception\TransportException;
@@ -98,12 +97,8 @@ final class UniShareMailerTest extends TestCase
         UrlGeneratorInterface $router,
         string $dsn = 'smtp://smtp.example.invalid',
     ): UniShareMailer {
-        $database = $this->createStub(Connection::class);
-        $database->method('fetchOne')->willReturn(false);
-
         return new UniShareMailer(
             $transport,
-            $database,
             new NullLogger(),
             $router,
             new Environment(new FilesystemLoader(dirname(__DIR__, 3) . '/templates'), ['autoescape' => 'html']),

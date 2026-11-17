@@ -26,8 +26,10 @@ final class RideTest extends TestCase
         self::assertStringEndsWith('_test', (string) $this->database->fetchOne('SELECT DATABASE()'));
         $this->database->beginTransaction();
         $this->rides = new RideService(
-            $this->database,
-            new NotificationService($this->database),
+            new \App\Service\Persistence\OrmStore($this->kernel->getContainer()->get('doctrine')),
+            new NotificationService(
+                new \App\Service\Persistence\OrmStore($this->kernel->getContainer()->get('doctrine')),
+            ),
             $this->kernel->getContainer()->get('test.service_container')->get(UniShareMailer::class),
         );
         $this->date = (new \DateTimeImmutable('tomorrow', new \DateTimeZone('Europe/Paris')))->format('Y-m-d');
@@ -39,6 +41,49 @@ final class RideTest extends TestCase
             $this->database->rollBack();
         }
         $this->kernel->shutdown();
+    }
+
+    public function testOutermostLockFailuresAreRetriedAtMostThreeTimes(): void
+    {
+        $this->database->rollBack();
+        $attempts = 0;
+        $method = new \ReflectionMethod(RideService::class, 'transactional');
+        $result = $method->invoke($this->rides, static function () use (&$attempts): string {
+            if (++$attempts < 3) {
+                throw new class extends \RuntimeException implements \Doctrine\DBAL\Exception\RetryableException {};
+            }
+            return 'committed';
+        });
+        self::assertSame('committed', $result);
+        self::assertSame(3, $attempts);
+        self::assertFalse($this->database->isTransactionActive());
+        $attempts = 0;
+        try {
+            $method->invoke($this->rides, static function () use (&$attempts): void {
+                ++$attempts;
+                throw new class extends \RuntimeException implements \Doctrine\DBAL\Exception\RetryableException {};
+            });
+            self::fail('The third lock failure must propagate.');
+        } catch (\Doctrine\DBAL\Exception\RetryableException) {
+            self::assertSame(3, $attempts);
+        }
+    }
+
+    public function testNestedLockFailureIsNeverRetried(): void
+    {
+        $attempts = 0;
+        try {
+            (new \ReflectionMethod(RideService::class, 'transactional'))->invoke($this->rides, static function () use (
+                &$attempts,
+            ): void {
+                ++$attempts;
+                throw new class extends \RuntimeException implements \Doctrine\DBAL\Exception\RetryableException {};
+            });
+            self::fail('A nested lock failure must propagate.');
+        } catch (\Doctrine\DBAL\Exception\RetryableException) {
+            self::assertSame(1, $attempts);
+            self::assertTrue($this->database->isTransactionActive());
+        }
     }
 
     public function testLastPlaceCannotBeOverbookedAndCancellationFreesIt(): void

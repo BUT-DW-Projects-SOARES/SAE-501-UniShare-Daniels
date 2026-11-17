@@ -1,0 +1,58 @@
+/* Conserve la typographie et les espacements IUT après le Reboot Bootstrap. */
+body {
+    font-family: inherit;
+    font-weight: normal;
+    line-height: inherit;
+    text-align: initial;
+}
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+    font-weight: bold;
+}
+h4,
+h5,
+h6 {
+    margin-block: 1.33em;
+    font-size: 1em;
+    line-height: inherit;
+}
+p,
+ul,
+ol,
+dl {
+    margin-block: 1em;
+}
+ul,
+ol {
+    padding-inline-start: 40px;
+}
+table {
+    border-collapse: separate;
+    border-spacing: 2px;
+    text-indent: initial;
+}
+caption {
+    padding: 0;
+    color: inherit;
+}
+th {
+    text-align: inherit;
+}
+.lead {
+    font-size: inherit;
+    font-weight: normal;
+}
+.toast-container > .toast {
+    width: auto;
+    max-width: 100%;
+    font-size: inherit;
+    border-radius: 0;
+    box-shadow: none;
+}
+.toast-container > .toast.show {
+    display: grid;
+}

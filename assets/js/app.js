@@ -1,15 +1,6 @@
-import '@hotwired/turbo';
-import { initCalendar } from './features/calendar.js';
-import { initShell } from './core/app-shell.js';
-import { initToasts } from './features/toasts.js';
+import 'bootstrap/dist/css/bootstrap.min.css';
+import '../styles/bootstrap-iut.css';
 import '../styles/style.css';
+import { startStimulusApp } from '@symfony/stimulus-bundle';
 
-let listeners;
-document.addEventListener('turbo:load', () => {
-    listeners?.abort();
-    listeners = new AbortController();
-    const { signal } = listeners;
-    initShell(signal);
-    initCalendar(signal);
-    initToasts(signal);
-});
+startStimulusApp();
