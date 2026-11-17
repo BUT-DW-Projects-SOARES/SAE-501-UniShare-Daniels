@@ -26,7 +26,8 @@ Plateforme web de covoiturage des enseignants (Rotonde P+R ↔ IUT de Haguenau).
 
 - Windows : `php bin/console …` et `php tests/smoke.php`. Lancer `php bin/console importmap:install` après Composer.
 - Serveur de dev : `symfony server:start` (CLI Symfony, alias `serve`) ; avec le simple `php -S`, les assets Asset Mapper ne sont pas servis en dev (page sans CSS/JS).
-- CI GitLab : le job `test` (PHP 8.3, vérifications PHP/Symfony et Mailer) et `test:javascript` sont la porte CI ; le job `deploy` déploie **vraiment** uniquement sur le `main` du dépôt Main (gate `$CI_PROJECT_ID == "61343"`). Job deploy vert = déployé, rouge = non déployé.
+- CI GitLab : le job `test` (PHP 8.3, vérifications PHP/Symfony et Mailer) et `test:javascript` sont la porte CI ; le job `deploy` déploie **vraiment** uniquement sur le `main` du dépôt Main (gate `$CI_PROJECT_ID == "61343"`). Un job deploy vert confirme les contrôles de publication. Un job rouge signifie que la validation finale a échoué ; du code peut déjà avoir été publié et des migrations appliquées. Consulter les étapes du journal avant de décrire l’état du serveur.
+- Vérifications : `php tests/environment.php` contrôle les variables utilisées dans `config/` et les attributs d’injection de `src/`. La revue technique et les vérifications différées sont dans `docs/revue-technique.md` ; le modèle et ses cardinalités dans `docs/sql/README.md`.
 - PHPUnit : placer les tests unitaires et d’intégration par domaine. Exécuter les tests qui insèrent des données sur la base de test.
 - Bases locales : utiliser MySQL / MariaDB sous XAMPP et une base distincte pour les tests. BDD prod sur Plesk, identifiants hors dépôt.
 
