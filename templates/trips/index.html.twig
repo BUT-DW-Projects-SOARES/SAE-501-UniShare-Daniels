@@ -1,32 +1,38 @@
 {% extends 'base.html.twig' %}
 {% block title %}Mes trajets · UniShare{% endblock %}
 {% block content %}
-  <section id="trips" class="ride-db-page" aria-labelledby="trips-title">
-    <div class="intro trips-intro">
-      <div><h1 id="trips-title">Mes trajets</h1><p class="route">Rotonde P+R ↔ IUT de Haguenau</p></div>
-      <a class="outline link-button" href="{{ path('unishare_calendar') }}">Voir le calendrier</a>
-    </div>
-    <div class="trips-layout">
-      <section aria-labelledby="active-trips-title">
-        <h2 id="active-trips-title">Réservations et propositions</h2>
-        <div class="ride-db-list">
-          {% for ride in active %}
-            {% include 'trips/_card.html.twig' with {ride: ride, calendar: false} %}
-          {% else %}
-            <p>Vous n’avez aucun trajet actif. Ouvrez le calendrier pour rejoindre un covoiturage ou proposer votre voiture.</p>
-          {% endfor %}
+    <section id="trips" class="ride-db-page" aria-labelledby="trips-title">
+        <div class="intro trips-intro">
+            <div>
+                <h1 id="trips-title">Mes trajets</h1>
+                <p class="route">Rotonde P+R ↔ IUT de Haguenau</p>
+            </div>
+            <a class="outline link-button" href="{{ path('unishare_calendar') }}">Voir le calendrier</a>
         </div>
-      </section>
-      <section aria-labelledby="history-title">
-        <h2 id="history-title">Historique des trajets</h2>
-        <div class="ride-db-list">
-          {% for ride in history %}
-            {% include 'trips/_card.html.twig' with {ride: ride, history: true, calendar: false} %}
-          {% else %}
-            <p>Aucun trajet dans votre historique.</p>
-          {% endfor %}
+        <div class="trips-layout">
+            <section aria-labelledby="active-trips-title">
+                <h2 id="active-trips-title">Réservations et propositions</h2>
+                <div class="ride-db-list">
+                    {% for ride in active %}
+                        {% include 'trips/_card.html.twig' with {ride: ride, calendar: false} %}
+                    {% else %}
+                        <p>
+                            Vous n’avez aucun trajet actif. Ouvrez le calendrier pour rejoindre un covoiturage ou
+                            proposer votre voiture.
+                        </p>
+                    {% endfor %}
+                </div>
+            </section>
+            <section aria-labelledby="history-title">
+                <h2 id="history-title">Historique des trajets</h2>
+                <div class="ride-db-list">
+                    {% for ride in history %}
+                        {% include 'trips/_card.html.twig' with {ride: ride, history: true, calendar: false} %}
+                    {% else %}
+                        <p>Aucun trajet dans votre historique.</p>
+                    {% endfor %}
+                </div>
+            </section>
         </div>
-      </section>
-    </div>
-  </section>
+    </section>
 {% endblock %}

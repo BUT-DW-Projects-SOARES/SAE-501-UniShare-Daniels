@@ -33,13 +33,15 @@ final class AdminController
         private readonly UrlGeneratorInterface $urls,
         private readonly CsrfTokenManagerInterface $csrf,
         private readonly Security $security,
-    ) {
-    }
+    ) {}
 
     #[Route('', name: 'unishare_admin', methods: ['GET'])]
     public function dashboard(Request $request, UniShareMailer $mail): Response
     {
-        return $this->render($request, 'index', ['counts' => $this->data->dashboard(), 'mailTransport' => $mail->transport()]);
+        return $this->render($request, 'index', [
+            'counts' => $this->data->dashboard(),
+            'mailTransport' => $mail->transport(),
+        ]);
     }
 
     #[Route('/utilisateurs', name: 'unishare_admin_users', methods: ['GET'])]
@@ -55,7 +57,12 @@ final class AdminController
         ]);
     }
 
-    #[Route('/utilisateurs/{id}/calendrier', name: 'unishare_admin_user_calendar', requirements: ['id' => '[1-9][0-9]{0,9}'], methods: ['GET'])]
+    #[Route(
+        '/utilisateurs/{id}/calendrier',
+        name: 'unishare_admin_user_calendar',
+        requirements: ['id' => '[1-9][0-9]{0,9}'],
+        methods: ['GET'],
+    )]
     public function userCalendar(Request $request, int $id): Response
     {
         $calendar = $this->data->userCalendar($id, $this->page($request));
@@ -66,14 +73,20 @@ final class AdminController
         return $this->render($request, 'user_calendar', $calendar);
     }
 
-    #[Route('/utilisateurs/{id}/{action}', name: 'unishare_admin_user_action',
-        requirements: ['id' => '[1-9][0-9]{0,9}', 'action' => 'approuver|suspendre|reactiver|promouvoir|retrograder|anonymiser'],
-        methods: ['POST'])]
+    #[Route(
+        '/utilisateurs/{id}/{action}',
+        name: 'unishare_admin_user_action',
+        requirements: [
+            'id' => '[1-9][0-9]{0,9}',
+            'action' => 'approuver|suspendre|reactiver|promouvoir|retrograder|anonymiser',
+        ],
+        methods: ['POST'],
+    )]
     public function changeUser(Request $request, int $id, string $action): Response
     {
-        $this->checkToken($request, 'admin_user_'.$action.'_'.$id);
+        $this->checkToken($request, 'admin_user_' . $action . '_' . $id);
         $actor = $this->security->getUser();
-        if (!$actor instanceof User) {
+        if (!($actor instanceof User)) {
             throw new AccessDeniedHttpException();
         }
 
@@ -87,14 +100,23 @@ final class AdminController
         return $this->redirect('unishare_admin_users');
     }
 
-    #[Route('/utilisateurs/{id}/reinitialiser', name: 'unishare_admin_user_reset', requirements: ['id' => '[1-9][0-9]{0,9}'], methods: ['POST'])]
+    #[Route(
+        '/utilisateurs/{id}/reinitialiser',
+        name: 'unishare_admin_user_reset',
+        requirements: ['id' => '[1-9][0-9]{0,9}'],
+        methods: ['POST'],
+    )]
     public function resetUserPassword(Request $request, int $id, PasswordReset $reset): Response
     {
-        $this->checkToken($request, 'admin_user_reset_'.$id);
+        $this->checkToken($request, 'admin_user_reset_' . $id);
         if ($reset->requestForUser($id)) {
             $this->flash($request, 'success', 'Le lien de réinitialisation a été envoyé.');
         } else {
-            $this->flash($request, 'error', 'Envoi impossible. Vérifiez le compte, le transport e-mail ou réessayez dans une minute.');
+            $this->flash(
+                $request,
+                'error',
+                'Envoi impossible. Vérifiez le compte, le transport e-mail ou réessayez dans une minute.',
+            );
         }
 
         return $this->redirect('unishare_admin_users');
@@ -104,9 +126,10 @@ final class AdminController
     public function trips(Request $request): Response
     {
         $date = $request->query->getString('date');
-        $parsed = preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/D', $date) === 1
-            ? \DateTimeImmutable::createFromFormat('!Y-m-d', $date)
-            : false;
+        $parsed =
+            preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/D', $date) === 1
+                ? \DateTimeImmutable::createFromFormat('!Y-m-d', $date)
+                : false;
         if ($parsed === false || $parsed->format('Y-m-d') !== $date) {
             $date = '';
         }
@@ -138,14 +161,24 @@ final class AdminController
         return $this->render($request, 'trip', $crew);
     }
 
-    #[Route('/trajets/{id}/annuler', name: 'unishare_admin_trip_cancel',
-        requirements: ['id' => '[1-9][0-9]{0,9}'], methods: ['POST'])]
+    #[Route(
+        '/trajets/{id}/annuler',
+        name: 'unishare_admin_trip_cancel',
+        requirements: ['id' => '[1-9][0-9]{0,9}'],
+        methods: ['POST'],
+    )]
     public function cancelTrip(Request $request, int $id): Response
     {
-        $this->checkToken($request, 'admin_trip_cancel_'.$id);
+        $this->checkToken($request, 'admin_trip_cancel_' . $id);
         try {
             $changed = $this->data->cancelTrip($id);
-            $this->flash($request, 'success', $changed ? 'Trajet annulé. Les participants ont reçu une notification UniShare.' : 'Le trajet est déjà annulé.');
+            $this->flash(
+                $request,
+                'success',
+                $changed
+                    ? 'Trajet annulé. Les participants ont reçu une notification UniShare.'
+                    : 'Le trajet est déjà annulé.',
+            );
 
             return $this->redirect('unishare_admin_trip', ['id' => $id]);
         } catch (AdminOperationException $exception) {
@@ -155,14 +188,23 @@ final class AdminController
         }
     }
 
-    #[Route('/trajets/{id}/modifier', name: 'unishare_admin_trip_edit',
-        requirements: ['id' => '[1-9][0-9]{0,9}'], methods: ['POST'])]
+    #[Route(
+        '/trajets/{id}/modifier',
+        name: 'unishare_admin_trip_edit',
+        requirements: ['id' => '[1-9][0-9]{0,9}'],
+        methods: ['POST'],
+    )]
     public function editTrip(Request $request, int $id): Response
     {
-        $this->checkToken($request, 'admin_trip_edit_'.$id);
+        $this->checkToken($request, 'admin_trip_edit_' . $id);
         try {
-            $this->data->editTrip($id, $request->request->getString('date'), $request->request->getString('sens'),
-                $request->request->getString('heure'), $request->request->getInt('capacite'));
+            $this->data->editTrip(
+                $id,
+                $request->request->getString('date'),
+                $request->request->getString('sens'),
+                $request->request->getString('heure'),
+                $request->request->getInt('capacite'),
+            );
             $this->flash($request, 'success', 'Le trajet a été modifié et ses participants ont été avertis.');
         } catch (AdminOperationException $exception) {
             $this->flash($request, 'error', $exception->getMessage());
@@ -171,11 +213,15 @@ final class AdminController
         return $this->redirect('unishare_admin_trip', ['id' => $id]);
     }
 
-    #[Route('/trajets/{id}/supprimer', name: 'unishare_admin_trip_delete',
-        requirements: ['id' => '[1-9][0-9]{0,9}'], methods: ['POST'])]
+    #[Route(
+        '/trajets/{id}/supprimer',
+        name: 'unishare_admin_trip_delete',
+        requirements: ['id' => '[1-9][0-9]{0,9}'],
+        methods: ['POST'],
+    )]
     public function deleteTrip(Request $request, int $id): Response
     {
-        $this->checkToken($request, 'admin_trip_delete_'.$id);
+        $this->checkToken($request, 'admin_trip_delete_' . $id);
         try {
             $this->data->deleteTrip($id);
             $this->flash($request, 'success', 'Le trajet annulé et ses réservations ont été supprimés.');
@@ -215,8 +261,12 @@ final class AdminController
     }
 
     #[Route('/configuration', name: 'unishare_admin_config', methods: ['GET'])]
-    public function config(Request $request, UniShareMailer $mail, AdminSettings $settings, ?SeedDemoCommand $demo = null): Response
-    {
+    public function config(
+        Request $request,
+        UniShareMailer $mail,
+        AdminSettings $settings,
+        ?SeedDemoCommand $demo = null,
+    ): Response {
         return $this->render($request, 'config', [
             'projectId' => $this->data->projectId(),
             'mailFrom' => $mail->sender(),
@@ -236,21 +286,45 @@ final class AdminController
         $this->checkToken($request, 'admin_examples');
         $enable = $request->request->getString('action') === 'enable';
         $result = $demo->run(new ArrayInput([$enable ? '--reset' : '--clear' => true]), new BufferedOutput());
-        $this->flash($request, $result === 0 ? 'success' : 'error', $result === 0
-            ? ($enable ? 'Les exemples sont activés.' : 'Les exemples ont été supprimés.') : 'Impossible de modifier les exemples.');
+        $this->flash(
+            $request,
+            $result === 0 ? 'success' : 'error',
+            $result === 0
+                ? ($enable
+                    ? 'Les exemples sont activés.'
+                    : 'Les exemples ont été supprimés.')
+                : 'Impossible de modifier les exemples.',
+        );
 
         return $this->redirect('unishare_admin_config');
     }
 
-    #[Route('/configuration/reglages/{section}', name: 'unishare_admin_settings_save',
-        requirements: ['section' => 'general|security|mail|appearance'], methods: ['POST'])]
+    #[Route(
+        '/configuration/reglages/{section}',
+        name: 'unishare_admin_settings_save',
+        requirements: ['section' => 'general|security|mail|appearance'],
+        methods: ['POST'],
+    )]
     public function saveSettings(Request $request, string $section, AdminSettings $settings): Response
     {
-        $this->checkToken($request, 'admin_settings_'.$section);
+        $this->checkToken($request, 'admin_settings_' . $section);
         $keys = match ($section) {
             'general' => ['platform_name'],
-            'security' => ['password_min_length', 'default_register_role', 'validation_delai_jours', 'validation_renvoi_cooldown'],
-            'mail' => ['mail_from', 'mail_host', 'mail_port', 'mail_user', 'mail_password', 'mail_accueil', 'mail_signature'],
+            'security' => [
+                'password_min_length',
+                'default_register_role',
+                'validation_delai_jours',
+                'validation_renvoi_cooldown',
+            ],
+            'mail' => [
+                'mail_from',
+                'mail_host',
+                'mail_port',
+                'mail_user',
+                'mail_password',
+                'mail_accueil',
+                'mail_signature',
+            ],
             'appearance' => ['mail_couleur', 'mail_logo'],
         };
         $values = [];
@@ -289,12 +363,18 @@ final class AdminController
     {
         $this->checkToken($request, 'admin_mail_test');
         $actor = $this->security->getUser();
-        if (!$actor instanceof User) {
+        if (!($actor instanceof User)) {
             throw new AccessDeniedHttpException();
         }
         if ($mail->transport() === 'null') {
             $this->flash($request, 'error', 'Le transport e-mail est désactivé dans cet environnement.');
-        } elseif ($mail->send($actor->getUserIdentifier(), 'Test e-mail UniShare', 'Le SMTP UniShare a pris en charge ce message.')) {
+        } elseif (
+            $mail->send(
+                $actor->getUserIdentifier(),
+                'Test e-mail UniShare',
+                'Le SMTP UniShare a pris en charge ce message.',
+            )
+        ) {
             $this->flash($request, 'success', 'Le courriel de test a été remis au transport.');
         } else {
             $this->flash($request, 'error', 'Le courriel de test a échoué. Vérifiez la configuration SMTP.');
@@ -322,7 +402,7 @@ final class AdminController
 
     private function render(Request $request, string $template, array $context): Response
     {
-        $response = $this->view->render($request, 'admin/'.$template, $context);
+        $response = $this->view->render($request, 'admin/' . $template, $context);
         $response->setPrivate();
         $response->headers->addCacheControlDirective('no-store');
 
@@ -343,7 +423,10 @@ final class AdminController
 
     private function flash(Request $request, string $type, string $message): void
     {
-        $request->getSession()->getFlashBag()->add('admin_'.$type, $message);
+        $request
+            ->getSession()
+            ->getFlashBag()
+            ->add('admin_' . $type, $message);
     }
 
     private function redirect(string $route, array $parameters = []): RedirectResponse

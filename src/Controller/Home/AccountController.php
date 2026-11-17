@@ -30,8 +30,7 @@ final class AccountController
         private readonly Security $security,
         private readonly CsrfTokenManagerInterface $csrf,
         private readonly UrlGeneratorInterface $urls,
-    ) {
-    }
+    ) {}
 
     #[Route('', name: 'unishare_account', methods: ['GET'])]
     public function index(Request $request): Response
@@ -41,21 +40,27 @@ final class AccountController
             'profile' => $this->profile->information($id),
             'passwordMinimum' => $this->profile->minimumPasswordLength(),
             'calendarUrl' => $this->calendar->link($id),
-            'calendarStatus' => $this->database->fetchAssociative(
-                'SELECT statut_sync, derniere_reussite_le FROM calendrier_ade WHERE utilisateur_id = ?',
-                [$id],
-            ) ?: null,
+            'calendarStatus' =>
+                $this->database->fetchAssociative(
+                    'SELECT statut_sync, derniere_reussite_le FROM calendrier_ade WHERE utilisateur_id = ?',
+                    [$id],
+                ) ?:
+                null,
         ]);
         $response->headers->set('Cache-Control', 'private, no-store');
 
         return $response;
     }
 
-    #[Route('/modifier/{action}', name: 'unishare_account_update',
-        requirements: ['action' => 'profil|mot-de-passe|email|photo|supprimer-photo|calendrier|supprimer-calendrier'], methods: ['POST'])]
+    #[Route(
+        '/modifier/{action}',
+        name: 'unishare_account_update',
+        requirements: ['action' => 'profil|mot-de-passe|email|photo|supprimer-photo|calendrier|supprimer-calendrier'],
+        methods: ['POST'],
+    )]
     public function update(Request $request, string $action): Response
     {
-        $this->checkCsrf($request, 'account_'.$action);
+        $this->checkCsrf($request, 'account_' . $action);
         $id = $this->user()->getId();
         try {
             switch ($action) {
@@ -88,7 +93,7 @@ final class AccountController
                     break;
                 case 'photo':
                     $file = $request->files->get('avatar');
-                    if (!$file instanceof UploadedFile) {
+                    if (!($file instanceof UploadedFile)) {
                         throw new \DomainException('Choisissez une photo à envoyer.');
                     }
                     $this->profile->changeAvatar($id, $file);
@@ -104,7 +109,24 @@ final class AccountController
                     break;
                 case 'calendrier':
                     $count = $this->calendar->sync($id, trim($request->request->getString('calendar_url')));
-                    $message = sprintf('Votre calendrier a été synchronisé. %d créneaux à Haguenau ont été importés.', $count);
+                    if ($count === 0) {
+                        $request
+                            ->getSession()
+                            ->getFlashBag()
+                            ->add(
+                                'account_error',
+                                'Le fichier ADE a été lu, mais aucun cours à Haguenau n’a été identifié dans la période importée. Vérifiez les dates et les salles de l’export dans ADE.',
+                            );
+
+                        return new RedirectResponse(
+                            $this->urls->generate('unishare_account'),
+                            Response::HTTP_SEE_OTHER,
+                        );
+                    }
+                    $message = sprintf(
+                        'Votre calendrier a été synchronisé. %d créneaux à Haguenau ont été importés.',
+                        $count,
+                    );
                     break;
             }
             $request->getSession()->getFlashBag()->add('account_success', $message);
@@ -115,13 +137,17 @@ final class AccountController
         return new RedirectResponse($this->urls->generate('unishare_account'), Response::HTTP_SEE_OTHER);
     }
 
-    #[Route('/confirmer-email/{token}', name: 'unishare_account_email',
-        requirements: ['token' => '[a-f0-9]{64}'], methods: ['GET', 'POST'])]
+    #[Route(
+        '/confirmer-email/{token}',
+        name: 'unishare_account_email',
+        requirements: ['token' => '[a-f0-9]{64}'],
+        methods: ['GET', 'POST'],
+    )]
     public function confirmEmail(Request $request, string $token): Response
     {
         $error = false;
         if ($request->isMethod('POST')) {
-            $this->checkCsrf($request, 'account_email_'.$token);
+            $this->checkCsrf($request, 'account_email_' . $token);
             if ($this->profile->confirmEmail($this->user()->getId(), $token)) {
                 $request->getSession()->invalidate();
 
@@ -137,8 +163,12 @@ final class AccountController
         return $response;
     }
 
-    #[Route('/photo/{id}', name: 'unishare_account_avatar',
-        requirements: ['id' => '[1-9][0-9]{0,9}'], methods: ['GET'])]
+    #[Route(
+        '/photo/{id}',
+        name: 'unishare_account_avatar',
+        requirements: ['id' => '[1-9][0-9]{0,9}'],
+        methods: ['GET'],
+    )]
     public function avatar(int $id): Response
     {
         $this->user();
@@ -160,7 +190,7 @@ final class AccountController
     private function user(): User
     {
         $user = $this->security->getUser();
-        if (!$user instanceof User) {
+        if (!($user instanceof User)) {
             throw new AccessDeniedHttpException();
         }
 

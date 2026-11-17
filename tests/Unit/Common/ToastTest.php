@@ -26,7 +26,7 @@ final class ToastTest extends TestCase
         $requests->push($request);
         $app = new AppVariable();
         $app->setRequestStack($requests);
-        $twig = new Environment(new FilesystemLoader(dirname(__DIR__, 3).'/templates'), ['autoescape' => 'html']);
+        $twig = new Environment(new FilesystemLoader(dirname(__DIR__, 3) . '/templates'), ['autoescape' => 'html']);
         $twig->addGlobal('app', $app);
 
         $html = $twig->render('partials/_toasts.html.twig');

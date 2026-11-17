@@ -19,11 +19,13 @@ final class RegistrationTest extends WebTestCase
         $database = self::getContainer()->get('doctrine')->getConnection();
         self::assertStringEndsWith('_test', (string) $database->fetchOne('SELECT DATABASE()'));
         $this->connection = $database;
-        $this->email = 'inscription-'.bin2hex(random_bytes(8)).'@example.invalid';
+        $this->email = 'inscription-' . bin2hex(random_bytes(8)) . '@example.invalid';
         $messages = [];
-        self::getContainer()->get('event_dispatcher')->addListener(MessageEvent::class, static function (MessageEvent $event) use (&$messages): void {
-            $messages[] = $event->getMessage();
-        });
+        self::getContainer()
+            ->get('event_dispatcher')
+            ->addListener(MessageEvent::class, static function (MessageEvent $event) use (&$messages): void {
+                $messages[] = $event->getMessage();
+            });
 
         $fields = [
             'first_name' => 'Camille',
@@ -58,20 +60,41 @@ final class RegistrationTest extends WebTestCase
         self::assertCount(1, $messages);
 
         $page = $client->request('GET', $match[0]);
-        self::assertNull($database->fetchOne('SELECT email_verifie_le FROM utilisateur WHERE id = ?', [$tokenRow['id']]));
-        $client->submit($page->selectButton('Confirmer mon adresse e-mail')->form(['password' => 'incorrect', 'password_confirmation' => 'mismatch']));
-        self::assertNull($database->fetchOne('SELECT email_verifie_le FROM utilisateur WHERE id = ?', [$tokenRow['id']]));
+        self::assertNull(
+            $database->fetchOne('SELECT email_verifie_le FROM utilisateur WHERE id = ?', [$tokenRow['id']]),
+        );
+        $client->submit(
+            $page
+                ->selectButton('Confirmer mon adresse e-mail')
+                ->form(['password' => 'incorrect', 'password_confirmation' => 'mismatch']),
+        );
+        self::assertNull(
+            $database->fetchOne('SELECT email_verifie_le FROM utilisateur WHERE id = ?', [$tokenRow['id']]),
+        );
 
         $page = $client->request('GET', $match[0]);
-        $client->submit($page->selectButton('Confirmer mon adresse e-mail')->form(['password' => 'nouveau-mot-de-passe-456', 'password_confirmation' => 'nouveau-mot-de-passe-456']));
+        $client->submit(
+            $page->selectButton('Confirmer mon adresse e-mail')->form([
+                'password' => 'nouveau-mot-de-passe-456',
+                'password_confirmation' => 'nouveau-mot-de-passe-456',
+            ]),
+        );
         self::assertResponseIsSuccessful();
-        $user = $database->fetchAssociative('SELECT email_verifie_le, approuve_le, mot_de_passe_hash FROM utilisateur WHERE id = ?', [$tokenRow['id']]);
+        $user = $database->fetchAssociative(
+            'SELECT email_verifie_le, approuve_le, mot_de_passe_hash FROM utilisateur WHERE id = ?',
+            [$tokenRow['id']],
+        );
         self::assertTrue(password_verify('nouveau-mot-de-passe-456', $user['mot_de_passe_hash']));
         self::assertNotNull($user['email_verifie_le']);
         self::assertNull($user['approuve_le']);
 
         $page = $client->request('GET', $match[0]);
-        $client->submit($page->selectButton('Confirmer mon adresse e-mail')->form(['password' => 'nouveau-mot-de-passe-456', 'password_confirmation' => 'nouveau-mot-de-passe-456']));
+        $client->submit(
+            $page->selectButton('Confirmer mon adresse e-mail')->form([
+                'password' => 'nouveau-mot-de-passe-456',
+                'password_confirmation' => 'nouveau-mot-de-passe-456',
+            ]),
+        );
         self::assertSelectorTextContains('[role="alert"]', 'La confirmation a échoué');
     }
 

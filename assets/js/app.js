@@ -6,10 +6,10 @@ import '../styles/style.css';
 
 let listeners;
 document.addEventListener('turbo:load', () => {
-  listeners?.abort();
-  listeners = new AbortController();
-  const { signal } = listeners;
-  initShell(signal);
-  initCalendar(signal);
-  initToasts(signal);
+    listeners?.abort();
+    listeners = new AbortController();
+    const { signal } = listeners;
+    initShell(signal);
+    initCalendar(signal);
+    initToasts(signal);
 });

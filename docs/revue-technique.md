@@ -2,7 +2,7 @@
 
 ## Références
 
-Les deux AGENTS du workspace et du dépôt Daniels, le sujet et le cahier des charges fournis par le groupe ont été relus. Les dernières copies des deux documents sont identiques aux précédentes. L’application de gestion de projets collaboratifs dans `docs/` du workspace reste la référence technique.
+Les deux AGENTS du workspace et du dépôt Daniels, le sujet et le cahier des charges fournis par le groupe ont été relus. Les dernières copies des deux documents sont identiques aux précédentes. La référence technique est le dépôt `application-de-gestion-de-projets-collaboratifs-daniels` du workspace voisin Gestion de Projet ; la copie archivée dans `docs/` sert de complément. Son AGENTS et son `.editorconfig` ont aussi été relus directement.
 
 La revue BMAD a comparé les comptes, les profils, les droits, les trajets, les notifications, les réglages, les migrations et la chaîne CI/CD. Elle a été complétée par une revue indépendante du déploiement et du schéma, puis par les vérifications locales.
 
@@ -32,21 +32,24 @@ La structure suit les principes de la référence, mais ce n’est pas une copie
 
 Les écarts horaires n’interdisent pas de rejoindre un collègue présent le même jour. Le score est un indicateur, distinct pour l’aller et le retour. Les blocs de cours restent distincts en base et dans leur description ; la frise de présence continue correspond à la demande visuelle explicite du groupe.
 
-## Production : constat et vérification différée
+## Production : diagnostic et remise en service
 
 La merge request !7 a été fusionnée dans le Main. Le pipeline 739038 a réussi ses tests PHP et JavaScript. Son déploiement a appliqué les cinq migrations complémentaires et créé les comptes, puis son contrôle HTTP a reçu une erreur 500. Le code peut donc être publié malgré le job rouge ; le marqueur de validation ne prouve pas une nouvelle version validée.
 
-La cause du HTTP500 reste à établir. Une variable absente de l’ancien environnement serveur, notamment `ADE_LINK_KEY`, est une hypothèse à vérifier, sans certitude. Les polyfills Composer couvrent bien Normalizer et mb_substr sans extensions natives ; cette piste a été écartée localement.
+Après la demande explicite de reprendre SSH, le rendu du noyau en production a confirmé deux variables manquantes : `APP_SECRET`, puis `ADE_LINK_KEY`. Les deux clés ont été initialisées uniquement lorsqu’elles étaient absentes, hors dépôt, sans afficher leurs valeurs. Aucun calendrier ni secret SMTP chiffré n’existait avant cette initialisation. Le cache de production a été vidé et l’accueil public a répondu HTTP200. Les polyfills Composer couvrent Normalizer et mb_substr sans extensions natives ; cette piste avait été écartée localement.
 
-À la demande de Daniels, les essais SSH, les envois réels de courriels et les vérifications du serveur sont reportés à une session commune. Aucune correction spéculative des secrets serveur n’est appliquée. Les correctifs ultérieurs sont poussés sur Daniels, sans nouvelle fusion déclenchant le déploiement pendant cette attente.
+Le déploiement contrôle maintenant le rendu applicatif avant de publier le docroot. La validation du dernier code dépend du prochain pipeline Main. Les envois réels de courriels restent reportés à une session commune ; les tests locaux utilisent un transport nul.
 
 ## Vérifications à faire ensemble
 
-- Lire l’erreur PHP de production et vérifier la présence des variables requises sans exposer leurs valeurs.
 - Vérifier la version PHP et GD côté PHP-FPM, puis relancer le déploiement et son contrôle HTTP.
 - Tester le SMTP avec l’adresse convenue et les parcours de confirmation, réinitialisation et inscription à un trajet.
 - Vérifier le site publié sur ordinateur et mobile après validation du déploiement.
 
 ## Résultats locaux
 
-58 tests et 428 assertions réussis ; 35 templates Twig valides ; contrôles Composer, environnement et routes réussis. Syntaxe PHP, JavaScript et Bash vérifiée. La migration supplémentaire `Version20261117170000` a été appliquée uniquement aux bases XAMPP de développement et de test. Le dossier BDD conserve les fichiers existants avec un MCD de neuf entités, le schéma complet et sept migrations.
+Le formatage automatique reprend quatre espaces et les fins de ligne LF du `.editorconfig` de Gestion de projets. `npm run format` et `npm run format:check` couvrent PHP, Twig, JavaScript, CSS et les configurations ; la CI vérifie le formatage. Les commentaires expliquent les choix de sécurité, le réencodage des photos, les interblocages et les changements de jour ADE.
+
+L’import ADE reconnaît les libellés Haguenau ainsi que les codes courts de salles constatés dans l’export. Il exclut les lieux absents ou non reconnus : aucune présence sur site n’est déduite d’un champ vide. Les tests emploient uniquement des calendriers synthétiques. L’export personnel n’est pas versionné.
+
+59 tests et 431 assertions réussis ; 35 templates Twig valides ; contrôles Composer, environnement et routes réussis. Syntaxe PHP, JavaScript et Bash vérifiée. La migration supplémentaire `Version20261117170000` a été appliquée aux bases XAMPP de développement et de test. Le dossier BDD conserve les fichiers existants avec un MCD de neuf entités, le schéma complet et sept migrations.

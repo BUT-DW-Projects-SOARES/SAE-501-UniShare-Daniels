@@ -1,178 +1,207 @@
 body {
-  --joined-ink: var(--green);
-  --joined-bg: var(--green-light);
-  --joined-line: var(--green-accent);
-  --blue: var(--app-accent, #22398E);
-  --blue-web: var(--blue);
-  --dark-blue: color-mix(in srgb, var(--blue) 85%, black);
-  --pale: color-mix(in srgb, var(--blue) 10%, white);
-  --blue-line: color-mix(in srgb, var(--blue) 45%, white);
-  accent-color: var(--app-accent, #22398E);
+    --joined-ink: var(--green);
+    --joined-bg: var(--green-light);
+    --joined-line: var(--green-accent);
+    --blue: var(--app-accent, #22398e);
+    --blue-web: var(--blue);
+    --dark-blue: color-mix(in srgb, var(--blue) 85%, black);
+    --pale: color-mix(in srgb, var(--blue) 10%, white);
+    --blue-line: color-mix(in srgb, var(--blue) 45%, white);
+    accent-color: var(--app-accent, #22398e);
 }
 body[data-theme='sombre'] {
-  --joined-ink: #73C09B;
-  --joined-bg: color-mix(in srgb, #00462E 35%, #2C313B);
-  --joined-line: #73C09B;
-  --ink: #F1F3F5;
-  --muted: #CDD2DB;
-  --canvas: #22252B;
-  --line: #747D8C;
-  --blue: color-mix(in srgb, var(--app-accent, #22398E) 30%, white);
-  --blue-web: var(--blue);
-  --pale: color-mix(in srgb, var(--app-accent, #22398E) 25%, #2C313B);
-  --blue-line: var(--blue);
-  color-scheme: dark;
+    --joined-ink: #73c09b;
+    --joined-bg: color-mix(in srgb, #00462e 35%, #2c313b);
+    --joined-line: #73c09b;
+    --ink: #f1f3f5;
+    --muted: #cdd2db;
+    --canvas: #22252b;
+    --line: #747d8c;
+    --blue: color-mix(in srgb, var(--app-accent, #22398e) 30%, white);
+    --blue-web: var(--blue);
+    --pale: color-mix(in srgb, var(--app-accent, #22398e) 25%, #2c313b);
+    --blue-line: var(--blue);
+    color-scheme: dark;
 }
 body {
-  color: var(--ink);
-  background: var(--canvas);
+    color: var(--ink);
+    background: var(--canvas);
 }
-body[data-theme='sombre'] :is(.panel, .admin-card, .account-feedback, .desktop-nav, .desktop-signature, .mobile-toolbar, .sidebar, .site-footer, .ride-db-card, .ride-presence, .ride-day-selector, .admin-table, .admin-config, .notification-card, .admin-nav, .presence-panel, .ride-panel) {
-  background-color: #2C313B;
-  color: var(--ink);
+body[data-theme='sombre']
+    :is(
+        .panel,
+        .admin-card,
+        .account-feedback,
+        .desktop-nav,
+        .desktop-signature,
+        .mobile-toolbar,
+        .sidebar,
+        .site-footer,
+        .ride-db-card,
+        .ride-presence,
+        .ride-day-selector,
+        .admin-table,
+        .admin-config,
+        .notification-card,
+        .admin-nav,
+        .presence-panel,
+        .ride-panel
+    ) {
+    background-color: #2c313b;
+    color: var(--ink);
 }
 body[data-theme='sombre'] :is(input, select, textarea, button, .link-button, summary.outline, .toast) {
-  background-color: #2C313B;
-  color: var(--ink);
-  border-color: var(--line);
+    background-color: #2c313b;
+    color: var(--ink);
+    border-color: var(--line);
 }
 body[data-theme='sombre'] .primary {
-  background: var(--app-accent, #22398E);
-  color: white;
+    background: var(--app-accent, #22398e);
+    color: white;
 }
 body[data-theme='sombre'] :is(.steps article, .search-panel, .footer-share-panel) {
-  background: #2C313B;
-  color: var(--ink);
+    background: #2c313b;
+    color: var(--ink);
 }
 body[data-theme='sombre'] .topbar-action {
-  background: transparent;
-  color: var(--blue);
-  border-color: transparent;
+    background: transparent;
+    color: var(--blue);
+    border-color: transparent;
 }
 body[data-theme='sombre'] .signature :is(.signature-row > *, .signature-university) {
-  background: white;
-  color: black;
+    background: white;
+    color: black;
 }
-body[data-theme='sombre'] .signature:is(:hover, :focus-visible, :active) :is(strong, .signature-row:nth-child(2) > :last-child, .signature-university) {
-  background: var(--app-accent, #22398E);
-  color: white;
+body[data-theme='sombre']
+    .signature:is(:hover, :focus-visible, :active)
+    :is(strong, .signature-row:nth-child(2) > :last-child, .signature-university) {
+    background: var(--app-accent, #22398e);
+    color: white;
 }
 body[data-theme='sombre'] :is(.signature-row > *, .signature-university) {
-  color: #000;
+    color: #000;
 }
 body[data-theme='sombre'] .desktop-signature .wrap > :is(strong, span) {
-  color: var(--ink);
+    color: var(--ink);
 }
 body[data-theme='sombre'] .presence-span {
-  stroke: var(--blue);
-  stroke-width: 1px;
+    stroke: var(--blue);
+    stroke-width: 1px;
 }
 body {
-  scrollbar-color: var(--blue) var(--canvas);
-  scrollbar-width: thin;
+    scrollbar-color: var(--blue) var(--canvas);
+    scrollbar-width: thin;
 }
 body * {
-  scrollbar-color: var(--blue) var(--canvas);
-  scrollbar-width: thin;
+    scrollbar-color: var(--blue) var(--canvas);
+    scrollbar-width: thin;
 }
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-track { background: var(--canvas); }
+::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+::-webkit-scrollbar-track {
+    background: var(--canvas);
+}
 ::-webkit-scrollbar-thumb {
-  background: var(--blue);
-  border: 2px solid var(--canvas);
-  border-radius: 5px;
+    background: var(--blue);
+    border: 2px solid var(--canvas);
+    border-radius: 5px;
 }
-::-webkit-scrollbar-thumb:hover { background: var(--blue-web); }
+::-webkit-scrollbar-thumb:hover {
+    background: var(--blue-web);
+}
 body[data-theme='sombre'] .toast-danger {
-  border-color: #F4A5AA;
+    border-color: #f4a5aa;
 }
 body[data-theme='sombre'] .theme-toggle {
-  background: transparent;
-  border: 0;
+    background: transparent;
+    border: 0;
 }
 
-body[data-theme='sombre'] :is(.calendar-date, .calendar-panel, .presence-week-title, .presence-sticky, .presence-card, .car-cabin, dialog) {
-  background: #2C313B;
-  color: var(--ink);
+body[data-theme='sombre']
+    :is(.calendar-date, .calendar-panel, .presence-week-title, .presence-sticky, .presence-card, .car-cabin, dialog) {
+    background: #2c313b;
+    color: var(--ink);
 }
 body[data-theme='sombre'] .day-selector {
-  background: var(--app-accent, #22398E);
-  color: white;
+    background: var(--app-accent, #22398e);
+    color: white;
 }
 body[data-theme='sombre'] .day-selector button {
-  background: transparent;
-  border-color: white;
-  color: white;
+    background: transparent;
+    border-color: white;
+    color: white;
 }
 body[data-theme='sombre'] :is(.weekday-1, .week-tone-1, .weekday-4, .week-tone-4, .weekday-5, .week-tone-5) {
-  --day-ink: #95B5E0;
-  --day-bg: #22398E;
+    --day-ink: #95b5e0;
+    --day-bg: #22398e;
 }
 body[data-theme='sombre'] :is(.weekday-2, .week-tone-2, .weekday-6, .week-tone-6) {
-  --day-ink: #73C09B;
-  --day-bg: #00462E;
+    --day-ink: #73c09b;
+    --day-bg: #00462e;
 }
 body[data-theme='sombre'] :is(.weekday-3, .week-tone-3, .weekday-0) {
-  --day-ink: #FAC294;
-  --day-bg: #7D340D;
+    --day-ink: #fac294;
+    --day-bg: #7d340d;
 }
 body[data-theme='sombre'] :is(.week-day-title, .demo-dates button) {
-  background: var(--day-bg);
-  color: var(--day-ink);
-  border-color: var(--day-ink);
+    background: var(--day-bg);
+    color: var(--day-ink);
+    border-color: var(--day-ink);
 }
 body[data-theme='sombre'] .demo-dates button[aria-pressed='true'] {
-  outline: 2px solid var(--blue);
-  outline-offset: 2px;
-  background: #22398E;
-  color: white;
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+    background: #22398e;
+    color: white;
 }
 body[data-theme='sombre'] .presence-score {
-  color: var(--blue);
+    color: var(--blue);
 }
 body[data-theme='sombre'] .presence-card.presence-self {
-  background: var(--pale);
+    background: var(--pale);
 }
 body[data-theme='sombre'] .ride.in-crew {
-  background: var(--joined-bg);
+    background: var(--joined-bg);
 }
 body .person-initials,
 body .account-grid .account-avatar-placeholder {
-  background: var(--app-accent, #22398E);
-  color: white;
+    background: var(--app-accent, #22398e);
+    color: white;
 }
 
 body[data-theme='sombre'] :is(.weekday-1, .week-tone-1) {
-  --day-ink: #95B5E0;
-  --day-bg: #22398E;
+    --day-ink: #95b5e0;
+    --day-bg: #22398e;
 }
 body[data-theme='sombre'] :is(.weekday-2, .week-tone-2) {
-  --day-ink: #73C09B;
-  --day-bg: #00462E;
+    --day-ink: #73c09b;
+    --day-bg: #00462e;
 }
 body[data-theme='sombre'] :is(.weekday-3, .week-tone-3) {
-  --day-ink: #FAC294;
-  --day-bg: #7D340D;
+    --day-ink: #fac294;
+    --day-bg: #7d340d;
 }
 body[data-theme='sombre'] :is(.weekday-4, .week-tone-4) {
-  --day-ink: #AAA5D2;
-  --day-bg: #3B2983;
+    --day-ink: #aaa5d2;
+    --day-bg: #3b2983;
 }
 body[data-theme='sombre'] :is(.weekday-5, .week-tone-5) {
-  --day-ink: #8CD3F6;
-  --day-bg: #003F75;
+    --day-ink: #8cd3f6;
+    --day-bg: #003f75;
 }
 body[data-theme='sombre'] :is(.weekday-6, .week-tone-6) {
-  --day-ink: #85CCD3;
-  --day-bg: #004C4C;
+    --day-ink: #85ccd3;
+    --day-bg: #004c4c;
 }
 body[data-theme='sombre'] :is(.weekday-0, .week-tone-0) {
-  --day-ink: #F3A3C1;
-  --day-bg: #7E0F44;
+    --day-ink: #f3a3c1;
+    --day-bg: #7e0f44;
 }
 body[data-theme='sombre'] :is(.week-day-title, .demo-dates button) {
-  color: white;
+    color: white;
 }
 body[data-theme='sombre'] :is(.toast-success .toast-symbol, .toast-error .toast-symbol, .toast-warning .toast-symbol) {
-  color: white;
+    color: white;
 }

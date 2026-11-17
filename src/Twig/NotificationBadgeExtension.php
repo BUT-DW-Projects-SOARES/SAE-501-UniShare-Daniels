@@ -9,9 +9,7 @@ use Twig\TwigFunction;
 
 final class NotificationBadgeExtension extends AbstractExtension
 {
-    public function __construct(private readonly NotificationService $notifications)
-    {
-    }
+    public function __construct(private readonly NotificationService $notifications) {}
 
     public function getFunctions(): array
     {

@@ -24,11 +24,14 @@ final class SeedUsersCommand extends Command
     {
         $database = (string) $this->connection->fetchOne('SELECT DATABASE()');
         $production = $this->environment === 'prod' || $database === 'soares_sae501_covoia';
-        if ($production && (
-            strlen($this->productionPassword) < 20 || strlen($this->productionPassword) > 72
-            || strlen($this->productionAdminPassword) < 20 || strlen($this->productionAdminPassword) > 72
-            || $this->productionPassword === $this->productionAdminPassword
-        )) {
+        if (
+            $production &&
+            (strlen($this->productionPassword) < 20 ||
+                strlen($this->productionPassword) > 72 ||
+                strlen($this->productionAdminPassword) < 20 ||
+                strlen($this->productionAdminPassword) > 72 ||
+                $this->productionPassword === $this->productionAdminPassword)
+        ) {
             $output->writeln('<error>Configurez deux mots de passe de production distincts (20 à 72 octets).</error>');
 
             return Command::FAILURE;
@@ -42,12 +45,26 @@ final class SeedUsersCommand extends Command
 
         $this->connection->transactional(function (Connection $connection) use ($accounts, $production): void {
             foreach ($accounts as [$email, $firstName, $lastName, $role]) {
-                $password = !$production ? 'demo1234' : ($role === 'ROLE_ADMIN' ? $this->productionAdminPassword : $this->productionPassword);
-                $existing = $connection->fetchOne('SELECT mot_de_passe_hash FROM utilisateur WHERE email = ? FOR UPDATE', [$email]);
+                $password = !$production
+                    ? 'demo1234'
+                    : ($role === 'ROLE_ADMIN'
+                        ? $this->productionAdminPassword
+                        : $this->productionPassword);
+                $existing = $connection->fetchOne(
+                    'SELECT mot_de_passe_hash FROM utilisateur WHERE email = ? FOR UPDATE',
+                    [$email],
+                );
                 if ($existing !== false) {
-                    if ($production && (password_verify('demo1234', $existing)
-                        || ($role === 'ROLE_ADMIN' && password_verify($this->productionPassword, $existing)))) {
-                        $connection->update('utilisateur', ['mot_de_passe_hash' => password_hash($password, PASSWORD_DEFAULT)], ['email' => $email]);
+                    if (
+                        $production &&
+                        (password_verify('demo1234', $existing) ||
+                            ($role === 'ROLE_ADMIN' && password_verify($this->productionPassword, $existing)))
+                    ) {
+                        $connection->update(
+                            'utilisateur',
+                            ['mot_de_passe_hash' => password_hash($password, PASSWORD_DEFAULT)],
+                            ['email' => $email],
+                        );
                     }
                     continue;
                 }

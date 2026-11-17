@@ -1,24 +1,51 @@
 {% extends 'admin/base.html.twig' %}
 {% block title %}Planning utilisateur · Administration · UniShare{% endblock %}
 {% block admin_body %}
-  <h2>Planning de {{ calendarUser.prenom }} {{ calendarUser.nom }}</h2>
-  <p><a class="outline link-button" href="{{ path('unishare_admin_users') }}">Retour aux utilisateurs</a></p>
-  <section class="admin-card">
-    <p>Identifiant ADE : {{ calendarUser.ade_identifiant ?: 'Non renseigné' }}</p>
-    <p>Lien ADE : {{ calendarUser.has_link ? 'Enregistré' : 'Non configuré' }}</p>
-    <p>Synchronisation : {{ {reussi: 'Réussie', echec: 'En échec', en_attente: 'En attente'}[calendarUser.statut_sync]|default('Aucune synchronisation') }}</p>
-    {% if calendarUser.derniere_reussite_le %}<p>Dernière réussite : {{ (calendarUser.derniere_reussite_le ~ ' UTC')|date('d/m/Y à H:i', 'Europe/Paris') }}</p>{% endif %}
-    <p>Les créneaux d’exemple sont signalés ci-dessous. Ils ne proviennent pas d’un import ADE réel.</p>
-  </section>
-  {% if listing.rows %}
-    <div class="admin-table-scroll" role="region" aria-label="Présences importées" tabindex="0">
-      <table class="admin-table">
-        <thead><tr><th>Date</th><th>Début</th><th>Fin</th><th>Source</th></tr></thead>
-        <tbody>{% for slot in listing.rows %}
-          <tr><td>{{ slot.date_locale|date('d/m/Y') }}</td><td>{{ (slot.debut_utc ~ ' UTC')|date('H:i', 'Europe/Paris') }}</td><td>{{ (slot.fin_utc ~ ' UTC')|date('H:i', 'Europe/Paris') }}</td><td>{{ slot.uid_ical starts with 'unishare-demo-' ? 'Exemple' : 'Import ADE' }}</td></tr>
-        {% endfor %}</tbody>
-      </table>
-    </div>
-  {% else %}<p>Aucune présence importée à Haguenau pour ce compte.</p>{% endif %}
-  {% include 'admin/_pagination.html.twig' %}
+    <h2>
+        Planning de {{ calendarUser.prenom }}
+        {{ calendarUser.nom }}
+    </h2>
+    <p><a class="outline link-button" href="{{ path('unishare_admin_users') }}">Retour aux utilisateurs</a></p>
+    <section class="admin-card">
+        <p>Identifiant ADE : {{ calendarUser.ade_identifiant ?: 'Non renseigné' }}</p>
+        <p>Lien ADE : {{ calendarUser.has_link ? 'Enregistré' : 'Non configuré' }}</p>
+        <p>
+            Synchronisation :
+            {{ {reussi: 'Réussie', echec: 'En échec', en_attente: 'En attente'}[calendarUser.statut_sync]|default('Aucune synchronisation') }}
+        </p>
+        {% if calendarUser.derniere_reussite_le %}
+            <p>
+                Dernière réussite :
+                {{ (calendarUser.derniere_reussite_le ~ ' UTC')|date('d/m/Y à H:i', 'Europe/Paris') }}
+            </p>
+        {% endif %}
+        <p>Les créneaux d’exemple sont signalés ci-dessous. Ils ne proviennent pas d’un import ADE réel.</p>
+    </section>
+    {% if listing.rows %}
+        <div class="admin-table-scroll" role="region" aria-label="Présences importées" tabindex="0">
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Début</th>
+                        <th>Fin</th>
+                        <th>Source</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for slot in listing.rows %}
+                        <tr>
+                            <td>{{ slot.date_locale|date('d/m/Y') }}</td>
+                            <td>{{ (slot.debut_utc ~ ' UTC')|date('H:i', 'Europe/Paris') }}</td>
+                            <td>{{ (slot.fin_utc ~ ' UTC')|date('H:i', 'Europe/Paris') }}</td>
+                            <td>{{ slot.uid_ical starts with 'unishare-demo-' ? 'Exemple' : 'Import ADE' }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p>Aucune présence importée à Haguenau pour ce compte.</p>
+    {% endif %}
+    {% include 'admin/_pagination.html.twig' %}
 {% endblock %}

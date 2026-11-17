@@ -178,6 +178,10 @@ Le job CI crée `unishare_test`, applique les migrations, crée les trois compte
 | Unitaire | Génération et réutilisation du jeton de session sur la page de connexion |
 | Fonctionnel sur MariaDB | Connexion, droits admin, inscription, administration, notifications et insertion d’un trajet et d’une réservation sans doublon |
 
+## Formatage automatique
+
+Les règles d’indentation reprennent le `.editorconfig` de Gestion de projets : quatre espaces, sans tabulations, UTF-8 et fins de ligne LF. Installer les outils avec `npm ci`, puis lancer `npm run format` pour formater PHP, Twig, JavaScript, CSS et les configurations. `npm run format:check` vérifie ces mêmes fichiers en CI. VS Code applique le formatage à l’enregistrement avec l’extension Prettier et les plugins du dépôt. Ces outils servent au développement, sans compilation Node nécessaire en production.
+
 ## Liens utiles
 
 | Ressource | Lien |

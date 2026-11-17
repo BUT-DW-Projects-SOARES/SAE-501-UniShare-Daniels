@@ -2,6 +2,4 @@
 
 namespace App\Service\Admin;
 
-final class AdminOperationException extends \RuntimeException
-{
-}
+final class AdminOperationException extends \RuntimeException {}

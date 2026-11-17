@@ -16,11 +16,17 @@ use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 final class ThemeController
 {
     #[Route('/theme', name: 'unishare_theme', methods: ['POST'])]
-    public function change(Request $request, Security $security, Connection $database, CsrfTokenManagerInterface $csrf): RedirectResponse
-    {
+    public function change(
+        Request $request,
+        Security $security,
+        Connection $database,
+        CsrfTokenManagerInterface $csrf,
+    ): RedirectResponse {
         $theme = $request->request->getString('theme');
-        if (!$csrf->isTokenValid(new CsrfToken('theme', $request->request->getString('_csrf_token')))
-            || !in_array($theme, ['clair', 'sombre'], true)) {
+        if (
+            !$csrf->isTokenValid(new CsrfToken('theme', $request->request->getString('_csrf_token'))) ||
+            !in_array($theme, ['clair', 'sombre'], true)
+        ) {
             throw new AccessDeniedHttpException();
         }
         $user = $security->getUser();
@@ -28,16 +34,22 @@ final class ThemeController
             $database->update('utilisateur', ['theme_preference' => $theme], ['id' => $user->getId()]);
         }
         $target = $request->request->getString('target');
-        if (!str_starts_with($target, '/') || str_starts_with($target, '//') || preg_match('/[\x00-\x20\x7F\\\\]/', $target)) {
-            $target = $request->getBaseUrl().'/';
+        if (
+            !str_starts_with($target, '/') ||
+            str_starts_with($target, '//') ||
+            preg_match('/[\x00-\x20\x7F\\\\]/', $target)
+        ) {
+            $target = $request->getBaseUrl() . '/';
         }
         $response = new RedirectResponse($target, 303);
-        $response->headers->setCookie(Cookie::create('unishare_theme', $theme)
-            ->withPath($request->getBaseUrl() ?: '/')
-            ->withExpires(strtotime('+1 year'))
-            ->withSecure($request->isSecure())
-            ->withHttpOnly(true)
-            ->withSameSite('lax'));
+        $response->headers->setCookie(
+            Cookie::create('unishare_theme', $theme)
+                ->withPath($request->getBaseUrl() ?: '/')
+                ->withExpires(strtotime('+1 year'))
+                ->withSecure($request->isSecure())
+                ->withHttpOnly(true)
+                ->withSameSite('lax'),
+        );
 
         return $response;
     }

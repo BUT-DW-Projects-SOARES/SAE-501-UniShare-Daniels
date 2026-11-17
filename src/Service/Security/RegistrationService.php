@@ -16,11 +16,15 @@ final class RegistrationService
         private readonly PasswordHasherFactoryInterface $passwordHashers,
         private readonly UniShareMailer $mailer,
         private readonly AdminSettings $settings,
-    ) {
-    }
+    ) {}
 
-    public function register(string $email, string $firstName, string $lastName, string $adeIdentifier, #[\SensitiveParameter] string $password): void
-    {
+    public function register(
+        string $email,
+        string $firstName,
+        string $lastName,
+        string $adeIdentifier,
+        #[\SensitiveParameter] string $password,
+    ): void {
         if (User::isDemoAddress($email)) {
             return;
         }
@@ -28,7 +32,13 @@ final class RegistrationService
         $hash = $this->passwordHashers->getPasswordHasher(User::class)->hash($password);
 
         try {
-            $token = $this->connection->transactional(function (Connection $connection) use ($email, $firstName, $lastName, $adeIdentifier, $hash): string {
+            $token = $this->connection->transactional(function (Connection $connection) use (
+                $email,
+                $firstName,
+                $lastName,
+                $adeIdentifier,
+                $hash,
+            ): string {
                 $connection->executeStatement(
                     'INSERT INTO utilisateur (email, prenom, nom, ade_identifiant, mot_de_passe_hash, role, cree_le)
                      VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())',
@@ -38,6 +48,7 @@ final class RegistrationService
                 return $this->createToken((int) $connection->lastInsertId());
             });
         } catch (UniqueConstraintViolationException) {
+            // La même réponse ne révèle pas si une adresse possède déjà un compte.
             return;
         }
 
@@ -61,7 +72,11 @@ final class RegistrationService
             $cooldown = $this->settings->integer('validation_renvoi_cooldown', 60);
             $recent = $connection->fetchOne(
                 "SELECT id FROM jeton_compte WHERE utilisateur_id = ? AND type = 'validation_email'
-                    AND utilise_le IS NULL AND expire_le > UTC_TIMESTAMP() + INTERVAL ".$days." DAY - INTERVAL ".$cooldown." SECOND",
+                    AND utilise_le IS NULL AND expire_le > UTC_TIMESTAMP() + INTERVAL " .
+                    $days .
+                    ' DAY - INTERVAL ' .
+                    $cooldown .
+                    ' SECOND',
                 [$userId],
             );
             if ($recent !== false) {
@@ -87,7 +102,11 @@ final class RegistrationService
             return false;
         }
 
-        return $this->connection->transactional(function (Connection $connection) use ($userId, $hash, $password): bool {
+        return $this->connection->transactional(function (Connection $connection) use (
+            $userId,
+            $hash,
+            $password,
+        ): bool {
             $user = $connection->fetchOne(
                 'SELECT id FROM utilisateur
                  WHERE id = ? AND email_verifie_le IS NULL AND suspendu_le IS NULL
@@ -127,7 +146,9 @@ final class RegistrationService
         $days = $this->settings->integer('validation_delai_jours', 14);
         $this->connection->executeStatement(
             "INSERT INTO jeton_compte (utilisateur_id, type, jeton_hash, expire_le)
-             VALUES (?, 'validation_email', ?, UTC_TIMESTAMP() + INTERVAL ".$days." DAY)",
+             VALUES (?, 'validation_email', ?, UTC_TIMESTAMP() + INTERVAL " .
+                $days .
+                ' DAY)',
             [$userId, hash('sha256', $token)],
         );
 
@@ -140,7 +161,9 @@ final class RegistrationService
         $this->mailer->send(
             $email,
             'Confirmez votre adresse e-mail UniShare',
-            'Confirmez votre adresse. Le lien expire après '.$this->settings->integer('validation_delai_jours', 14).' jours. Si vous n’avez pas demandé de compte, ignorez ce message.',
+            'Confirmez votre adresse. Le lien expire après ' .
+                $this->settings->integer('validation_delai_jours', 14) .
+                ' jours. Si vous n’avez pas demandé de compte, ignorez ce message.',
             $url,
             'Confirmer mon adresse',
         );

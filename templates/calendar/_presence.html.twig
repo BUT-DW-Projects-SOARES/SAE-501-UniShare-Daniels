@@ -1,32 +1,60 @@
 {% from 'partials/_person.html.twig' import person %}
 <li class="presence-row{{ teacher.joined_directions|default([]) ? ' in-crew' : '' }}{{ teacher.recommended_directions|default([]) ? ' recommended-presence' : '' }}">
-  {% if teacher.joined_directions|default([]) %}<p class="presence-crew"><span class="interface-icon" aria-hidden="true"><span class="us us-check"></span><span class="icon-fallback">✓</span></span> Votre conducteur · {{ teacher.joined_directions|map(direction => direction == 'aller' ? 'Aller' : 'Retour')|join(' et ') }}</p>
-  {% endif %}
-  {% if teacher.recommended_directions|default([]) %}<p class="presence-recommendation">★ Trajet recommandé · {{ teacher.recommended_directions|map(direction => direction == 'aller' ? 'Aller' : 'Retour')|join(' et ') }}</p>{% endif %}
-  <div class="presence-heading">
-    <strong>{{ person(teacher.id, own ? 'Vous' : teacher.name, teacher.has_avatar) }}</strong>
-    <span class="presence-hours">{{ teacher.first_label }} - {{ teacher.last_label }}</span>
-  </div>
-  <svg class="presence-track" aria-hidden="true">
-    <defs><pattern id="wait-{{ day.date }}-{{ teacher.id }}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect class="presence-hatch-ground" width="6" height="6"></rect><rect class="presence-hatch-line" width="2" height="6"></rect></pattern></defs>
-    <rect class="presence-span" x="{{ teacher.track_left }}%" y="0" width="{{ teacher.track_width }}%" height="27"></rect>
-    {% for delay in teacher.delays %}
-      <rect class="presence-delay" x="{{ delay.left }}%" y="27" width="{{ delay.width }}%" height="11" fill="url(#wait-{{ day.date }}-{{ teacher.id }})"></rect>
-    {% endfor %}
-  </svg>
-  <p class="presence-block-times">{% for block in teacher.blocks %}Cours de {{ block.start }} à {{ block.end }}.{% if not loop.last %}<br>{% endif %}{% endfor %}</p>
-  {% if not own %}
-    <div class="presence-comparison">
-      {% if teacher.comparison %}
-      <span class="presence-score"><strong>{{ ((teacher.comparison.morning_score + teacher.comparison.evening_score) / 2)|round }} %</strong> compatible</span>
-      <ul class="presence-wait">
-        <li><strong>Aller {{ teacher.comparison.morning_score }} %</strong> · {{ teacher.comparison.morning_gap }} min d’attente</li>
-        <li><strong>Retour {{ teacher.comparison.evening_score }} %</strong> · {{ teacher.comparison.evening_gap }} min d’attente</li>
-      </ul>
-      {% else %}
-        <span class="presence-score"><strong>— %</strong> compatible</span>
-        <p class="presence-wait">Votre présence manque pour calculer les écarts.</p>
-      {% endif %}
+    {% if teacher.joined_directions|default([]) %}
+        <p class="presence-crew">
+            <span class="interface-icon" aria-hidden="true"
+                ><span class="us us-check"></span><span class="icon-fallback">✓</span></span
+            >
+            Votre conducteur ·
+            {{ teacher.joined_directions|map(direction => direction == 'aller' ? 'Aller' : 'Retour')|join(' et ') }}
+        </p>
+    {% endif %}
+    {% if teacher.recommended_directions|default([]) %}
+        <p class="presence-recommendation">
+            ★ Trajet recommandé ·
+            {{ teacher.recommended_directions|map(direction => direction == 'aller' ? 'Aller' : 'Retour')|join(' et ') }}
+        </p>
+    {% endif %}
+    <div class="presence-heading">
+        <strong>{{ person(teacher.id, own ? 'Vous' : teacher.name, teacher.has_avatar) }}</strong>
+        <span class="presence-hours">{{ teacher.first_label }} - {{ teacher.last_label }}</span>
     </div>
-  {% endif %}
+    <svg class="presence-track" aria-hidden="true">
+        <defs><pattern id="wait-{{ day.date }}-{{ teacher.id }}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect class="presence-hatch-ground" width="6" height="6"></rect><rect class="presence-hatch-line" width="2" height="6"></rect></pattern></defs>
+        <rect class="presence-span" x="{{ teacher.track_left }}%" y="0" width="{{ teacher.track_width }}%" height="27"></rect>
+        {% for delay in teacher.delays %}
+          <rect class="presence-delay" x="{{ delay.left }}%" y="27" width="{{ delay.width }}%" height="11" fill="url(#wait-{{ day.date }}-{{ teacher.id }})"></rect>
+        {% endfor %}
+    </svg>
+    <p class="presence-block-times">
+        {% for block in teacher.blocks -%}
+            Cours de {{ block.start }} à {{ block.end }}.{% if not loop.last %}<br>{% endif -%}
+        {%- endfor %}
+    </p>
+    {% if not own %}
+        <div class="presence-comparison">
+            {% if teacher.comparison %}
+                <span class="presence-score"
+                    ><strong>
+                        {{- ((teacher.comparison.morning_score + teacher.comparison.evening_score) / 2)|round }}
+                        %</strong
+                    >
+                    compatible</span
+                >
+                <ul class="presence-wait">
+                    <li>
+                        <strong>Aller {{ teacher.comparison.morning_score }} %</strong> ·
+                        {{ teacher.comparison.morning_gap }} min d’attente
+                    </li>
+                    <li>
+                        <strong>Retour {{ teacher.comparison.evening_score }} %</strong> ·
+                        {{ teacher.comparison.evening_gap }} min d’attente
+                    </li>
+                </ul>
+            {% else %}
+                <span class="presence-score"><strong>— %</strong> compatible</span>
+                <p class="presence-wait">Votre présence manque pour calculer les écarts.</p>
+            {% endif %}
+        </div>
+    {% endif %}
 </li>

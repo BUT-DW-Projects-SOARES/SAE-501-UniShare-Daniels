@@ -40,6 +40,8 @@ Plateforme web de covoiturage des enseignants (Rotonde P+R ↔ IUT de Haguenau).
 
 ## Style des commentaires
 
+Le fichier `.editorconfig` reprend celui de Gestion de projets : quatre espaces, UTF-8 et fins de ligne LF. Le formatage automatique se lance avec `npm ci` puis `npm run format`. `npm run format:check` contrôle le résultat en CI. Les réglages VS Code du dépôt activent le formatage à l’enregistrement avec Prettier et ses plugins PHP/Twig versionnés.
+
 Indenter les fichiers selon les conventions du projet. Utiliser des fichiers CSS et JavaScript séparés. Réserver le tiret court aux textes, commentaires et documents.
 
 Convention groupe (2026-10-19) : dans les commentaires et docblocks du code, jamais de long tiret ; phrases courtes, ponctuation simple (deux-points, virgule, parenthèses). Pas de mentions de specs (type « spec-admin-config ») dans les commentaires. Commentaires très courts : 1 à 2 lignes max par commentaire, docblock de classe en 1 phrase, on supprime ce qui reprend le code ou l'évidence, on garde uniquement le « pourquoi » non évident (RGPD, sécurité, piège ORM). Typographie dans les commentaires : guillemets droits ("), jamais de guillemets français (« ») ; pas d'espace avant ; ni avant , (un ; ou une virgule selon le cas) ; pas de points de suspension (…).

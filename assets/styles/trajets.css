@@ -1,133 +1,133 @@
 .trips-intro {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px 20px;
-  margin-bottom: 20px;
-  border-bottom: 1px solid var(--blue-line);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px 20px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid var(--blue-line);
 }
 .trips-intro .link-button {
-  gap: 8px;
-  margin: 0;
+    gap: 8px;
+    margin: 0;
 }
 .trips-layout,
 .my-rides {
-  display: grid;
-  gap: 24px;
+    display: grid;
+    gap: 24px;
 }
 .trips-layout > section {
-  min-width: 0;
+    min-width: 0;
 }
 .trips-section-title {
-  margin-bottom: 12px;
-  font-size: clamp(1.375rem, 2.8vw, 1.75rem);
+    margin-bottom: 12px;
+    font-size: clamp(1.375rem, 2.8vw, 1.75rem);
 }
 .my-rides {
-  gap: 12px;
+    gap: 12px;
 }
 .my-rides .ride {
-  margin: 0;
+    margin: 0;
 }
 .my-ride-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 12px;
-  margin-bottom: 12px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
 }
 .my-ride-meta .my-ride-date {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.9375rem;
-  font-weight: 700;
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.9375rem;
+    font-weight: 700;
 }
 .my-ride-date::first-letter {
-  text-transform: uppercase;
+    text-transform: uppercase;
 }
 .my-ride-state {
-  padding: 4px 8px;
-  border: 1px solid var(--blue-line);
-  background: var(--pale);
-  font-size: 0.875rem;
+    padding: 4px 8px;
+    border: 1px solid var(--blue-line);
+    background: var(--pale);
+    font-size: 0.875rem;
 }
 .my-ride-state.is-booked {
-  border-color: var(--green-line);
-  background: var(--green-light);
+    border-color: var(--green-line);
+    background: var(--green-light);
 }
 .my-rides .ride-times {
-  margin-bottom: 0;
+    margin-bottom: 0;
 }
 .my-rides .ride-actions {
-  gap: 8px;
-  margin-top: 14px;
+    gap: 8px;
+    margin-top: 14px;
 }
 .my-rides .ride-actions > :first-child {
-  flex: 0 0 auto;
+    flex: 0 0 auto;
 }
 .trips-empty,
 .trip-history-entry {
-  padding: var(--frame-space);
-  border: 1px solid var(--line);
-  background: white;
+    padding: var(--frame-space);
+    border: 1px solid var(--line);
+    background: white;
 }
 .trips-empty p,
 .trip-history-entry p {
-  margin: 0;
+    margin: 0;
 }
 .trips-empty p + p {
-  margin-top: 6px;
+    margin-top: 6px;
 }
 .trip-history-entry time {
-  display: block;
-  margin-bottom: 6px;
-  color: var(--muted);
-  font-size: 0.9375rem;
-  font-weight: 700;
+    display: block;
+    margin-bottom: 6px;
+    color: var(--muted);
+    font-size: 0.9375rem;
+    font-weight: 700;
 }
 .trip-history-entry h4 {
-  margin-bottom: 4px;
+    margin-bottom: 4px;
 }
 .trip-history-entry dl {
-  margin: 12px 0 0;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
+    margin: 12px 0 0;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
 }
 .trip-history-entry dt {
-  color: var(--muted);
-  font-size: 0.875rem;
+    color: var(--muted);
+    font-size: 0.875rem;
 }
 .trip-history-entry dd {
-  margin: 3px 0 0;
-  font-weight: 700;
+    margin: 3px 0 0;
+    font-weight: 700;
 }
 @media (min-width: 900px) {
-  .trips-layout {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    align-items: start;
-  }
+    .trips-layout {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+        align-items: start;
+    }
 }
 @media (max-width: 440px) {
-  .my-rides .ride-actions > button {
-    flex: 1 1 auto;
-  }
+    .my-rides .ride-actions > button {
+        flex: 1 1 auto;
+    }
 }
 
 .my-rides-week {
-  display: grid;
-  gap: 10px;
+    display: grid;
+    gap: 10px;
 }
 .my-rides-week > h3 {
-  padding: 8px 10px;
-  border-inline-start: 4px solid var(--blue);
-  background: var(--pale);
-  font-size: 1.0625rem;
+    padding: 8px 10px;
+    border-inline-start: 4px solid var(--blue);
+    background: var(--pale);
+    font-size: 1.0625rem;
 }
 .my-rides .ride h4 {
-  margin: 0;
-  font-family: 'Unistra C', 'Unistra A', sans-serif;
-  font-size: 1.125rem;
+    margin: 0;
+    font-family: 'Unistra C', 'Unistra A', sans-serif;
+    font-size: 1.125rem;
 }

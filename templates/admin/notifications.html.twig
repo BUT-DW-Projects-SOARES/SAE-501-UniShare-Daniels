@@ -3,54 +3,80 @@
 {% block title %}Notifications · Administration · UniShare{% endblock %}
 
 {% block admin_body %}
-  <h2>Notifications</h2>
-  <details class="admin-card">
-    <summary>Nettoyer l’historique</summary>
-    <p>Supprimer définitivement toutes les notifications de tous les comptes, y compris les notifications non lues ?</p>
-    <form action="{{ path('unishare_admin_notifications_clean') }}" method="post">
-      <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_notifications_clean') }}">
-      <button class="outline" type="submit">Supprimer toutes les notifications</button>
+    <h2>Notifications</h2>
+    <details class="admin-card">
+        <summary>Nettoyer l’historique</summary>
+        <p>
+            Supprimer définitivement toutes les notifications de tous les comptes, y compris les notifications non lues
+            ?
+        </p>
+        <form action="{{ path('unishare_admin_notifications_clean') }}" method="post">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_notifications_clean') }}">
+            <button class="outline" type="submit">Supprimer toutes les notifications</button>
+        </form>
+    </details>
+    <form class="admin-filters" action="{{ path('unishare_admin_notifications') }}" method="get">
+        <label
+            >Type
+            <select name="type">
+                <option value="">Tous</option>
+                {% for event in types %}
+                    <option
+                        value="{{ event }}"
+                        {% if type == event %}
+                            selected
+                        {% endif %}
+                    >
+                        {{ event == 'trajet_annule' ? 'Trajet annulé' : event|replace({'_': ' '})|capitalize }}
+                    </option>
+                {% endfor %}
+            </select>
+        </label>
+        <label
+            >Statut
+            <select name="statut">
+                <option value="">Tous</option>
+                {% for value, label in {non_lue: 'Non lue', lue: 'Lue', masquee: 'Masquée'} %}
+                    <option
+                        value="{{ value }}"
+                        {% if status == value %}
+                            selected
+                        {% endif %}
+                    >
+                        {{ label }}
+                    </option>
+                {% endfor %}
+            </select>
+        </label>
+        <button type="submit" class="primary">Filtrer</button>
     </form>
-  </details>
-  <form class="admin-filters" action="{{ path('unishare_admin_notifications') }}" method="get">
-    <label>Type
-      <select name="type">
-        <option value="">Tous</option>
-        {% for event in types %}
-          <option value="{{ event }}"{% if type == event %} selected{% endif %}>{{ event == 'trajet_annule' ? 'Trajet annulé' : event|replace({'_': ' '})|capitalize }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <label>Statut
-      <select name="statut">
-        <option value="">Tous</option>
-        {% for value, label in {non_lue: 'Non lue', lue: 'Lue', masquee: 'Masquée'} %}
-          <option value="{{ value }}"{% if status == value %} selected{% endif %}>{{ label }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <button type="submit" class="primary">Filtrer</button>
-  </form>
-  {% if listing.rows is empty %}
-    <p>Aucune notification trouvée.</p>
-  {% else %}
-    <div class="admin-table-scroll" role="region" aria-label="Notifications enregistrées" tabindex="0">
-      <table class="admin-table">
-        <thead>
-          <tr><th scope="col">Destinataire</th><th scope="col">Message</th><th scope="col">Date</th><th scope="col">Statut</th></tr>
-        </thead>
-        <tbody>
-          {% for notification in listing.rows %}
-            <tr>
-              <th scope="row">{{ notification.destinataire }}</th>
-              <td>{{ notification.contenu }}</td>
-              <td>{{ (notification.cree_le ~ ' UTC')|date('d/m/Y H:i', 'Europe/Paris') }}</td>
-              <td>{{ notification.masquee_le ? 'Masquée' : (notification.lue_le ? 'Lue' : 'Non lue') }}</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  {% endif %}
-  {% include 'admin/_pagination.html.twig' %}
+    {% if listing.rows is empty %}
+        <p>Aucune notification trouvée.</p>
+    {% else %}
+        <div class="admin-table-scroll" role="region" aria-label="Notifications enregistrées" tabindex="0">
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Destinataire</th>
+                        <th scope="col">Message</th>
+                        <th scope="col">Date</th>
+                        <th scope="col">Statut</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for notification in listing.rows %}
+                        <tr>
+                            <th scope="row">{{ notification.destinataire }}</th>
+                            <td>{{ notification.contenu }}</td>
+                            <td>{{ (notification.cree_le ~ ' UTC')|date('d/m/Y H:i', 'Europe/Paris') }}</td>
+                            <td>
+                                {{ notification.masquee_le ? 'Masquée' : (notification.lue_le ? 'Lue' : 'Non lue') }}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+    {% include 'admin/_pagination.html.twig' %}
 {% endblock %}

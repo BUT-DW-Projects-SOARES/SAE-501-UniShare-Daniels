@@ -1,0 +1,24 @@
+{
+    "plugins": ["@prettier/plugin-php", "@destination/prettier-plugin-twig"],
+    "tabWidth": 4,
+    "useTabs": false,
+    "singleQuote": true,
+    "printWidth": 120,
+    "endOfLine": "lf",
+    "phpVersion": "8.2",
+    "overrides": [
+        {
+            "files": ["*.yaml", "*.yml"],
+            "options": {
+                "tabWidth": 2
+            }
+        },
+        {
+            "files": ["*.twig"],
+            "options": {
+                "singleQuote": false,
+                "twigSingleQuote": true
+            }
+        }
+    ]
+}

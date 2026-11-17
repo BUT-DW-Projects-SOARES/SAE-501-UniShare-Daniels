@@ -25,8 +25,7 @@ final class SecurityController
         private readonly UrlGeneratorInterface $urls,
         private readonly CsrfTokenManagerInterface $csrf,
         private readonly AdminSettings $settings,
-    ) {
-    }
+    ) {}
 
     #[Route('/connexion', name: 'unishare_login', methods: ['GET', 'POST'])]
     public function login(Request $request, AuthenticationUtils $authentication): Response
@@ -74,7 +73,11 @@ final class SecurityController
             }
         }
 
-        return $this->render($request, 'security/register', compact('firstName', 'lastName', 'email', 'adeIdentifier', 'error'));
+        return $this->render(
+            $request,
+            'security/register',
+            compact('firstName', 'lastName', 'email', 'adeIdentifier', 'error'),
+        );
     }
 
     #[Route('/attente-validation', name: 'unishare_registration_pending', methods: ['GET', 'POST'])]
@@ -100,16 +103,23 @@ final class SecurityController
         ]);
     }
 
-    #[Route('/validation/{token}', name: 'unishare_verify_email', requirements: ['token' => '[a-f0-9]{64}'], methods: ['GET', 'POST'])]
+    #[Route(
+        '/validation/{token}',
+        name: 'unishare_verify_email',
+        requirements: ['token' => '[a-f0-9]{64}'],
+        methods: ['GET', 'POST'],
+    )]
     public function verifyEmail(Request $request, RegistrationService $registration, string $token): Response
     {
         $verified = $error = false;
         if ($request->isMethod('POST')) {
-            $this->checkCsrf($request, 'verify_email_'.$token);
+            $this->checkCsrf($request, 'verify_email_' . $token);
             $password = $request->request->getString('password');
             $confirmation = $request->request->getString('password_confirmation');
-            $verified = $password === $confirmation && $this->isValidPassword($password)
-                && $registration->verify($token, $password);
+            $verified =
+                $password === $confirmation &&
+                $this->isValidPassword($password) &&
+                $registration->verify($token, $password);
             $error = !$verified;
         }
 
@@ -131,19 +141,30 @@ final class SecurityController
             }
         }
 
-        return $this->render($request, 'security/reset_password', ['token' => null, 'submitted' => $submitted, 'changed' => false]);
+        return $this->render($request, 'security/reset_password', [
+            'token' => null,
+            'submitted' => $submitted,
+            'changed' => false,
+        ]);
     }
 
-    #[Route('/reset-mot-de-passe/{token}', name: 'unishare_password_reset', requirements: ['token' => '[a-f0-9]{64}'], methods: ['GET', 'POST'])]
+    #[Route(
+        '/reset-mot-de-passe/{token}',
+        name: 'unishare_password_reset',
+        requirements: ['token' => '[a-f0-9]{64}'],
+        methods: ['GET', 'POST'],
+    )]
     public function resetPassword(Request $request, PasswordReset $reset, string $token): Response
     {
         $submitted = $request->isMethod('POST');
         $changed = false;
         if ($submitted) {
-            $this->checkCsrf($request, 'reset_password_'.$token);
+            $this->checkCsrf($request, 'reset_password_' . $token);
             $password = $request->request->getString('password');
-            $changed = $password === $request->request->getString('password_confirmation')
-                && $this->isValidPassword($password) && $reset->reset($token, $password);
+            $changed =
+                $password === $request->request->getString('password_confirmation') &&
+                $this->isValidPassword($password) &&
+                $reset->reset($token, $password);
         }
 
         $response = $this->render($request, 'security/reset_password', compact('token', 'submitted', 'changed'));
@@ -177,7 +198,9 @@ final class SecurityController
 
     private function isValidPassword(#[\SensitiveParameter] string $value): bool
     {
-        return mb_strlen($value) >= $this->settings->integer('password_min_length', 12) && strlen($value) <= 72 && !str_contains($value, "\0");
+        return mb_strlen($value) >= $this->settings->integer('password_min_length', 12) &&
+            strlen($value) <= 72 &&
+            !str_contains($value, "\0");
     }
 
     private function isValidName(string $value): bool

@@ -23,8 +23,18 @@ final class SeedDemoCommand extends Command
 
     protected function configure(): void
     {
-        $this->addOption('reset', null, InputOption::VALUE_NONE, 'Recréer les trajets de présentation et leurs réservations');
-        $this->addOption('clear', null, InputOption::VALUE_NONE, 'Supprimer uniquement les trajets et créneaux de présentation');
+        $this->addOption(
+            'reset',
+            null,
+            InputOption::VALUE_NONE,
+            'Recréer les trajets de présentation et leurs réservations',
+        );
+        $this->addOption(
+            'clear',
+            null,
+            InputOption::VALUE_NONE,
+            'Supprimer uniquement les trajets et créneaux de présentation',
+        );
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -44,7 +54,9 @@ final class SeedDemoCommand extends Command
                     $db->delete('trajet', ['id' => $id]);
                 }
                 $db->executeStatement("DELETE FROM creneau_cours WHERE uid_ical LIKE 'unishare-demo-%'");
-                $db->executeStatement("DELETE FROM calendrier_ade WHERE url_ical_chiffree = '' AND NOT EXISTS (SELECT 1 FROM creneau_cours c WHERE c.calendrier_id = calendrier_ade.id)");
+                $db->executeStatement(
+                    "DELETE FROM calendrier_ade WHERE url_ical_chiffree = '' AND NOT EXISTS (SELECT 1 FROM creneau_cours c WHERE c.calendrier_id = calendrier_ade.id)",
+                );
                 $db->delete('parametre', ['cle' => self::FIXTURE_KEY]);
             });
             $output->writeln('Les exemples ont été supprimés.');
@@ -52,8 +64,12 @@ final class SeedDemoCommand extends Command
             return Command::SUCCESS;
         }
 
-        $driver = $this->connection->fetchOne('SELECT id FROM utilisateur WHERE email = ?', ['florian.seitz@sae501.fr']);
-        $passenger = $this->connection->fetchOne('SELECT id FROM utilisateur WHERE email = ?', ['daniels.soares@sae501.fr']);
+        $driver = $this->connection->fetchOne('SELECT id FROM utilisateur WHERE email = ?', [
+            'florian.seitz@sae501.fr',
+        ]);
+        $passenger = $this->connection->fetchOne('SELECT id FROM utilisateur WHERE email = ?', [
+            'daniels.soares@sae501.fr',
+        ]);
         if ($driver === false || $passenger === false) {
             $output->writeln('<error>Lancez php bin/console app:seed-users avant de créer les trajets.</error>');
 
@@ -63,7 +79,13 @@ final class SeedDemoCommand extends Command
         $admin = $this->connection->fetchOne('SELECT id FROM utilisateur WHERE email = ?', ['admin@sae501.fr']);
         $reset = $input->getOption('reset');
         $today = new DateTimeImmutable('today', new DateTimeZone('Europe/Paris'));
-        $this->connection->transactional(static function (Connection $db) use ($driver, $passenger, $admin, $reset, $today): void {
+        $this->connection->transactional(static function (Connection $db) use (
+            $driver,
+            $passenger,
+            $admin,
+            $reset,
+            $today,
+        ): void {
             $db->executeStatement(
                 "INSERT INTO parametre (cle, valeur) VALUES (?, '[]') ON DUPLICATE KEY UPDATE cle = cle",
                 [self::FIXTURE_KEY],
@@ -72,7 +94,10 @@ final class SeedDemoCommand extends Command
             $ids = json_decode($recorded, true, flags: JSON_THROW_ON_ERROR);
             if ($ids && !$reset) {
                 foreach ($ids as $index => $id) {
-                    $occupied = (int) $db->fetchOne("SELECT COUNT(*) FROM reservation WHERE trajet_id = ? AND statut = 'active'", [$id]);
+                    $occupied = (int) $db->fetchOne(
+                        "SELECT COUNT(*) FROM reservation WHERE trajet_id = ? AND statut = 'active'",
+                        [$id],
+                    );
                     $db->update('trajet', ['capacite' => max([3, 2, 4, 1][$index % 4], $occupied)], ['id' => $id]);
                 }
                 return;
@@ -83,22 +108,34 @@ final class SeedDemoCommand extends Command
                 $db->delete('trajet', ['id' => $id]);
             }
 
-            foreach ([(int) $driver => [8, 16], (int) $passenger => [9, 17], (int) $admin => [8, 17]] as $userId => [$first, $last]) {
+            foreach (
+                [(int) $driver => [8, 16], (int) $passenger => [9, 17], (int) $admin => [8, 17]]
+                as $userId => [$first, $last]
+            ) {
                 $db->executeStatement(
                     "INSERT INTO calendrier_ade (utilisateur_id, url_ical_chiffree, statut_sync)
                      VALUES (?, '', 'en_attente') ON DUPLICATE KEY UPDATE utilisateur_id = utilisateur_id",
                     [$userId],
                 );
                 $calendarId = $db->fetchOne('SELECT id FROM calendrier_ade WHERE utilisateur_id = ?', [$userId]);
-                $db->executeStatement("DELETE FROM creneau_cours WHERE calendrier_id = ? AND uid_ical LIKE 'unishare-demo-%'", [$calendarId]);
+                $db->executeStatement(
+                    "DELETE FROM creneau_cours WHERE calendrier_id = ? AND uid_ical LIKE 'unishare-demo-%'",
+                    [$calendarId],
+                );
                 foreach ([0, 1, 2, 3, 4] as $days) {
-                    $date = $today->modify('+'.$days.' days')->format('Y-m-d');
+                    $date = $today->modify('+' . $days . ' days')->format('Y-m-d');
                     foreach ([[$first, 12], [14, $last]] as $index => [$start, $end]) {
-                        $from = new DateTimeImmutable($date.' '.sprintf('%02d:00', $start), new DateTimeZone('Europe/Paris'));
-                        $until = new DateTimeImmutable($date.' '.sprintf('%02d:00', $end), new DateTimeZone('Europe/Paris'));
+                        $from = new DateTimeImmutable(
+                            $date . ' ' . sprintf('%02d:00', $start),
+                            new DateTimeZone('Europe/Paris'),
+                        );
+                        $until = new DateTimeImmutable(
+                            $date . ' ' . sprintf('%02d:00', $end),
+                            new DateTimeZone('Europe/Paris'),
+                        );
                         $db->insert('creneau_cours', [
                             'calendrier_id' => $calendarId,
-                            'uid_ical' => 'unishare-demo-'.$userId.'-'.$days.'-'.$index,
+                            'uid_ical' => 'unishare-demo-' . $userId . '-' . $days . '-' . $index,
                             'identifiant_occurrence' => 'once',
                             'date_locale' => $date,
                             'debut_utc' => $from->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
@@ -109,10 +146,18 @@ final class SeedDemoCommand extends Command
             }
 
             $ids = [];
-            foreach ([[0, 'retour', '19:30:00', 3], [1, 'aller', '07:30:00', 2], [1, 'retour', '17:15:00', 4], [3, 'aller', '08:30:00', 1]] as [$days, $direction, $time, $capacity]) {
+            foreach (
+                [
+                    [0, 'retour', '19:30:00', 3],
+                    [1, 'aller', '07:30:00', 2],
+                    [1, 'retour', '17:15:00', 4],
+                    [3, 'aller', '08:30:00', 1],
+                ]
+                as [$days, $direction, $time, $capacity]
+            ) {
                 $db->insert('trajet', [
                     'conducteur_id' => $driver,
-                    'date_locale' => $today->modify('+'.$days.' days')->format('Y-m-d'),
+                    'date_locale' => $today->modify('+' . $days . ' days')->format('Y-m-d'),
                     'sens' => $direction,
                     'heure_depart' => $time,
                     'capacite' => $capacity,
@@ -126,7 +171,11 @@ final class SeedDemoCommand extends Command
                 'statut' => 'active',
                 'reserve_le' => gmdate('Y-m-d H:i:s'),
             ]);
-            $db->update('parametre', ['valeur' => json_encode($ids, JSON_THROW_ON_ERROR)], ['cle' => self::FIXTURE_KEY]);
+            $db->update(
+                'parametre',
+                ['valeur' => json_encode($ids, JSON_THROW_ON_ERROR)],
+                ['cle' => self::FIXTURE_KEY],
+            );
         });
 
         $output->writeln('Les trajets de présentation sont prêts.');

@@ -25,8 +25,7 @@ final class RideController
         private readonly Security $security,
         private readonly CsrfTokenManagerInterface $csrf,
         private readonly UrlGeneratorInterface $urls,
-    ) {
-    }
+    ) {}
 
     #[Route('/calendrier', name: 'unishare_calendar', methods: ['GET'])]
     public function calendar(Request $request): Response
@@ -38,11 +37,11 @@ final class RideController
         }
         $date = $selected->format('Y-m-d');
         $id = $this->user()->getId();
-        $monday = $selected->modify('-'.((int) $selected->format('N') - 1).' days');
+        $monday = $selected->modify('-' . ((int) $selected->format('N') - 1) . ' days');
         $sunday = $monday->modify('+6 days');
         $days = [];
         for ($index = 0; $index < 7; ++$index) {
-            $day = $monday->modify('+'.$index.' days');
+            $day = $monday->modify('+' . $index . ' days');
             $dayKey = $day->format('Y-m-d');
             $teachers = $this->rides->presence($dayKey, $id);
             $firstMinute = $teachers ? min(array_column($teachers, 'first')) : 420;
@@ -55,21 +54,24 @@ final class RideController
                 foreach ($teacher['blocks'] as &$block) {
                     $startMinute = (float) $block['left'] * 14.4;
                     $widthMinute = (float) $block['width'] * 14.4;
-                    $block['track_left'] = round(($startMinute - $axisFirst) * 100 / $span, 3);
-                    $block['track_width'] = round($widthMinute * 100 / $span, 3);
+                    $block['track_left'] = round((($startMinute - $axisFirst) * 100) / $span, 3);
+                    $block['track_width'] = round(($widthMinute * 100) / $span, 3);
                 }
                 unset($block);
                 $teacher['first_label'] = sprintf('%02d h %02d', intdiv($teacher['first'], 60), $teacher['first'] % 60);
                 $teacher['last_label'] = sprintf('%02d h %02d', intdiv($teacher['last'], 60), $teacher['last'] % 60);
-                $teacher['track_left'] = ($teacher['first'] - $axisFirst) * 100 / $span;
-                $teacher['track_width'] = ($teacher['last'] - $teacher['first']) * 100 / $span;
+                $teacher['track_left'] = (($teacher['first'] - $axisFirst) * 100) / $span;
+                $teacher['track_width'] = (($teacher['last'] - $teacher['first']) * 100) / $span;
                 $teacher['delays'] = [];
                 if ($own && $teacher['id'] !== $id) {
                     foreach (['first', 'last'] as $edge) {
                         $left = min($own[$edge], $teacher[$edge]);
                         $width = abs($own[$edge] - $teacher[$edge]);
                         if ($width > 0) {
-                            $teacher['delays'][] = ['left' => ($left - $axisFirst) * 100 / $span, 'width' => $width * 100 / $span];
+                            $teacher['delays'][] = [
+                                'left' => (($left - $axisFirst) * 100) / $span,
+                                'width' => ($width * 100) / $span,
+                            ];
                         }
                     }
                 }
@@ -86,8 +88,12 @@ final class RideController
                 }
             }
             $days[] = [
-                'date' => $dayKey, 'label' => self::dateLabel($day), 'weekday' => (int) $day->format('w'),
-                'teachers' => $teachers, 'own' => $teachers[$id] ?? null, 'offers' => $offers,
+                'date' => $dayKey,
+                'label' => self::dateLabel($day),
+                'weekday' => (int) $day->format('w'),
+                'teachers' => $teachers,
+                'own' => $teachers[$id] ?? null,
+                'offers' => $offers,
                 'axisFirst' => sprintf('%d h', intdiv($axisFirst, 60)),
                 'axisMiddle' => sprintf('%d h', (int) (($axisFirst + $axisLast) / 120)),
                 'axisLast' => sprintf('%d h', intdiv($axisLast, 60)),
@@ -95,19 +101,21 @@ final class RideController
         }
 
         $weeks = [];
-        for ($first = $selected->modify('first day of this month'); $first->format('m') === $selected->format('m');) {
-            $weekStart = $first->modify('-'.((int) $first->format('N') - 1).' days');
+        for ($first = $selected->modify('first day of this month'); $first->format('m') === $selected->format('m'); ) {
+            $weekStart = $first->modify('-' . ((int) $first->format('N') - 1) . ' days');
             $weeks[] = [
                 'date' => $weekStart->format('Y-m-d'),
-                'label' => $weekStart->format('d').' – '.$weekStart->modify('+6 days')->format('d/m'),
+                'label' => $weekStart->format('d') . ' – ' . $weekStart->modify('+6 days')->format('d/m'),
                 'active' => $weekStart->format('Y-m-d') === $monday->format('Y-m-d'),
             ];
             $first = $weekStart->modify('+7 days');
         }
 
         return $this->view->render($request, 'calendar/index', [
-            'date' => $date, 'days' => $days, 'weeks' => $weeks,
-            'weekLabel' => self::dateLabel($monday, false).' – '.self::dateLabel($sunday, false),
+            'date' => $date,
+            'days' => $days,
+            'weeks' => $weeks,
+            'weekLabel' => self::dateLabel($monday, false) . ' – ' . self::dateLabel($sunday, false),
             'previousDate' => $monday->modify('-7 days')->format('Y-m-d'),
             'nextDate' => $monday->modify('+7 days')->format('Y-m-d'),
             'today' => (new DateTimeImmutable('today', new DateTimeZone('Europe/Paris')))->format('Y-m-d'),
@@ -117,12 +125,27 @@ final class RideController
 
     private static function dateLabel(DateTimeImmutable $day, bool $weekday = true): string
     {
-        $months = [1 => 'janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+        $months = [
+            1 => 'janvier',
+            'février',
+            'mars',
+            'avril',
+            'mai',
+            'juin',
+            'juillet',
+            'août',
+            'septembre',
+            'octobre',
+            'novembre',
+            'décembre',
+        ];
         $names = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
 
-        return ($weekday ? $names[(int) $day->format('w')].' ' : '')
-            .$day->format('j').' '.$months[(int) $day->format('n')].($weekday ? '' : ' '.$day->format('Y'));
-
+        return ($weekday ? $names[(int) $day->format('w')] . ' ' : '') .
+            $day->format('j') .
+            ' ' .
+            $months[(int) $day->format('n')] .
+            ($weekday ? '' : ' ' . $day->format('Y'));
     }
 
     #[Route('/trajets', name: 'unishare_trips', methods: ['GET'])]
@@ -131,8 +154,11 @@ final class RideController
         $now = (new DateTimeImmutable('now', new DateTimeZone('Europe/Paris')))->format('Y-m-d H:i:s');
         $active = $history = [];
         foreach ($this->rides->myRides($this->user()->getId()) as $ride) {
-            if ($ride['statut'] === 'ouvert' && ($ride['conducteur_id'] == $this->user()->getId() || $ride['reservation_status'] === 'active')
-                && $ride['date_locale'].' '.$ride['heure_depart'] >= $now) {
+            if (
+                $ride['statut'] === 'ouvert' &&
+                ($ride['conducteur_id'] == $this->user()->getId() || $ride['reservation_status'] === 'active') &&
+                $ride['date_locale'] . ' ' . $ride['heure_depart'] >= $now
+            ) {
                 $active[] = $ride;
             } else {
                 $history[] = $ride;
@@ -148,26 +174,46 @@ final class RideController
         $this->checkCsrf($request, 'trip_propose');
         $date = $request->request->getString('date');
         try {
-            $this->rides->propose($this->user()->getId(), $date, $request->request->getString('direction'),
-                $request->request->getString('departure'), $request->request->getInt('capacity'));
+            $this->rides->propose(
+                $this->user()->getId(),
+                $date,
+                $request->request->getString('direction'),
+                $request->request->getString('departure'),
+                $request->request->getInt('capacity'),
+            );
             $request->getSession()->getFlashBag()->add('ride_success', 'Votre covoiturage a été publié.');
         } catch (\DomainException $exception) {
             $request->getSession()->getFlashBag()->add('ride_error', $exception->getMessage());
         }
 
-        return new RedirectResponse($this->urls->generate('unishare_calendar', ['date' => $date]), Response::HTTP_SEE_OTHER);
+        return new RedirectResponse(
+            $this->urls->generate('unishare_calendar', ['date' => $date]),
+            Response::HTTP_SEE_OTHER,
+        );
     }
 
-    #[Route('/trajets/{id}/{action}', name: 'unishare_trip_action',
-        requirements: ['id' => '[1-9][0-9]{0,9}', 'action' => 'rejoindre|quitter|annuler'], methods: ['POST'])]
+    #[Route(
+        '/trajets/{id}/{action}',
+        name: 'unishare_trip_action',
+        requirements: ['id' => '[1-9][0-9]{0,9}', 'action' => 'rejoindre|quitter|annuler'],
+        methods: ['POST'],
+    )]
     public function action(Request $request, int $id, string $action): Response
     {
-        $this->checkCsrf($request, 'trip_'.$action.'_'.$id);
+        $this->checkCsrf($request, 'trip_' . $action . '_' . $id);
         try {
             $userId = $this->user()->getId();
-            $changed = $action === 'annuler' ? $this->rides->cancel($userId, $id)
-                : $this->rides->changeReservation($userId, $id, $action === 'rejoindre');
-            $request->getSession()->getFlashBag()->add('ride_success', $changed ? 'Votre trajet a été mis à jour.' : 'Le trajet est déjà dans cet état.');
+            $changed =
+                $action === 'annuler'
+                    ? $this->rides->cancel($userId, $id)
+                    : $this->rides->changeReservation($userId, $id, $action === 'rejoindre');
+            $request
+                ->getSession()
+                ->getFlashBag()
+                ->add(
+                    'ride_success',
+                    $changed ? 'Votre trajet a été mis à jour.' : 'Le trajet est déjà dans cet état.',
+                );
         } catch (\DomainException $exception) {
             $request->getSession()->getFlashBag()->add('ride_error', $exception->getMessage());
         }
@@ -178,7 +224,7 @@ final class RideController
     private function user(): User
     {
         $user = $this->security->getUser();
-        if (!$user instanceof User) {
+        if (!($user instanceof User)) {
             throw new AccessDeniedHttpException();
         }
 

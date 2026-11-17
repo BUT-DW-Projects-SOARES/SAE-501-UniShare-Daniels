@@ -4,102 +4,144 @@
 {% block title %}Utilisateurs · Administration · UniShare{% endblock %}
 
 {% macro action(user, action, label) %}
-  <form action="{{ path('unishare_admin_user_action', {id: user.id, action: action}) }}" method="post">
+<form action="{{ path('unishare_admin_user_action', {id: user.id, action: action}) }}" method="post">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_user_' ~ action ~ '_' ~ user.id) }}">
     <button type="submit" class="outline">{{ label }}</button>
-  </form>
+</form>
 {% endmacro %}
 
 {% block admin_body %}
-  <h2>Utilisateurs</h2>
-  <form class="admin-filters" action="{{ path('unishare_admin_users') }}" method="get">
-    <label>Nom ou adresse e-mail <input type="search" name="q" value="{{ query }}" maxlength="160"></label>
-    <label>Statut
-      <select name="statut">
-        <option value="">Tous</option>
-        {% for value, label in {a_approuver: 'À approuver', actif: 'Actif', suspendu: 'Suspendu', supprime: 'Supprimé', email: 'E-mail à vérifier'} %}
-          <option value="{{ value }}"{% if status == value %} selected{% endif %}>{{ label }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <button type="submit" class="primary">Filtrer</button>
-  </form>
-  {% if listing.rows is empty %}
-    <p>Aucun utilisateur trouvé.</p>
-  {% else %}
-    <div class="admin-table-scroll" role="region" aria-label="Utilisateurs" tabindex="0">
-      <table class="admin-table">
-        <thead>
-          <tr><th scope="col">Nom</th><th scope="col">Rôle</th><th scope="col">Statut</th><th scope="col">Calendrier ADE</th><th scope="col">Actions</th></tr>
-        </thead>
-        <tbody>
-          {% set syncLabels = {en_attente: 'En attente', reussi: 'À jour', echec: 'Échec'} %}
-          {% for user in listing.rows %}
-            {% set admin = user.role == 'ROLE_ADMIN' %}
-            {% set active = user.email_verifie_le and user.approuve_le and not user.suspendu_le %}
-            <tr>
-              <th scope="row">{{ person(user.id, user.prenom ~ ' ' ~ user.nom, user.has_avatar) }}<span class="admin-secondary">{{ user.email }}</span></th>
-              <td>{{ admin ? 'Administrateur' : 'Enseignant' }}</td>
-              <td>
-                {% if user.anonymise_le %}Supprimé
-                {% elseif user.suspendu_le %}Suspendu
-                {% elseif not user.email_verifie_le %}E-mail à vérifier
-                {% elseif not user.approuve_le %}À approuver
-                {% else %}Actif{% endif %}
-              </td>
-              <td>
-                {{ syncLabels[user.statut_sync]|default('Non configuré') }}
-                {% if user.derniere_reussite_le %}
-                  <span class="admin-secondary">{{ (user.derniere_reussite_le ~ ' UTC')|date('d/m/Y H:i', 'Europe/Paris') }}</span>
-                {% endif %}
-                <a class="outline link-button admin-calendar-button" href="{{ path('unishare_admin_user_calendar', {id: user.id}) }}">Consulter le planning</a>
-              </td>
-              <td>
-                <div class="admin-actions">
-                  {% if active and user.id != app.user.id %}
-                    <form action="{{ path('unishare_admin_user_reset', {id: user.id}) }}" method="post">
-                      <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_user_reset_' ~ user.id) }}">
-                      <button type="submit" class="outline" title="Envoyer un lien de réinitialisation">Réinitialiser</button>
-                    </form>
-                  {% endif %}
-                  {% if user.id != app.user.id and not user.anonymise_le %}
-                    <details>
-                      <summary class="outline">Supprimer</summary>
-                      <p>Le compte sera anonymisé. Cette action est définitive.</p>
-                      {{ _self.action(user, 'anonymiser', 'Confirmer la suppression') }}
-                    </details>
-                    {% if user.suspendu_le %}
-                      {{ _self.action(user, 'reactiver', 'Réactiver') }}
-                    {% else %}
-                      {% if user.email_verifie_le and not user.approuve_le %}
-                        {{ _self.action(user, 'approuver', 'Approuver') }}
-                      {% endif %}
-                      <details>
-                        <summary class="outline">Suspendre</summary>
-                        {{ _self.action(user, 'suspendre', 'Confirmer la suspension') }}
-                      </details>
-                    {% endif %}
-                    {% if admin %}
-                      <details>
-                        <summary class="outline">Retirer le rôle admin</summary>
-                        {{ _self.action(user, 'retrograder', 'Confirmer le changement') }}
-                      </details>
-                    {% elseif active %}
-                      <details>
-                        <summary class="outline">Nommer admin</summary>
-                        {{ _self.action(user, 'promouvoir', 'Confirmer le changement') }}
-                      </details>
-                    {% endif %}
-                  {% else %}
-                    <span>{{ user.anonymise_le ? 'Compte supprimé' : 'Votre compte' }}</span>
-                  {% endif %}
-                </div>
-              </td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  {% endif %}
-  {% include 'admin/_pagination.html.twig' %}
+    <h2>Utilisateurs</h2>
+    <form class="admin-filters" action="{{ path('unishare_admin_users') }}" method="get">
+        <label>Nom ou adresse e-mail <input type="search" name="q" value="{{ query }}" maxlength="160"></label>
+        <label
+            >Statut
+            <select name="statut">
+                <option value="">Tous</option>
+                {% for value, label in {a_approuver: 'À approuver', actif: 'Actif', suspendu: 'Suspendu', supprime: 'Supprimé', email: 'E-mail à vérifier'} %}
+                    <option
+                        value="{{ value }}"
+                        {% if status == value %}
+                            selected
+                        {% endif %}
+                    >
+                        {{ label }}
+                    </option>
+                {% endfor %}
+            </select>
+        </label>
+        <button type="submit" class="primary">Filtrer</button>
+    </form>
+    {% if listing.rows is empty %}
+        <p>Aucun utilisateur trouvé.</p>
+    {% else %}
+        <div class="admin-table-scroll" role="region" aria-label="Utilisateurs" tabindex="0">
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Nom</th>
+                        <th scope="col">Rôle</th>
+                        <th scope="col">Statut</th>
+                        <th scope="col">Calendrier ADE</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% set syncLabels = {en_attente: 'En attente', reussi: 'À jour', echec: 'Échec'} %}
+                    {% for user in listing.rows %}
+                        {% set admin = user.role == 'ROLE_ADMIN' %}
+                        {% set active = user.email_verifie_le and user.approuve_le and not user.suspendu_le %}
+                        <tr>
+                            <th scope="row">
+                                {{ person(user.id, user.prenom ~ ' ' ~ user.nom, user.has_avatar) -}}
+                                <span class="admin-secondary">{{ user.email }}</span>
+                            </th>
+                            <td>{{ admin ? 'Administrateur' : 'Enseignant' }}</td>
+                            <td>
+                                {% if user.anonymise_le -%}
+                                    Supprimé
+                                {% elseif user.suspendu_le -%}
+                                    Suspendu
+                                {% elseif not user.email_verifie_le -%}
+                                    E-mail à vérifier
+                                {% elseif not user.approuve_le -%}
+                                    À approuver
+                                {% else -%}
+                                    Actif
+                                {%- endif %}
+                            </td>
+                            <td>
+                                {{ syncLabels[user.statut_sync]|default('Non configuré') }}
+                                {% if user.derniere_reussite_le %}
+                                    <span class="admin-secondary">
+                                        {{- (user.derniere_reussite_le ~ ' UTC')|date('d/m/Y H:i', 'Europe/Paris') -}}
+                                    </span>
+                                {% endif %}
+                                <a
+                                    class="outline link-button admin-calendar-button"
+                                    href="{{ path('unishare_admin_user_calendar', {id: user.id}) }}"
+                                    >Consulter le planning</a
+                                >
+                            </td>
+                            <td>
+                                <div class="admin-actions">
+                                    {% if active and user.id != app.user.id %}
+                                        <form
+                                            action="{{ path('unishare_admin_user_reset', {id: user.id}) }}"
+                                            method="post"
+                                        >
+                                            <input
+                                                type="hidden"
+                                                name="_csrf_token"
+                                                value="{{ csrf_token('admin_user_reset_' ~ user.id) }}"
+                                            >
+                                            <button
+                                                type="submit"
+                                                class="outline"
+                                                title="Envoyer un lien de réinitialisation"
+                                            >
+                                                Réinitialiser
+                                            </button>
+                                        </form>
+                                    {% endif %}
+                                    {% if user.id != app.user.id and not user.anonymise_le %}
+                                        <details>
+                                            <summary class="outline">Supprimer</summary>
+                                            <p>Le compte sera anonymisé. Cette action est définitive.</p>
+                                            {{ _self.action(user, 'anonymiser', 'Confirmer la suppression') }}
+                                        </details>
+                                        {% if user.suspendu_le %}
+                                            {{ _self.action(user, 'reactiver', 'Réactiver') }}
+                                        {% else %}
+                                            {% if user.email_verifie_le and not user.approuve_le %}
+                                                {{ _self.action(user, 'approuver', 'Approuver') }}
+                                            {% endif %}
+                                            <details>
+                                                <summary class="outline">Suspendre</summary>
+                                                {{ _self.action(user, 'suspendre', 'Confirmer la suspension') }}
+                                            </details>
+                                        {% endif %}
+                                        {% if admin %}
+                                            <details>
+                                                <summary class="outline">Retirer le rôle admin</summary>
+                                                {{ _self.action(user, 'retrograder', 'Confirmer le changement') }}
+                                            </details>
+                                        {% elseif active %}
+                                            <details>
+                                                <summary class="outline">Nommer admin</summary>
+                                                {{ _self.action(user, 'promouvoir', 'Confirmer le changement') }}
+                                            </details>
+                                        {% endif %}
+                                    {% else %}
+                                        <span>{{ user.anonymise_le ? 'Compte supprimé' : 'Votre compte' }}</span>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+    {% include 'admin/_pagination.html.twig' %}
 {% endblock %}

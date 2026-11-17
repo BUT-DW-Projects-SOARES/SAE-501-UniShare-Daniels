@@ -16,8 +16,8 @@ final class NotificationTest extends TestCase
         $database = $kernel->getContainer()->get('doctrine')->getConnection();
         self::assertStringEndsWith('_test', (string) $database->fetchOne('SELECT DATABASE()'));
 
-        $email = 'notification.'.bin2hex(random_bytes(8)).'@example.invalid';
-        $otherEmail = 'other.'.$email;
+        $email = 'notification.' . bin2hex(random_bytes(8)) . '@example.invalid';
+        $otherEmail = 'other.' . $email;
 
         try {
             $user = $this->insertTeacher($database, $email);
@@ -28,17 +28,28 @@ final class NotificationTest extends TestCase
 
             $browser = new KernelBrowser($kernel);
             $login = $browser->request('GET', '/connexion');
-            $browser->submit($login->filterXPath('//form[@id="login-form"]')->form([
-                'email' => $email,
-                'password' => 'test-password',
-            ]));
+            $browser->submit(
+                $login->filterXPath('//form[@id="login-form"]')->form([
+                    'email' => $email,
+                    'password' => 'test-password',
+                ]),
+            );
             self::assertSame(302, $browser->getResponse()->getStatusCode());
 
             $list = $browser->request('GET', '/notifications');
             self::assertSame(200, $browser->getResponse()->getStatusCode());
-            self::assertCount(3, $list->filterXPath('//a[contains(concat(" ", normalize-space(@class), " "), " notification-link ")]'));
-            self::assertSame('Notifications (1 non lue)', $list->filterXPath('//a[contains(@class, "notification-link-desktop")]')->attr('aria-label'));
-            self::assertStringContainsString('Un covoiturage a été annulé.', $list->filterXPath('//ul[@class="notification-list"]')->text());
+            self::assertCount(
+                3,
+                $list->filterXPath('//a[contains(concat(" ", normalize-space(@class), " "), " notification-link ")]'),
+            );
+            self::assertSame(
+                'Notifications (1 non lue)',
+                $list->filterXPath('//a[contains(@class, "notification-link-desktop")]')->attr('aria-label'),
+            );
+            self::assertStringContainsString(
+                'Un covoiturage a été annulé.',
+                $list->filterXPath('//ul[@class="notification-list"]')->text(),
+            );
             self::assertStringNotContainsString('Notification privée', $browser->getResponse()->getContent());
 
             $read = $list->filterXPath(sprintf('//form[@action="/notifications/%d/lue"]', $ownId))->form();

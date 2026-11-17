@@ -27,7 +27,7 @@ final class ThemeTest extends WebTestCase
         $client = self::createClient();
         $db = self::getContainer()->get('doctrine')->getConnection();
         self::assertStringEndsWith('_test', (string) $db->fetchOne('SELECT DATABASE()'));
-        $email = bin2hex(random_bytes(8)).'@example.invalid';
+        $email = bin2hex(random_bytes(8)) . '@example.invalid';
         $db->insert('utilisateur', [
             'email' => $email,
             'prenom' => 'Camille',
@@ -40,11 +40,16 @@ final class ThemeTest extends WebTestCase
         ]);
         try {
             $page = $client->request('GET', '/connexion');
-            $client->submit($page->filter('#login-form')->form(['email' => $email, 'password' => 'theme-test-password']));
+            $client->submit(
+                $page->filter('#login-form')->form(['email' => $email, 'password' => 'theme-test-password']),
+            );
             $page = $client->request('GET', '/compte');
             $client->submit($page->filter('.desktop-nav .theme-form')->form(['target' => '//example.invalid']));
             self::assertResponseRedirects('/', 303);
-            self::assertSame('sombre', $db->fetchOne('SELECT theme_preference FROM utilisateur WHERE email = ?', [$email]));
+            self::assertSame(
+                'sombre',
+                $db->fetchOne('SELECT theme_preference FROM utilisateur WHERE email = ?', [$email]),
+            );
             $client->followRedirect();
             self::assertSelectorExists('body[data-theme="sombre"]');
             self::assertSelectorExists('.main-menu .theme-form');

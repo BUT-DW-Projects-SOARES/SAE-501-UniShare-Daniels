@@ -1,0 +1,13 @@
+{
+    "name": "unishare",
+    "private": true,
+    "scripts": {
+        "format": "prettier --write src config deploy tests migrations templates assets/js assets/styles composer.json package.json .prettierrc.json .vscode/settings.json .gitlab-ci.yml --ignore-unknown",
+        "format:check": "prettier --check src config deploy tests migrations templates assets/js assets/styles composer.json package.json .prettierrc.json .vscode/settings.json .gitlab-ci.yml --ignore-unknown"
+    },
+    "devDependencies": {
+        "@destination/prettier-plugin-twig": "3.1.0",
+        "@prettier/plugin-php": "0.26.0",
+        "prettier": "3.10.1"
+    }
+}

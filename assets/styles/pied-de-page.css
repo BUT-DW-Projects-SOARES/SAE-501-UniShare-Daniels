@@ -1,130 +1,130 @@
 .site-footer {
-  background: white;
-  color: var(--ink);
+    background: white;
+    color: var(--ink);
 }
 .site-footer a {
-  color: var(--blue);
+    color: var(--blue);
 }
 .footer-toolbar {
-  border-block: 1px solid var(--blue-line);
+    border-block: 1px solid var(--blue-line);
 }
 .footer-tools {
-  display: flex;
-  justify-content: flex-end;
-  flex-wrap: wrap;
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
 }
 .footer-share {
-  position: relative;
+    position: relative;
 }
 .footer-share summary {
-  display: flex;
-  align-items: center;
-  min-height: 32px;
-  padding: 0 0 0 10px;
-  border-inline: 1px solid var(--blue-line);
-  gap: 8px;
-  font-weight: 400;
-  list-style: none;
-  cursor: pointer;
+    display: flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 0 0 0 10px;
+    border-inline: 1px solid var(--blue-line);
+    gap: 8px;
+    font-weight: 400;
+    list-style: none;
+    cursor: pointer;
 }
 .footer-share summary::-webkit-details-marker {
-  display: none;
+    display: none;
 }
 .footer-tool-icon {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  background: var(--blue-web);
-  color: white;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    background: var(--blue-web);
+    color: white;
 }
 .footer-share-panel {
-  position: absolute;
-  z-index: 4;
-  inset-inline-end: 0;
-  width: min(240px, 85vw);
-  padding: 12px;
-  border: 1px solid var(--blue-line);
-  background: white;
+    position: absolute;
+    z-index: 4;
+    inset-inline-end: 0;
+    width: min(240px, 85vw);
+    padding: 12px;
+    border: 1px solid var(--blue-line);
+    background: white;
 }
 .footer-share-panel input {
-  width: 100%;
-  margin-block: 4px 8px;
+    width: 100%;
+    margin-block: 4px 8px;
 }
 .footer-share-panel [role='status'] {
-  display: block;
-  font-size: 0.875rem;
+    display: block;
+    font-size: 0.875rem;
 }
 .footer-content {
-  display: flex;
-  align-items: center;
-  gap: clamp(16px, 4vw, 48px);
-  padding-block: clamp(20px, 3vw, 42px);
+    display: flex;
+    align-items: center;
+    gap: clamp(16px, 4vw, 48px);
+    padding-block: clamp(20px, 3vw, 42px);
 }
 .footer-emblem {
-  align-self: stretch;
-  display: grid;
-  place-items: center;
-  padding-inline-end: clamp(16px, 4vw, 48px);
-  border-inline-end: 1px solid var(--blue-line);
+    align-self: stretch;
+    display: grid;
+    place-items: center;
+    padding-inline-end: clamp(16px, 4vw, 48px);
+    border-inline-end: 1px solid var(--blue-line);
 }
 .footer-emblem img {
-  display: block;
+    display: block;
 }
 .footer-info address {
-  font-style: normal;
-  line-height: 1.4;
+    font-style: normal;
+    line-height: 1.4;
 }
 .footer-info p {
-  margin: 14px 0 4px;
+    margin: 14px 0 4px;
 }
 .footer-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 12px;
 }
 .footer-top {
-  position: fixed;
-  inset: auto 30px 30px auto;
-  z-index: 8;
-  width: 52px;
-  height: 52px;
-  border-color: var(--blue-line);
-  background: white;
-  color: var(--ink);
-  font-size: 1.5rem;
-  transition:
-    opacity 0.3s ease,
-    visibility 0.3s,
-    background-color 0.3s ease,
-    color 0.3s ease;
+    position: fixed;
+    inset: auto 30px 30px auto;
+    z-index: 8;
+    width: 52px;
+    height: 52px;
+    border-color: var(--blue-line);
+    background: white;
+    color: var(--ink);
+    font-size: 1.5rem;
+    transition:
+        opacity 0.3s ease,
+        visibility 0.3s,
+        background-color 0.3s ease,
+        color 0.3s ease;
 }
 .footer-top[aria-hidden='true'] {
-  opacity: 0;
-  visibility: hidden;
+    opacity: 0;
+    visibility: hidden;
 }
 .footer-top:is(:hover, :focus-visible) {
-  background: var(--blue-web);
-  color: white;
+    background: var(--blue-web);
+    color: white;
 }
 .info-links li + li {
-  margin-top: 0.5rem;
+    margin-top: 0.5rem;
 }
 @media (max-width: 600px) {
-  .footer-tools {
-    justify-content: flex-start;
-  }
-  .footer-share-panel {
-    inset-inline: 0 auto;
-  }
-  .footer-content {
-    display: grid;
-  }
-  .footer-emblem {
-    grid-column: 1 / -1;
-    justify-items: start;
-    border-inline-end: 0;
-    border-bottom: 1px solid var(--blue-line);
-    padding: 0 0 16px;
-  }
+    .footer-tools {
+        justify-content: flex-start;
+    }
+    .footer-share-panel {
+        inset-inline: 0 auto;
+    }
+    .footer-content {
+        display: grid;
+    }
+    .footer-emblem {
+        grid-column: 1 / -1;
+        justify-items: start;
+        border-inline-end: 0;
+        border-bottom: 1px solid var(--blue-line);
+        padding: 0 0 16px;
+    }
 }

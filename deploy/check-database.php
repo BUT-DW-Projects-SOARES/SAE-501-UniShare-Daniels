@@ -2,7 +2,7 @@
 
 use App\Kernel;
 
-require dirname(__DIR__).'/config/bootstrap.php';
+require dirname(__DIR__) . '/config/bootstrap.php';
 
 try {
     $kernel = new Kernel('prod', false);

@@ -6,9 +6,7 @@ use Doctrine\DBAL\Connection;
 
 final class NotificationService
 {
-    public function __construct(private readonly Connection $connection)
-    {
-    }
+    public function __construct(private readonly Connection $connection) {}
 
     public function publish(int $userId, string $type, string $message, ?int $actorId = null): void
     {

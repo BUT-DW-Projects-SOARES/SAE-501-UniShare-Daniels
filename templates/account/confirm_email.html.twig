@@ -1,15 +1,19 @@
 {% extends 'base.html.twig' %}
 {% block title %}Confirmer mon adresse · UniShare{% endblock %}
 {% block content %}
-  <section class="auth-page">
-    <div class="intro"><h1>Confirmer votre nouvelle adresse</h1></div>
-    <div class="panel">
-      {% if error %}<p role="alert" class="auth-error">Le lien est expiré ou ne correspond pas à votre compte. Demandez un nouveau lien dans Mon compte.</p>{% endif %}
-      <p>Après confirmation, reconnectez-vous avec votre nouvelle adresse e-mail.</p>
-      <form method="post" data-turbo="false" action="{{ path('unishare_account_email', {token: token}) }}">
-        <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_email_' ~ token) }}">
-        <button type="submit" class="primary">Confirmer ma nouvelle adresse</button>
-      </form>
-    </div>
-  </section>
+    <section class="auth-page">
+        <div class="intro"><h1>Confirmer votre nouvelle adresse</h1></div>
+        <div class="panel">
+            {% if error %}
+                <p role="alert" class="auth-error">
+                    Le lien est expiré ou ne correspond pas à votre compte. Demandez un nouveau lien dans Mon compte.
+                </p>
+            {% endif %}
+            <p>Après confirmation, reconnectez-vous avec votre nouvelle adresse e-mail.</p>
+            <form method="post" data-turbo="false" action="{{ path('unishare_account_email', {token: token}) }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_email_' ~ token) }}">
+                <button type="submit" class="primary">Confirmer ma nouvelle adresse</button>
+            </form>
+        </div>
+    </section>
 {% endblock %}

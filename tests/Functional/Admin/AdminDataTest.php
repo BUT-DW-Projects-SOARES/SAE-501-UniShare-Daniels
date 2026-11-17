@@ -26,7 +26,10 @@ final class AdminDataTest extends TestCase
         $notifications->publish($recipient, 'reservation', 'Ancien Nom a rejoint le trajet retour.', $otherActor);
         $this->connection->update('utilisateur', ['prenom' => 'Nouveau', 'nom' => 'Nom'], ['id' => $actor]);
         $this->admin->changeUser($admin, $actor, 'anonymiser');
-        $rows = $this->connection->fetchAllAssociative('SELECT contenu, acteur_id FROM notification WHERE utilisateur_id = ? ORDER BY id', [$recipient]);
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT contenu, acteur_id FROM notification WHERE utilisateur_id = ? ORDER BY id',
+            [$recipient],
+        );
         self::assertSame('Un enseignant a rejoint votre covoiturage.', $rows[0]['contenu']);
         self::assertNull($rows[0]['acteur_id']);
         self::assertSame('Ancien Nom a rejoint le trajet retour.', $rows[1]['contenu']);
@@ -111,7 +114,10 @@ final class AdminDataTest extends TestCase
         self::assertTrue($this->admin->cancelTrip($tripId));
         self::assertFalse($this->admin->cancelTrip($tripId));
         self::assertSame('annule', $this->connection->fetchOne('SELECT statut FROM trajet WHERE id = ?', [$tripId]));
-        $reservation = $this->connection->fetchAssociative('SELECT statut, annule_le FROM reservation WHERE trajet_id = ?', [$tripId]);
+        $reservation = $this->connection->fetchAssociative(
+            'SELECT statut, annule_le FROM reservation WHERE trajet_id = ?',
+            [$tripId],
+        );
         self::assertSame('annulee', $reservation['statut']);
         self::assertNotNull($reservation['annule_le']);
 
@@ -153,7 +159,10 @@ final class AdminDataTest extends TestCase
         self::assertNotNull($user['anonymise_le']);
         self::assertNotNull($user['suspendu_le']);
         self::assertNull($user['ade_identifiant']);
-        self::assertSame($teacherId, (int) $this->connection->fetchOne('SELECT conducteur_id FROM trajet WHERE id = ?', [$tripId]));
+        self::assertSame(
+            $teacherId,
+            (int) $this->connection->fetchOne('SELECT conducteur_id FROM trajet WHERE id = ?', [$tripId]),
+        );
 
         $this->expectException(AdminOperationException::class);
         $this->admin->changeUser($adminId, $teacherId, 'reactiver');
@@ -204,14 +213,50 @@ final class AdminDataTest extends TestCase
 
         self::assertTrue($this->admin->changeUser($admin, $target, 'anonymiser'));
         self::assertSame('annule', $this->admin->crew($driven)['trip']['statut']);
-        self::assertSame('annulee', $this->connection->fetchOne('SELECT statut FROM reservation WHERE trajet_id = ? AND passager_id = ?', [$driven, $passenger]));
+        self::assertSame(
+            'annulee',
+            $this->connection->fetchOne('SELECT statut FROM reservation WHERE trajet_id = ? AND passager_id = ?', [
+                $driven,
+                $passenger,
+            ]),
+        );
         self::assertSame('ouvert', $this->admin->crew($other)['trip']['statut']);
-        self::assertSame('annulee', $this->connection->fetchOne('SELECT statut FROM reservation WHERE trajet_id = ? AND passager_id = ?', [$other, $target]));
-        self::assertSame(0, (int) $this->connection->fetchOne("SELECT COUNT(*) FROM reservation WHERE trajet_id = ? AND statut = 'active'", [$other]));
+        self::assertSame(
+            'annulee',
+            $this->connection->fetchOne('SELECT statut FROM reservation WHERE trajet_id = ? AND passager_id = ?', [
+                $other,
+                $target,
+            ]),
+        );
+        self::assertSame(
+            0,
+            (int) $this->connection->fetchOne(
+                "SELECT COUNT(*) FROM reservation WHERE trajet_id = ? AND statut = 'active'",
+                [$other],
+            ),
+        );
         self::assertSame('ouvert', $this->admin->crew($history)['trip']['statut']);
-        self::assertSame('active', $this->connection->fetchOne('SELECT statut FROM reservation WHERE trajet_id = ? AND passager_id = ?', [$history, $passenger]));
-        self::assertSame(1, (int) $this->connection->fetchOne("SELECT COUNT(*) FROM notification WHERE utilisateur_id = ? AND type = 'trajet_annule'", [$passenger]));
-        self::assertSame(1, (int) $this->connection->fetchOne("SELECT COUNT(*) FROM notification WHERE utilisateur_id = ? AND type = 'reservation_annulee'", [$driver]));
+        self::assertSame(
+            'active',
+            $this->connection->fetchOne('SELECT statut FROM reservation WHERE trajet_id = ? AND passager_id = ?', [
+                $history,
+                $passenger,
+            ]),
+        );
+        self::assertSame(
+            1,
+            (int) $this->connection->fetchOne(
+                "SELECT COUNT(*) FROM notification WHERE utilisateur_id = ? AND type = 'trajet_annule'",
+                [$passenger],
+            ),
+        );
+        self::assertSame(
+            1,
+            (int) $this->connection->fetchOne(
+                "SELECT COUNT(*) FROM notification WHERE utilisateur_id = ? AND type = 'reservation_annulee'",
+                [$driver],
+            ),
+        );
     }
 
     public function testTripEditRejectsDriverConflictWithoutMutatingTrip(): void
@@ -225,7 +270,13 @@ final class AdminDataTest extends TestCase
             self::fail('A driver cannot have two active trips in the same direction on the same day.');
         } catch (AdminOperationException) {
             self::assertSame('2027-01-05', $this->admin->crew($first)['trip']['date_locale']);
-            self::assertSame(0, (int) $this->connection->fetchOne("SELECT COUNT(*) FROM notification WHERE utilisateur_id = ? AND type = 'trajet_modifie'", [$driver]));
+            self::assertSame(
+                0,
+                (int) $this->connection->fetchOne(
+                    "SELECT COUNT(*) FROM notification WHERE utilisateur_id = ? AND type = 'trajet_modifie'",
+                    [$driver],
+                ),
+            );
         }
     }
 
@@ -246,8 +297,12 @@ final class AdminDataTest extends TestCase
     private function insertTrip(int $driver, string $date): int
     {
         $this->connection->insert('trajet', [
-            'conducteur_id' => $driver, 'date_locale' => $date, 'sens' => 'aller',
-            'heure_depart' => '07:30:00', 'capacite' => 3, 'statut' => 'ouvert',
+            'conducteur_id' => $driver,
+            'date_locale' => $date,
+            'sens' => 'aller',
+            'heure_depart' => '07:30:00',
+            'capacite' => 3,
+            'statut' => 'ouvert',
         ]);
 
         return (int) $this->connection->lastInsertId();
@@ -256,15 +311,17 @@ final class AdminDataTest extends TestCase
     private function insertBooking(int $trip, int $passenger): void
     {
         $this->connection->insert('reservation', [
-            'trajet_id' => $trip, 'passager_id' => $passenger,
-            'statut' => 'active', 'reserve_le' => gmdate('Y-m-d H:i:s'),
+            'trajet_id' => $trip,
+            'passager_id' => $passenger,
+            'statut' => 'active',
+            'reserve_le' => gmdate('Y-m-d H:i:s'),
         ]);
     }
 
     private function insertUser(string $role, bool $active): int
     {
         $this->connection->insert('utilisateur', [
-            'email' => bin2hex(random_bytes(8)).'@example.invalid',
+            'email' => bin2hex(random_bytes(8)) . '@example.invalid',
             'prenom' => 'Camille',
             'nom' => 'Test',
             'mot_de_passe_hash' => password_hash('test-fixture', PASSWORD_DEFAULT),
@@ -279,6 +336,9 @@ final class AdminDataTest extends TestCase
 
     private function account(int $id): array
     {
-        return $this->connection->fetchAssociative('SELECT role, approuve_le, suspendu_le FROM utilisateur WHERE id = ?', [$id]);
+        return $this->connection->fetchAssociative(
+            'SELECT role, approuve_le, suspendu_le FROM utilisateur WHERE id = ?',
+            [$id],
+        );
     }
 }

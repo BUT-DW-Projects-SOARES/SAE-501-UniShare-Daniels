@@ -21,7 +21,7 @@ final class Version20261117160000 extends AbstractMigration
 
     public function up(Schema $schema): void
     {
-        $this->addSql("ALTER TABLE utilisateur ADD theme_preference VARCHAR(10) DEFAULT NULL");
+        $this->addSql('ALTER TABLE utilisateur ADD theme_preference VARCHAR(10) DEFAULT NULL');
     }
 
     public function down(Schema $schema): void

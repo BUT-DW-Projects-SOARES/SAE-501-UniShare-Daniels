@@ -43,7 +43,9 @@ final class SeedUsersCommandTest extends TestCase
         $command = new CommandTester(new SeedUsersCommand($this->database, 'prod', $teacherPassword, $adminPassword));
 
         self::assertSame(Command::SUCCESS, $command->execute([]));
-        $rows = $this->database->fetchAllAssociative('SELECT email, role, mot_de_passe_hash, email_verifie_le, approuve_le FROM utilisateur ORDER BY email');
+        $rows = $this->database->fetchAllAssociative(
+            'SELECT email, role, mot_de_passe_hash, email_verifie_le, approuve_le FROM utilisateur ORDER BY email',
+        );
         self::assertCount(3, $rows);
         foreach ($rows as $row) {
             $expectedPassword = $row['role'] === 'ROLE_ADMIN' ? $adminPassword : $teacherPassword;
@@ -55,12 +57,22 @@ final class SeedUsersCommandTest extends TestCase
 
         $existingHashes = $this->database->fetchAllKeyValue('SELECT email, mot_de_passe_hash FROM utilisateur');
         self::assertSame(Command::SUCCESS, $command->execute([]));
-        self::assertSame($existingHashes, $this->database->fetchAllKeyValue('SELECT email, mot_de_passe_hash FROM utilisateur'));
+        self::assertSame(
+            $existingHashes,
+            $this->database->fetchAllKeyValue('SELECT email, mot_de_passe_hash FROM utilisateur'),
+        );
 
         $personalPassword = password_hash('fixture-user-chosen-password', PASSWORD_DEFAULT);
-        $this->database->update('utilisateur', ['mot_de_passe_hash' => $personalPassword], ['email' => 'admin@sae501.fr']);
+        $this->database->update(
+            'utilisateur',
+            ['mot_de_passe_hash' => $personalPassword],
+            ['email' => 'admin@sae501.fr'],
+        );
         self::assertSame(Command::SUCCESS, $command->execute([]));
-        self::assertSame($personalPassword, $this->database->fetchOne('SELECT mot_de_passe_hash FROM utilisateur WHERE email = ?', ['admin@sae501.fr']));
+        self::assertSame(
+            $personalPassword,
+            $this->database->fetchOne('SELECT mot_de_passe_hash FROM utilisateur WHERE email = ?', ['admin@sae501.fr']),
+        );
     }
 
     public function testProductionUpgradesTheLegacyDemonstrationPassword(): void
@@ -69,18 +81,28 @@ final class SeedUsersCommandTest extends TestCase
         self::assertSame(Command::SUCCESS, $local->execute([]));
         $teacherPassword = 'fixture-production-teacher-password';
         $adminPassword = 'fixture-production-administrator-password';
-        $production = new CommandTester(new SeedUsersCommand($this->database, 'prod', $teacherPassword, $adminPassword));
+        $production = new CommandTester(
+            new SeedUsersCommand($this->database, 'prod', $teacherPassword, $adminPassword),
+        );
         self::assertSame(Command::SUCCESS, $production->execute([]));
 
         foreach ($this->database->fetchAllAssociative('SELECT role, mot_de_passe_hash FROM utilisateur') as $row) {
-            self::assertTrue(password_verify($row['role'] === 'ROLE_ADMIN' ? $adminPassword : $teacherPassword, $row['mot_de_passe_hash']));
+            self::assertTrue(
+                password_verify(
+                    $row['role'] === 'ROLE_ADMIN' ? $adminPassword : $teacherPassword,
+                    $row['mot_de_passe_hash'],
+                ),
+            );
             self::assertFalse(password_verify('demo1234', $row['mot_de_passe_hash']));
         }
     }
 
     public function testProductionRefusesSharedOrMissingPasswordsBeforeInsertion(): void
     {
-        foreach ([['', ''], ['fixture-shared-production-password', 'fixture-shared-production-password']] as [$teacher, $admin]) {
+        foreach (
+            [['', ''], ['fixture-shared-production-password', 'fixture-shared-production-password']]
+            as [$teacher, $admin]
+        ) {
             $command = new CommandTester(new SeedUsersCommand($this->database, 'prod', $teacher, $admin));
             self::assertSame(Command::FAILURE, $command->execute([]));
             self::assertSame(0, (int) $this->database->fetchOne('SELECT COUNT(*) FROM utilisateur'));
