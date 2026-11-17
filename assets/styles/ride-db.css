@@ -119,6 +119,13 @@
 .ride-actions > form > button {
   width: 100%;
 }
+.ride-day-list .ride-actions {
+  flex-direction: column;
+  align-items: stretch;
+}
+.ride-day-list .ride-actions > * {
+  width: 100%;
+}
 .calendar-ride-details summary {
   padding: 8px 4px;
   color: var(--blue);
