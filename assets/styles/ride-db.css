@@ -3,7 +3,7 @@
     align-items: center;
     justify-content: center;
     gap: 12px;
-    padding: 16px;
+    padding: var(--frame-space);
 }
 .ride-day-selector form {
     display: flex;
@@ -24,9 +24,9 @@
 }
 .ride-db-card,
 .ride-presence {
-    padding: 16px;
+    padding: var(--frame-space);
     border: 1px solid var(--line);
-    background: white;
+    background: var(--surface);
 }
 .ride-db-card h3,
 .ride-presence h3 {
@@ -81,7 +81,7 @@
     display: flex;
     justify-content: space-between;
     margin-top: 4px;
-    font-size: 0.75rem;
+    font-size: var(--small-text-size);
 }
 .ride-block-times {
     display: flex;
@@ -201,7 +201,7 @@
     margin-top: 4px;
     padding: 6px 8px;
     border: 1px solid var(--line);
-    background: white;
+    background: var(--surface);
     font: inherit;
 }
 
@@ -214,7 +214,7 @@
 
 .presence-block-times {
     margin: 4px 0 0;
-    font-size: 0.8125rem;
+    font-size: var(--small-text-size);
     color: var(--muted);
 }
 

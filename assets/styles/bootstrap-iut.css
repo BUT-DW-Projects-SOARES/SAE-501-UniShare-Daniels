@@ -17,7 +17,7 @@ h4,
 h5,
 h6 {
     margin-block: 1.33em;
-    font-size: 1em;
+    font-size: var(--small-text-size);
     line-height: inherit;
 }
 p,

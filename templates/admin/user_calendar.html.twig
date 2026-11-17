@@ -1,10 +1,8 @@
 {% extends 'admin/base.html.twig' %}
+{% from 'partials/_headings.html.twig' import section %}
 {% block title %}Planning utilisateur · Administration · UniShare{% endblock %}
 {% block admin_body %}
-    <h2>
-        Planning de {{ calendarUser.prenom }}
-        {{ calendarUser.nom }}
-    </h2>
+    {{ section('Planning de ' ~ calendarUser.prenom ~ ' ' ~ calendarUser.nom, 'Consultez les créneaux importés et l’état de synchronisation du calendrier ADE.') }}
     <p><a class="outline link-button" href="{{ path('unishare_admin_users') }}">Retour aux utilisateurs</a></p>
     <section class="admin-card">
         <p>Identifiant ADE : {{ calendarUser.ade_identifiant ?: 'Non renseigné' }}</p>

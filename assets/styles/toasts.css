@@ -20,7 +20,7 @@
     border: 1px solid var(--blue-web);
     border-inline-start-width: 5px;
     padding: 8px 8px 8px 14px;
-    background: white;
+    background: var(--surface);
     color: var(--ink);
     pointer-events: auto;
 }
@@ -60,7 +60,7 @@
     padding: 0;
     background: transparent;
     color: currentColor;
-    font-size: 1.6rem;
+    font-size: var(--text-size);
     cursor: pointer;
 }
 .toast-close:hover,

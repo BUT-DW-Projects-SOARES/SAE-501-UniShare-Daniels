@@ -10,6 +10,7 @@ body {
     accent-color: var(--app-accent, #22398e);
 }
 body[data-theme='sombre'] {
+    --surface: #2c313b;
     --joined-ink: #73c09b;
     --joined-bg: color-mix(in srgb, #00462e 35%, #2c313b);
     --joined-line: #73c09b;
@@ -69,7 +70,7 @@ body[data-theme='sombre'] .topbar-action {
     border-color: transparent;
 }
 body[data-theme='sombre'] .signature :is(.signature-row > *, .signature-university) {
-    background: white;
+    background: var(--surface);
     color: black;
 }
 body[data-theme='sombre']
@@ -95,6 +96,14 @@ body {
 body * {
     scrollbar-color: var(--blue) var(--canvas);
     scrollbar-width: thin;
+}
+html,
+body {
+    scrollbar-width: none;
+}
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+    display: none;
 }
 ::-webkit-scrollbar {
     width: 10px;

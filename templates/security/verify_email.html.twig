@@ -6,6 +6,9 @@
     <section class="auth-page">
         <div class="intro">
             <h1>{{ verified ? 'Adresse e-mail confirmée' : 'Confirmez votre adresse e-mail' }}</h1>
+            <p>
+                {{ verified ? 'Votre adresse est validée. Retrouvez les prochaines étapes ci-dessous.' : 'Validez votre adresse pour poursuivre votre inscription.' }}
+            </p>
         </div>
         <div class="panel">
             {% if verified %}

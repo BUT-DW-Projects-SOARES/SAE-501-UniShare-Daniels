@@ -4,6 +4,13 @@
     --page-title-size: 2.25rem;
     --section-title-size: 1.75rem;
     --subtitle-size: 1.125rem;
+    --text-size: 1.125rem;
+    --small-text-size: 1rem;
+    --layout-gap: 24px;
+    --page-space: 24px;
+    --control-padding: 10px 12px;
+    --cell-padding: 12px 15px;
+    --surface: #ffffff;
     --ink: #000000;
     --muted: #333332;
     --blue: #22398e;
@@ -43,7 +50,7 @@ body {
     flex-direction: column;
     min-height: 100vh;
     margin: 0;
-    font-size: 1.125rem;
+    font-size: var(--text-size);
 }
 main {
     flex: 1;
@@ -66,7 +73,7 @@ button,
     min-height: 44px;
     padding: 8px 14px;
     border: 1px solid var(--line);
-    background: white;
+    background: var(--surface);
     text-decoration: none;
     cursor: pointer;
 }
@@ -107,7 +114,7 @@ button,
     z-index: 2;
     margin: 8px;
     padding: 10px;
-    background: white;
+    background: var(--surface);
     transform: translateY(-150%);
 }
 .skip:focus {
@@ -116,12 +123,12 @@ button,
 .demo {
     margin: 16px 0 0;
     color: var(--muted);
-    font-size: 0.875rem;
+    font-size: var(--small-text-size);
 }
 .intro {
-    padding-block: 24px;
+    padding-block: var(--page-space);
 }
-.intro > :is(h1, h2, h3) + :is(p, .route, .lead) {
+.intro :is(h1, h2, h3) + :is(p, .route, .lead) {
     margin-block: var(--heading-gap) 0;
     font-family: 'Unistra A', sans-serif;
     font-size: var(--subtitle-size);
@@ -172,7 +179,7 @@ h3 {
 .panel {
     padding: var(--frame-space);
     border: 1px solid var(--line);
-    background: white;
+    background: var(--surface);
 }
 .panel {
     max-width: 670px;
@@ -212,5 +219,5 @@ input[type='number'] {
     border: 1px solid var(--line);
     border-radius: 0;
     padding: 8px 12px;
-    background: white;
+    background: var(--surface);
 }

@@ -5,10 +5,14 @@
 .admin-content,
 .admin-overview {
     display: grid;
-    gap: 16px;
+    gap: var(--layout-gap);
 }
 .admin-layout {
     align-items: start;
+    padding-block-start: var(--page-space);
+}
+.admin-heading {
+    padding: 0;
 }
 .admin-content {
     min-width: 0;
@@ -18,7 +22,7 @@
     grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
     align-items: stretch;
     border: 1px solid var(--blue-line);
-    background: white;
+    background: var(--surface);
 }
 .admin-nav a {
     display: flex;
@@ -27,11 +31,13 @@
     min-height: 56px;
     padding: 12px 16px;
     text-decoration: none;
+    color: var(--ink);
 }
 .admin-nav a:hover,
 .admin-nav a[aria-current='page'] {
     background: var(--pale);
     font-weight: 700;
+    color: var(--blue);
 }
 .admin-nav .admin-back {
     text-decoration: underline;
@@ -51,14 +57,14 @@
 .admin-card {
     padding: var(--frame-space);
     border: 1px solid var(--line);
-    background: white;
+    background: var(--surface);
 }
 .admin-card p {
     margin: 8px 0 0;
 }
 .admin-card .admin-count {
     color: var(--blue);
-    font-size: 1.75rem;
+    font-size: var(--text-size);
     font-weight: 700;
 }
 .admin-table-scroll {
@@ -67,7 +73,7 @@
 .admin-table {
     width: 100%;
     border-collapse: collapse;
-    background: white;
+    background: var(--surface);
 }
 .admin-table caption {
     padding-bottom: 8px;
@@ -76,7 +82,7 @@
 }
 .admin-table th,
 .admin-table td {
-    padding: 10px 12px;
+    padding: var(--cell-padding);
     border: 1px solid var(--line);
     text-align: start;
 }
@@ -126,7 +132,7 @@
     display: block;
     margin-top: 4px;
     color: var(--muted);
-    font-size: 0.9em;
+    font-size: var(--small-text-size);
     font-weight: normal;
 }
 .admin-actions {
@@ -215,7 +221,7 @@
     padding: 8px 12px;
     border: 1px solid var(--blue-web);
     color: var(--blue-web);
-    background: white;
+    background: var(--surface);
     font-weight: 700;
     white-space: nowrap;
     list-style: none;

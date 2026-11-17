@@ -1,7 +1,7 @@
 .calendar-date {
     margin-bottom: 16px;
     border: 1px solid var(--line);
-    background: white;
+    background: var(--surface);
 }
 .day-selector {
     display: grid;
@@ -17,7 +17,7 @@
     border-color: white;
     background: transparent;
     color: white;
-    font-size: 1.25rem;
+    font-size: var(--text-size);
 }
 .day-selector button:hover {
     background: var(--dark-blue);
@@ -29,7 +29,7 @@
     margin: 0;
     text-align: center;
     text-transform: capitalize;
-    font-size: clamp(1.125rem, 4vw, 1.25rem);
+    font-size: var(--text-size);
     font-weight: 700;
 }
 #date-options {
@@ -71,17 +71,18 @@
     width: 100%;
     box-sizing: border-box;
     border: 1px solid var(--line);
-    background: white;
+    background: var(--surface);
     padding: var(--frame-space);
 }
 .calendar-panel > h2 {
     margin-bottom: 12px;
 }
 .ride {
+    container-type: inline-size;
     margin: 0 0 10px;
     padding: var(--frame-space);
     border: 1px solid var(--line);
-    background: white;
+    background: var(--surface);
 }
 .ride-panel .ride {
     background: var(--canvas);
@@ -91,7 +92,7 @@
 }
 .ride-overview {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 82px;
+    grid-template-columns: minmax(0, 1fr) 126px;
     gap: 10px;
     align-items: start;
 }
@@ -100,10 +101,23 @@
     justify-items: center;
     gap: 4px;
     margin: 0;
+    min-width: 0;
+}
+.ride-overview > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+@container (max-width: 290px) {
+    .ride-overview {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .ride-capacity {
+        justify-self: start;
+    }
 }
 .ride-capacity figcaption {
     color: var(--muted);
-    font-size: 0.8125rem;
+    font-size: var(--small-text-size);
     text-align: center;
 }
 .car-top {
@@ -138,7 +152,7 @@
     gap: 4px 2px;
     padding: 4px 2px;
     border-block: 2px solid var(--blue);
-    background: white;
+    background: var(--surface);
 }
 .car-seat {
     display: grid;
@@ -167,17 +181,17 @@
 }
 .ride-times {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     margin: 12px 0;
 }
 .ride-times dt {
     color: var(--muted);
-    font-size: 0.875rem;
+    font-size: var(--small-text-size);
 }
 .ride-times dd {
     margin: 2px 0 0;
-    font-size: 1.25rem;
+    font-size: var(--text-size);
     font-weight: 700;
 }
 .ride-actions {
@@ -228,14 +242,14 @@
     font-weight: 700;
 }
 .presence-self .presence-heading > strong {
-    font-size: 1.25rem;
+    font-size: var(--text-size);
 }
 .presence-sticky {
     position: sticky;
     top: 48px;
     z-index: 1;
     padding-block: 8px;
-    background: white;
+    background: var(--surface);
 }
 .presence-sticky .presence-key {
     margin-bottom: 10px;
@@ -247,7 +261,7 @@
     display: flex;
     justify-content: space-between;
     color: var(--muted);
-    font-size: 0.875rem;
+    font-size: var(--small-text-size);
     font-variant-numeric: tabular-nums;
 }
 .presence-rows {
@@ -271,7 +285,7 @@
     align-items: baseline;
     gap: 4px 10px;
     flex-wrap: wrap;
-    font-size: 1.125rem;
+    font-size: var(--text-size);
 }
 .presence-hours {
     font-weight: 700;
@@ -306,7 +320,7 @@
     gap: 7px;
     margin: 0;
     color: var(--muted);
-    font-size: 0.9375rem;
+    font-size: var(--small-text-size);
 }
 .presence-key i {
     width: 20px;
@@ -320,7 +334,7 @@
     padding: 6px 10px;
     background: var(--green);
     color: white;
-    font-size: 0.9375rem;
+    font-size: var(--small-text-size);
     font-weight: 700;
 }
 .presence-score {
@@ -335,7 +349,7 @@
     font-weight: 700;
 }
 .presence-score strong {
-    font-size: 1.375rem;
+    font-size: var(--text-size);
     font-variant-numeric: tabular-nums;
 }
 .presence-wait {
@@ -346,7 +360,7 @@
     margin: 2px 0 0;
     padding: 0;
     color: var(--muted);
-    font-size: 1rem;
+    font-size: var(--small-text-size);
 }
 .sr-only {
     position: absolute;
@@ -392,7 +406,7 @@ input:not([type='checkbox']) {
     min-height: 44px;
     padding: 6px 8px;
     border: 1px solid var(--line);
-    background: white;
+    background: var(--surface);
 }
 label input {
     display: block;
@@ -436,7 +450,7 @@ label input {
         overflow-y: auto;
     }
     .ride-times dd {
-        font-size: 1.5rem;
+        font-size: var(--text-size);
     }
     .presence-row {
         padding-block: 15px;
@@ -459,7 +473,7 @@ label input {
         padding-inline: 7px;
     }
     .service {
-        font-size: 1.175rem;
+        font-size: var(--text-size);
     }
 }
 @media (max-width: 360px) {
@@ -514,7 +528,7 @@ label input {
 }
 .ride-score {
     color: var(--blue);
-    font-size: 0.9375rem;
+    font-size: var(--small-text-size);
 }
 .ride.recommended-ride {
     outline: 2px dashed var(--blue);
@@ -528,7 +542,7 @@ label input {
     padding: 6px 10px;
     background: var(--pale);
     color: var(--blue);
-    font-size: 0.9375rem;
+    font-size: var(--small-text-size);
     font-weight: 700;
 }
 .presence-row.recommended-presence {
@@ -540,7 +554,7 @@ label input {
 
 .ride-recommendation {
     color: var(--blue);
-    font-size: 0.9375rem;
+    font-size: var(--small-text-size);
     font-weight: 700;
 }
 
@@ -574,10 +588,10 @@ label input {
     display: flex;
     align-items: center;
     min-height: 48px;
-    background: white;
+    background: var(--surface);
 }
 .presence-week-title h2 {
-    font-size: clamp(1.25rem, 3vw, 1.65rem);
+    font-size: var(--text-size);
 }
 .week-day-title {
     text-transform: capitalize;
@@ -687,7 +701,7 @@ label input {
 .ride-day-notice {
     margin: 6px 0 0;
     color: var(--muted);
-    font-size: 0.875rem;
+    font-size: var(--small-text-size);
 }
 .ride-actions button:disabled {
     border-color: var(--line);

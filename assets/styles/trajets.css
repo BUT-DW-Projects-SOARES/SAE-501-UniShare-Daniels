@@ -4,8 +4,6 @@
     align-items: flex-end;
     justify-content: space-between;
     gap: 12px 20px;
-    margin-bottom: 20px;
-    border-bottom: 1px solid var(--blue-line);
 }
 .trips-intro .link-button {
     gap: 8px;
@@ -21,7 +19,7 @@
 }
 .trips-section-title {
     margin-bottom: 12px;
-    font-size: clamp(1.375rem, 2.8vw, 1.75rem);
+    font-size: var(--text-size);
 }
 .my-rides {
     gap: 12px;
@@ -42,7 +40,7 @@
 .my-ride-meta .my-ride-date {
     margin: 0;
     color: var(--muted);
-    font-size: 0.9375rem;
+    font-size: var(--small-text-size);
     font-weight: 700;
 }
 .my-ride-date::first-letter {
@@ -52,7 +50,7 @@
     padding: 4px 8px;
     border: 1px solid var(--blue-line);
     background: var(--pale);
-    font-size: 0.875rem;
+    font-size: var(--small-text-size);
 }
 .my-ride-state.is-booked {
     border-color: var(--green-line);
@@ -72,7 +70,7 @@
 .trip-history-entry {
     padding: var(--frame-space);
     border: 1px solid var(--line);
-    background: white;
+    background: var(--surface);
 }
 .trips-empty p,
 .trip-history-entry p {
@@ -85,7 +83,7 @@
     display: block;
     margin-bottom: 6px;
     color: var(--muted);
-    font-size: 0.9375rem;
+    font-size: var(--small-text-size);
     font-weight: 700;
 }
 .trip-history-entry h4 {
@@ -98,7 +96,7 @@
 }
 .trip-history-entry dt {
     color: var(--muted);
-    font-size: 0.875rem;
+    font-size: var(--small-text-size);
 }
 .trip-history-entry dd {
     margin: 3px 0 0;
@@ -124,10 +122,10 @@
     padding: 8px 10px;
     border-inline-start: 4px solid var(--blue);
     background: var(--pale);
-    font-size: 1.0625rem;
+    font-size: var(--text-size);
 }
 .my-rides .ride h4 {
     margin: 0;
     font-family: 'Unistra C', 'Unistra A', sans-serif;
-    font-size: 1.125rem;
+    font-size: var(--text-size);
 }

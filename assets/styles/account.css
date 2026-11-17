@@ -58,13 +58,13 @@
     justify-content: center;
     color: white;
     background: var(--blue);
-    font-size: 2rem;
+    font-size: var(--text-size);
     font-weight: bold;
 }
 .account-feedback {
     padding: 12px;
     border: 1px solid var(--line);
-    background: white;
+    background: var(--surface);
 }
 @media (max-width: 740px) {
     .account-grid {
@@ -94,7 +94,7 @@
     margin-inline-end: 12px;
     border: 1px solid var(--blue);
     border-radius: 0;
-    background: white;
+    background: var(--surface);
     color: var(--blue);
     font: inherit;
     font-weight: 700;

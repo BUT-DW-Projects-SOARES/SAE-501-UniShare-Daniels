@@ -1,8 +1,8 @@
 {% extends 'admin/base.html.twig' %}
+{% from 'partials/_headings.html.twig' import section %}
 
 {% block admin_body %}
-    <h2>Tableau de bord</h2>
-    <p>Vue d’ensemble des comptes, des trajets et des services UniShare.</p>
+    {{ section('Tableau de bord', 'Retrouvez l’activité de la plateforme et les actions à traiter.') }}
     {% if counts.a_approuver or counts.erreurs_ade %}
         <section class="admin-card admin-attention" aria-label="À vérifier">
             <h3>À vérifier</h3>

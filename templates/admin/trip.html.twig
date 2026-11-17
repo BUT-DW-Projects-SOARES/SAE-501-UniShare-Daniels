@@ -1,10 +1,11 @@
 {% extends 'admin/base.html.twig' %}
+{% from 'partials/_headings.html.twig' import section %}
 {% from 'partials/_person.html.twig' import person %}
 
 {% block title %}Participants · Administration · UniShare{% endblock %}
 
 {% block admin_body %}
-    <h2>Trajet {{ trip.sens }} du {{ trip.date_locale|date('d/m/Y') }}</h2>
+    {{ section('Trajet ' ~ trip.sens ~ ' du ' ~ trip.date_locale|date('d/m/Y'), 'Consultez les participants et gérez les informations du covoiturage.') }}
     <a href="{{ path('unishare_admin_trips') }}">Retour aux trajets</a>
     <div class="admin-card">
         <dl class="admin-settings">

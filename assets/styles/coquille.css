@@ -34,7 +34,7 @@
     min-height: 44px;
     padding-inline: 10px;
     border: 1px solid white;
-    background: white;
+    background: var(--surface);
     color: var(--blue);
     text-decoration: none;
 }
@@ -73,7 +73,7 @@
     display: block;
     border: 1px solid var(--blue-web);
     padding: 0.1em 0.4em;
-    background: white;
+    background: var(--surface);
     color: var(--ink);
     font-size: var(--signature-size);
     line-height: 1.2;
@@ -165,7 +165,7 @@
 }
 .drawer-title {
     color: var(--ink);
-    font-size: 1rem;
+    font-size: var(--small-text-size);
     font-weight: 700;
 }
 .auth-page {
@@ -234,7 +234,7 @@
 }
 .desktop-nav,
 .mobile-toolbar {
-    background: white;
+    background: var(--surface);
 }
 .desktop-header {
     position: sticky;
@@ -244,7 +244,7 @@
 .desktop-signature {
     position: absolute;
     inset: 100% 0 auto;
-    background: white;
+    background: var(--surface);
     border-bottom: 1px solid var(--blue-line);
     opacity: 0;
     visibility: hidden;
@@ -316,7 +316,7 @@
     height: 44px;
     padding: 0;
     border: 0;
-    background: white;
+    background: var(--surface);
 }
 #close-menu {
     position: fixed;
@@ -325,7 +325,7 @@
     z-index: 12;
     height: var(--mobile-toolbar-height);
     color: var(--blue-web);
-    font-size: 1.5rem;
+    font-size: var(--text-size);
 }
 .sidebar-collapsed #close-menu {
     visibility: hidden;
@@ -336,7 +336,7 @@
     color: var(--blue);
 }
 .sidebar {
-    background: white;
+    background: var(--surface);
     border-inline-end: 1px solid var(--blue-line);
     position: fixed;
     inset: 0 auto 0 0;
@@ -515,7 +515,7 @@ body:has(.app-shell:not(.sidebar-collapsed)) .footer-top {
     min-height: 44px;
     padding: 0 12px;
     color: var(--blue-web);
-    font-size: 1.375rem;
+    font-size: var(--text-size);
     cursor: pointer;
 }
 
@@ -611,7 +611,7 @@ body:has(.app-shell:not(.sidebar-collapsed)) .footer-top {
     gap: 8px;
 }
 .account-name {
-    font-size: 1.125rem;
+    font-size: var(--text-size);
     font-weight: 700;
     white-space: nowrap;
 }
@@ -619,7 +619,7 @@ body:has(.app-shell:not(.sidebar-collapsed)) .footer-top {
     color: white;
 }
 .sticky-logout .account-name {
-    font-size: 1rem;
+    font-size: var(--small-text-size);
 }
 
 .account-name {
@@ -649,7 +649,7 @@ body:has(.app-shell:not(.sidebar-collapsed)) .footer-top {
     justify-content: center;
     align-items: center;
     border-radius: 0;
-    font-size: 0.75rem;
+    font-size: var(--small-text-size);
     color: white;
     background: #22398e;
 }

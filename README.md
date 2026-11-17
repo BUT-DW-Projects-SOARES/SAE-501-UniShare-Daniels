@@ -217,6 +217,7 @@ Les règles d’indentation reprennent le `.editorconfig` de Gestion de projets 
 Les styles partagés appliquent les [recommandations web Unistra](https://langagevisuel.unistra.fr/outils-numeriques/sites-internet). Le texte utilise Unistra A et les titres Unistra C. Les encadrés utilisent des filets d’un pixel. Le bleu A9, le vert A12 et l’orange A4, avec leurs nuances et les gris neutres, proviennent du [nuancier officiel](https://langagevisuel.unistra.fr/couleurs). Le calendrier associe les couleurs à des libellés et utilise des hachures orange pour l’attente.
 
 UniShare sert localement les fichiers officiels Unistra A, Unistra C et Unistra Symbol, avec les gras et italiques d’origine. Les titres de page mesurent 36 px, les titres de section 28 px et les sous-titres 18 px, avec un espacement de 12 px. Les menus, boutons, cartes, badges et avatars restent carrés, sans effet circulaire au clic.
+Les légendes mesurent 16 px. Les cartes partagent un padding de 15 px, les en-têtes une marge verticale de 24 px et les colonnes un espacement commun. L’administration utilise le même en-tête titre et sous-titre, aligné avec son menu. Turbo applique un fondu court au contenu central, sans animer le header et le footer ; la préférence de réduction des animations désactive cet effet.
 Le favicon Unistra est intégré aux courriels par CID lorsque le champ de logo personnalisé est vide ; une adresse HTTPS personnalisée reste utilisable.
 
 ## Contributeurs

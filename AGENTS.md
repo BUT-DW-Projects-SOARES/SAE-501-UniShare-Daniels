@@ -54,6 +54,8 @@ Le visuel UniShare suit la charte de l’IUT de Haguenau et de l’Université d
 
 Utiliser exclusivement les pictogrammes officiels Unistra Symbol 2.1.0, servis localement depuis `assets/fonts/` et `assets/styles/unistra-symbol.css`. Toutes les icônes utilisent le composant `.interface-icon`, avec une taille de 28 px sur ordinateur et mobile. Conserver les tracés natifs : aucun remplacement par SVG, emoji, dessin CSS ou normalisation JavaScript. Les boutons à icône seule gardent un nom accessible et une cible de 44 px minimum.
 
+Les pages partagent les variables de `base.css` : titres de page 36 px, sections 28 px, texte 18 px et légendes 16 px. Les en-têtes utilisent `.intro`, avec 12 px entre titre et sous-titre et 24 px de marge de page. L’administration emploie le macro `_headings.html.twig`, sans second en-tête. Les surfaces et espacements utilisent `--surface`, `--frame-space` et `--layout-gap`. Aucun arrondi ni effet circulaire au clic. Le fondu de navigation concerne uniquement le contenu central et respecte la réduction des animations.
+
 
 ## Persistance et interactions
 

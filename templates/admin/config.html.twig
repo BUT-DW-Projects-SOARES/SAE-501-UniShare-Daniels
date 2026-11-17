@@ -1,11 +1,12 @@
 {% extends 'admin/base.html.twig' %}
+{% from 'partials/_headings.html.twig' import section %}
 
 {% block title -%}
     Configuration · Administration · UniShare
 {% endblock %}
 
 {% block admin_body %}
-    <h2>Configuration</h2>
+    {{ section('Configuration', 'Réglez le fonctionnement, l’apparence et les courriels de la plateforme.') }}
     <div class="admin-config-grid">
         <form
             action="{{ path('unishare_admin_settings_save', {section: 'general'}) }}"

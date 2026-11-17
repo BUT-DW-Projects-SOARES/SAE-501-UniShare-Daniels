@@ -1,9 +1,10 @@
 {% extends 'admin/base.html.twig' %}
+{% from 'partials/_headings.html.twig' import section %}
 
 {% block title %}Notifications · Administration · UniShare{% endblock %}
 
 {% block admin_body %}
-    <h2>Notifications</h2>
+    {{ section('Notifications', 'Consultez les messages envoyés et gérez leur historique.') }}
     <details class="admin-card">
         <summary>Nettoyer l’historique</summary>
         <p>
