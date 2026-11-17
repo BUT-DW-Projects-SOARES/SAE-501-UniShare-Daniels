@@ -75,11 +75,16 @@ final class RideController
                 }
             }
             unset($teacher);
-            $offers = $this->rides->offers($dayKey, $id);
-            foreach ($offers as &$offer) {
-                $offer['comparison'] = $teachers[(int) $offer['conducteur_id']]['comparison'] ?? null;
+            $offers = $this->rides->offers($dayKey, $id, $teachers);
+            foreach ($offers as $offer) {
+                $driverId = (int) $offer['conducteur_id'];
+                if (isset($teachers[$driverId]) && $offer['booked']) {
+                    $teachers[$driverId]['joined_directions'][] = $offer['sens'];
+                }
+                if (isset($teachers[$driverId]) && $offer['recommended']) {
+                    $teachers[$driverId]['recommended_directions'][] = $offer['sens'];
+                }
             }
-            unset($offer);
             $days[] = [
                 'date' => $dayKey, 'label' => self::dateLabel($day), 'weekday' => (int) $day->format('w'),
                 'teachers' => $teachers, 'own' => $teachers[$id] ?? null, 'offers' => $offers,

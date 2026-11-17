@@ -50,6 +50,11 @@ final class RideService
         foreach ($teachers as &$teacher) {
             $teacher['comparison'] = $own ? self::compatibility($own['first'], $own['last'], $teacher['first'], $teacher['last']) : null;
         }
+        unset($teacher);
+        uasort($teachers, static fn (array $a, array $b): int =>
+            (($b['comparison']['morning_score'] ?? -1) + ($b['comparison']['evening_score'] ?? -1))
+            <=> (($a['comparison']['morning_score'] ?? -1) + ($a['comparison']['evening_score'] ?? -1))
+            ?: strcasecmp($a['name'], $b['name']) ?: $a['id'] <=> $b['id']);
 
         return $teachers;
     }
@@ -67,9 +72,9 @@ final class RideService
         ];
     }
 
-    public function offers(string $date, int $viewer): array
+    public function offers(string $date, int $viewer, ?array $presence = null): array
     {
-        return $this->database->fetchAllAssociative(
+        $offers = $this->database->fetchAllAssociative(
             "SELECT t.*, CONCAT(u.prenom, ' ', u.nom) AS driver, (u.avatar IS NOT NULL) AS has_avatar,
               t.capacite - (SELECT COUNT(*) FROM reservation r WHERE r.trajet_id = t.id AND r.statut = 'active') AS available,
               EXISTS(SELECT 1 FROM reservation r WHERE r.trajet_id = t.id AND r.passager_id = ? AND r.statut = 'active') AS booked
@@ -78,6 +83,30 @@ final class RideService
              ORDER BY t.sens, t.heure_depart, t.id",
             [$viewer, $date],
         );
+        $presence ??= $this->presence($date, $viewer);
+        $joined = [];
+        foreach ($offers as &$offer) {
+            $offer['comparison'] = $presence[(int) $offer['conducteur_id']]['comparison'] ?? null;
+            $offer['score'] = $offer['comparison'][$offer['sens'] === 'aller' ? 'morning_score' : 'evening_score'] ?? -1;
+            $offer['recommended'] = false;
+            if ($offer['booked'] || (int) $offer['conducteur_id'] === $viewer) {
+                $joined[$offer['sens']] = true;
+            }
+        }
+        unset($offer);
+        usort($offers, static fn (array $a, array $b): int => $b['score'] <=> $a['score']
+            ?: strcmp($a['heure_depart'], $b['heure_depart']) ?: $a['id'] <=> $b['id']);
+        $now = (new DateTimeImmutable('now', new DateTimeZone('Europe/Paris')))->format('Y-m-d H:i:s');
+        foreach ($offers as &$offer) {
+            if (!isset($joined[$offer['sens']]) && $offer['score'] > 0 && $offer['available'] > 0
+                && $offer['date_locale'].' '.$offer['heure_depart'] >= $now) {
+                $offer['recommended'] = true;
+                $joined[$offer['sens']] = true;
+            }
+        }
+        unset($offer);
+
+        return $offers;
     }
 
     public function myRides(int $userId): array

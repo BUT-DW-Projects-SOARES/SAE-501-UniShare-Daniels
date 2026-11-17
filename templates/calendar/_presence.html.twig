@@ -1,5 +1,8 @@
 {% from 'partials/_person.html.twig' import person %}
-<li class="presence-row">
+<li class="presence-row{{ teacher.joined_directions|default([]) ? ' in-crew' : '' }}{{ teacher.recommended_directions|default([]) ? ' recommended-presence' : '' }}">
+  {% if teacher.joined_directions|default([]) %}<p class="presence-crew">Votre conducteur · {{ teacher.joined_directions|map(direction => direction == 'aller' ? 'Aller' : 'Retour')|join(' et ') }}</p>
+  {% endif %}
+  {% if teacher.recommended_directions|default([]) %}<p class="presence-recommendation">★ Trajet recommandé · {{ teacher.recommended_directions|map(direction => direction == 'aller' ? 'Aller' : 'Retour')|join(' et ') }}</p>{% endif %}
   <div class="presence-heading">
     <strong>{{ person(teacher.id, own ? 'Vous' : teacher.name, teacher.has_avatar) }}</strong>
     <span class="presence-hours">{{ teacher.first_label }} - {{ teacher.last_label }}</span>

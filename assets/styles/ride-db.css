@@ -126,6 +126,22 @@
 .ride-day-list .ride-actions > * {
   width: 100%;
 }
+.ride.in-crew {
+  border: 2px solid var(--blue);
+  border-inline-start-width: 5px;
+  background: var(--pale);
+}
+.ride-state {
+  margin: 0 0 12px;
+  padding: 6px 10px;
+  background: var(--app-accent, #22398E);
+  color: white;
+  font-weight: 700;
+}
+.ride-state.ride-recommendation {
+  background: var(--pale);
+  color: var(--blue);
+}
 .calendar-ride-details summary {
   padding: 8px 4px;
   color: var(--blue);
@@ -163,7 +179,9 @@
   }
   .presence-heading,
   .presence-track,
-  .presence-block-times {
+  .presence-block-times,
+  .presence-crew,
+  .presence-recommendation {
     grid-column: 1;
   }
   .presence-comparison {

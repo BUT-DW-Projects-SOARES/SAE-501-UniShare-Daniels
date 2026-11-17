@@ -1,5 +1,8 @@
 {% from 'partials/_person.html.twig' import person %}
-<article class="ride">
+{% set driver = ride.conducteur_id == app.user.id %}
+<article class="ride{{ (ride.booked or driver) and not history ? ' in-crew' : '' }}{{ ride.recommended ? ' recommended-ride' : '' }}">
+  {% if (ride.booked or driver) and not history %}<p class="ride-state">Votre covoiturage · {{ ride.sens == 'aller' ? 'Aller' : 'Retour' }}{{ driver ? ' · Vous conduisez' : '' }}</p>
+  {% elseif ride.recommended %}<p class="ride-state ride-recommendation">★ Trajet recommandé · {{ ride.sens == 'aller' ? 'Aller' : 'Retour' }}</p>{% endif %}
   <div class="ride-overview">
     <div>
       <h3>{{ person(ride.conducteur_id, ride.driver, ride.has_avatar) }}</h3>
@@ -13,14 +16,14 @@
     </div>
     <figure class="ride-capacity">
       <div class="car-top" aria-hidden="true"><div class="car-cabin">
-        {% for index in 0..ride.capacite %}
-          <span class="car-seat{{ index <= ride.capacite - ride.available ? ' occupied' : '' }}">{% if index <= ride.capacite - ride.available %}<span class="interface-icon"><span class="us us-user"></span><span class="icon-fallback">●</span></span>{% endif %}</span>
+        {% for index in 0..max(4, ride.capacite) %}
+          {% set occupied = index == 0 or index <= ride.capacite - ride.available %}
+          <span class="car-seat{{ occupied ? ' occupied' : '' }}{{ index > ride.capacite ? ' unavailable' : '' }}">{% if occupied %}<span class="interface-icon"><span class="us us-user"></span><span class="icon-fallback">●</span></span>{% endif %}</span>
         {% endfor %}
       </div></div>
       <figcaption>{{ ride.available > 0 ? ride.available ~ (ride.available == 1 ? ' place libre' : ' places libres') : 'Complet' }}</figcaption>
     </figure>
   </div>
-  {% set driver = ride.conducteur_id == app.user.id %}
   {% if ride.booked %}<p class="booking-note">Votre place est réservée.</p>{% endif %}
   <div class="ride-actions">
     {% if history %}

@@ -145,6 +145,39 @@ final class RideTest extends TestCase
         self::assertSame(0, $people[$peer]['comparison']['evening_gap']);
     }
 
+    public function testOffersRankByDirectionAndStopRecommendingAnAlreadyBookedDirection(): void
+    {
+        $viewer = $this->teacher();
+        $best = $this->teacher();
+        $other = $this->teacher();
+        $this->database->executeStatement(
+            "UPDATE creneau_cours c JOIN calendrier_ade a ON a.id = c.calendrier_id
+             SET c.debut_utc = DATE_ADD(c.debut_utc, INTERVAL 1 HOUR)
+             WHERE a.utilisateur_id = ? AND c.uid_ical = ?", [$other, 'fixture-'.$other.'-0'],
+        );
+        $lessCompatible = $this->rides->propose($other, $this->date, 'aller', '07:00', 2);
+        $mostCompatible = $this->rides->propose($best, $this->date, 'aller', '07:15', 2);
+        $return = $this->rides->propose($other, $this->date, 'retour', '17:00', 2);
+        $offers = $this->rides->offers($this->date, $viewer);
+        self::assertSame([$mostCompatible, $return, $lessCompatible], array_map('intval', array_column($offers, 'id')));
+        self::assertSame([100, 100, 50], array_column($offers, 'score'));
+        self::assertSame([true, true, false], array_column($offers, 'recommended'));
+        $this->rides->changeReservation($viewer, $mostCompatible, true);
+        $offers = $this->rides->offers($this->date, $viewer);
+        self::assertFalse($offers[0]['recommended']);
+        self::assertFalse($offers[2]['recommended']);
+        $this->rides->propose($best, $this->date, 'retour', '16:30', 2);
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($viewer));
+        $page = $browser->request('GET', '/calendrier?date='.$this->date);
+        self::assertSame(1, $page->filter('.ride.in-crew')->count());
+        self::assertStringContainsString('Votre covoiturage · Aller', $page->filter('.ride.in-crew')->text());
+        self::assertStringContainsString('Votre conducteur · Aller', $page->filter('.presence-crew')->text());
+        self::assertStringContainsString('Trajet recommandé · Retour', $page->filter('.recommended-ride')->text());
+        self::assertStringContainsString('Trajet recommandé · Retour', $page->filter('.presence-row.in-crew .presence-recommendation')->text());
+    }
+
     public function testHttpFormsPublishAndReserveWithCsrf(): void
     {
         $driver = $this->teacher();
