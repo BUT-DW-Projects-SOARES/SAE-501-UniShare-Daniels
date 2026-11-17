@@ -1,0 +1,28 @@
+{% extends 'base.html.twig' %}
+{% block title %}Aide · UniShare{% endblock %}
+{% block content %}
+  <section id="help">
+    <div class="intro">
+      <h1>Aide</h1>
+    </div>
+    <div class="panel">
+      <details open>
+        <summary>Où se retrouver ?</summary>
+        <p>À l’aller, le rendez-vous est au parking-relais Rotonde à Strasbourg. Le retour part de l’IUT de Haguenau.</p>
+      </details>
+      <details>
+        <summary>Comment ajouter son planning ADE ?</summary>
+        <p>Dans ADE, ouvrez l’outil d’export de votre emploi du temps, récupérez le lien iCal puis collez-le dans Mon compte. Le bouton de démonstration simule cette étape.</p>
+      </details>
+      <details>
+        <summary>Que signifie la compatibilité ?</summary>
+        <p>Elle indique à quel point vos heures de début et de fin de cours s’accordent. Un écart peut se traduire par du temps sur site avant le premier cours ou après le dernier.</p>
+      </details>
+      <details>
+        <summary>Comment annuler une réservation ?</summary>
+        <p>Ouvrez Mes trajets et choisissez Quitter le trajet. La place se libère.</p>
+      </details>
+    </div>
+  </section>
+
+{% endblock %}

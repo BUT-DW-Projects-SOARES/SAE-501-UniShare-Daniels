@@ -1,7 +1,6 @@
 <?php
 
 use App\Kernel;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Request;
 
 require dirname(__DIR__).'/config/bootstrap.php';
@@ -9,20 +8,27 @@ require dirname(__DIR__).'/config/bootstrap.php';
 $kernel = new Kernel($_SERVER['APP_ENV'], (bool) $_SERVER['APP_DEBUG']);
 $pages = [
     '/' => 'UniShare',
-    '/app.js' => 'weekDays',
-    '/style.css' => 'presence-sticky',
+    '/connexion' => 'id="login-form"',
+    '/plan-du-site' => 'Plan du site',
+    '/mentions-legales' => 'Mentions légales',
+    '/credits' => 'Crédits',
+    '/aide' => 'Aide',
+    '/recherche?q=reservation' => 'Points de rendez-vous, export iCal ADE',
 ];
 
 foreach ($pages as $path => $expected) {
     $response = $kernel->handle(Request::create($path));
-    $body = $response instanceof BinaryFileResponse
-        ? file_get_contents($response->getFile()->getPathname())
-        : $response->getContent();
+    $body = $response->getContent();
 
     if ($response->getStatusCode() !== 200 || !is_string($body) || !str_contains($body, $expected)) {
         throw new RuntimeException('Réponse inattendue pour '.$path);
     }
 }
 
+$response = $kernel->handle(Request::create('/calendrier'));
+if ($response->getStatusCode() !== 302 || $response->headers->get('Location') !== '/connexion') {
+    throw new RuntimeException('Le calendrier nécessite une session.');
+}
+
 $kernel->shutdown();
-echo "Page, JavaScript et CSS vérifiés.\n";
+echo "Pages publiques et accès au calendrier vérifiés.\n";

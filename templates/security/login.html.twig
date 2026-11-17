@@ -1,0 +1,26 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Connexion · UniShare{% endblock %}
+
+{% block content %}
+  <section id="login">
+    <div class="intro">
+      <h1>Connexion</h1>
+      <p class="lead">Accédez aux parcours de démonstration avec un profil enseignant fictif.</p>
+    </div>
+    <div class="panel">
+      <h2>Profil de démonstration</h2>
+      <p>Alex Renard · Enseignant à l’IUT de Haguenau</p>
+      <form id="login-form" method="post" action="{{ path('unishare_login') }}">
+        <input type="hidden" name="token" value="{{ token }}">
+        <button class="primary login-button" type="submit">
+          <span class="interface-icon" aria-hidden="true">
+          <span class="us us-login"></span>
+          <span class="icon-fallback">→</span>
+          </span>
+          <span>Se connecter</span>
+        </button>
+      </form>
+    </div>
+  </section>
+{% endblock %}

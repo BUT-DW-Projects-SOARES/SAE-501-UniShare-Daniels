@@ -1,78 +1,46 @@
-<!doctype html>
-<html lang="fr">
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>UniShare — Calendrier des navetteurs</title>
-<link rel="stylesheet" href="https://s3.unistra.fr/master/common/assets/fonts/unistra-font/1.0.0/css/unistra-font.css?AWSAccessKeyId=M2M78RKXPAP75Y692QZX&amp;Signature=Ros22u4Tp0Dy106qr0rRkGBPoJM%3D&amp;Expires=1870971370">
-<link rel="stylesheet" href="https://s3.unistra.fr/master/common/assets/fonts/unistra-symbol/2.1.0/css/unistra-symbol.css?AWSAccessKeyId=M2M78RKXPAP75Y692QZX&amp;Signature=y3beHcTY%2FL4Smrkl1lDpiUc2ifw%3D&amp;Expires=2074601638">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-unistra-16px.png">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-unistra-32px.png">
-<link rel="stylesheet" href="style.css">
-<a class="skip" href="#app">Aller au contenu</a><header><div class="wrap masthead">
-<div class="signature" aria-label="IUT de Haguenau · Université de Strasbourg">
-  <a class="signature-link" href="https://iuthaguenau.unistra.fr/" aria-label="IUT de Haguenau">
-    <span class="signature-row" aria-hidden="true"><strong>IUT</strong><strong>Haguenau</strong><span class="signature-empty"></span></span>
-    <span class="signature-row" aria-hidden="true"><span class="signature-empty"></span><span>Institut universitaire de technologie</span></span>
-  </a>
-  <a class="signature-university" href="https://www.unistra.fr/">Université de Strasbourg</a>
-</div>
-<a class="service" href="#accueil">UniShare</a>
-<button type="button" class="outline" id="menu-toggle" aria-expanded="false" aria-controls="main-nav"><span class="interface-icon" aria-hidden="true"><span class="us us-bars"></span><span class="icon-fallback"></span></span> Menu</button>
-</div><div class="wrap"><nav id="main-nav" aria-label="Navigation principale">
-<a href="#accueil">Accueil</a><a href="#calendrier">Calendrier</a><a href="#trajets">Mes trajets</a><a href="#compte" id="account-access" hidden>Mon compte</a><a href="#aide">Aide</a>
-<button id="logout" type="button" hidden>Se déconnecter</button></nav></div></header>
-<main class="wrap" id="app" tabindex="-1">
-<p class="demo">Données de démonstration</p>
-<section id="home" hidden>
-<div class="intro"><p class="route">Strasbourg · Rotonde P+R <span class="interface-icon" aria-hidden="true"><span class="us us-arrows-h"></span><span class="icon-fallback">↔</span></span> IUT de Haguenau</p><h1>UniShare</h1><p class="lead">Organisez vos trajets entre Strasbourg et Haguenau avec les enseignants de l’IUT.</p>
-<a class="primary link-button" href="#calendrier">Voir les covoiturages</a> <a class="outline link-button" href="#connexion" id="home-login">Connexion de démonstration</a></div>
-<div class="steps"><article><h2>Votre emploi du temps</h2><p>Renseignez le lien iCal ADE dans votre compte.</p></article><article><h2>Vos jours sur site</h2><p>Comparez les horaires avec les collègues présents à Haguenau.</p></article><article><h2>Votre équipage</h2><p>Réservez une place ou proposez votre voiture.</p></article></div>
-</section>
-<section id="account" hidden><div class="intro"><h1>Mon compte</h1><p class="lead">Emploi du temps ADE et préférences de notification.</p></div>
-<form id="settings" class="panel"><h2>Profil enseignant</h2><p><strong>Alex Renard</strong> · IUT de Haguenau</p><h2>Planning ADE</h2><p id="ade-status" role="status"></p><label for="feed">URL iCal de démonstration</label><input id="feed" type="url" placeholder="https://adecons.unistra.fr/…">
-<p class="muted">En mode démonstration, utilise le planning d’exemple.</p><button id="sample-feed" type="button" class="outline">Utiliser le planning d’exemple</button>
-<h2>Notifications</h2><label class="check"><input id="email" type="checkbox"> Notifications par e-mail</label><label class="check"><input id="push" type="checkbox"> Notifications web</label><button class="primary">Enregistrer</button></form>
-</section>
-<section id="login" hidden><div class="intro"><h1>Connexion</h1><p class="lead">Accédez aux parcours de démonstration avec un profil enseignant fictif.</p></div>
-<div class="panel"><h2>Profil de démonstration</h2><p>Alex Renard · Enseignant à l’IUT de Haguenau</p><form id="login-form"><button class="primary">Se connecter en tant qu’Alex</button></form></div></section>
-<section id="help" hidden><div class="intro"><h1>Aide</h1></div><div class="panel">
-<details open><summary>Où se retrouver ?</summary><p>À l’aller, le rendez-vous est au parking-relais Rotonde à Strasbourg. Le retour part de l’IUT de Haguenau.</p></details>
-<details><summary>Comment ajouter son planning ADE ?</summary><p>Dans ADE, ouvrez l’outil d’export de votre emploi du temps, récupérez le lien iCal puis collez-le dans Mon compte. Le bouton de démonstration simule cette étape.</p></details>
-<details><summary>Que signifie la compatibilité ?</summary><p>Elle indique à quel point vos heures de début et de fin de cours s’accordent. Un écart peut se traduire par du temps sur site avant le premier cours ou après le dernier.</p></details>
-<details><summary>Comment annuler une réservation ?</summary><p>Ouvrez Mes trajets et choisissez Quitter le trajet. La place se libère.</p></details></div></section>
-
-<section id="calendar" hidden>
-  <div class="intro">
-    <h1>Calendrier</h1>
-    <p class="route">Rotonde P+R <span class="interface-icon" aria-hidden="true"><span class="us us-arrows-h"></span><span class="icon-fallback">↔</span></span> IUT de Haguenau</p>
-  </div>
-  <div class="calendar-date">
-    <div class="day-selector">
-      <button type="button" id="prev" aria-label="Semaine précédente"><span class="interface-icon" aria-hidden="true"><span class="us us-arrow-left"></span><span class="icon-fallback">←</span></span></button>
-      <p id="selected-date" aria-live="polite"></p>
-      <button type="button" id="next" aria-label="Semaine suivante"><span class="interface-icon" aria-hidden="true"><span class="us us-arrow-right"></span><span class="icon-fallback">→</span></span></button>
+{% extends 'base.html.twig' %}
+{% block title %}Calendrier · UniShare{% endblock %}
+{% block content %}
+  <section id="calendar">
+    <div class="intro">
+      <h1>Calendrier</h1>
+      <p class="route">Rotonde P+R <span class="interface-icon" aria-hidden="true"><span class="us us-arrows-h"></span><span class="icon-fallback">↔</span></span> IUT de Haguenau</p>
     </div>
-    <details id="date-options">
-      <summary>Choisir une semaine</summary>
-      <div class="date-tools">
-        <input type="date" id="date" aria-label="Une date dans la semaine">
-        <button type="button" class="outline" id="today">Aujourd’hui</button>
+    <div class="calendar-date">
+      <div class="day-selector">
+        <button type="button" id="prev" aria-label="Semaine précédente"><span class="interface-icon" aria-hidden="true"><span class="us us-arrow-left"></span><span class="icon-fallback">←</span></span>
+        </button>
+        <p id="selected-date" aria-live="polite">
+        </p>
+        <button type="button" id="next" aria-label="Semaine suivante"><span class="interface-icon" aria-hidden="true"><span class="us us-arrow-right"></span><span class="icon-fallback">→</span></span>
+        </button>
       </div>
-      <div id="demo-dates" class="demo-dates" role="group" aria-label="Semaines du mois affiché"></div>
-    </details>
-  </div>
-  <div class="calendar-content">
-    <section class="calendar-panel ride-panel" aria-labelledby="ride-title">
-      <h2 id="ride-title">Covoiturages</h2>
-      <div id="rides"></div>
-    </section>
-    <section class="calendar-panel presence-panel" aria-labelledby="presence-title">
-      <div class="presence-week-title"><h2 id="presence-title">Présences à Haguenau</h2></div><div id="presence"></div>
-    </section>
-  </div>
-</section>
-<section id="trips" hidden><div class="intro"><h1>Mes trajets</h1></div><h2 class="subhead">Mes réservations et propositions</h2><div id="mine"></div><h2 class="subhead">Historique de démonstration</h2><article class="ride"><h3>Sophie Weber</h3><p>Jeudi 12 novembre · Passager</p><p>Départ de Rotonde <strong>7 h 30</strong></p></article></section>
-<p role="status" id="status"></p>
-</main>
-<footer><div class="wrap foot"><span>UniShare · SAÉ 501</span><a href="https://langagevisuel.unistra.fr/accueil">Charte visuelle de l’Unistra</a></div></footer>
-<dialog id="dialog" aria-labelledby="dialog-title"><form id="form"><h2 id="dialog-title">Proposer une voiture</h2><p id="propose-date"></p><label>Départ de Rotonde<input name="out" type="time" value="07:15" required></label><label>Retour de l’IUT<input name="back" type="time" value="16:15" required></label><label>Places disponibles<input name="seats" type="number" min="1" max="8" value="2" required></label><div class="actions"><button type="button" class="outline" id="cancel">Annuler</button><button class="primary">Publier le trajet</button></div></form></dialog>
-<dialog id="ride-detail" aria-labelledby="ride-detail-title"><div id="ride-detail-body"></div><form method="dialog" class="actions"><button class="outline">Fermer</button></form></dialog><script src="app.js"></script></html>
+      <details id="date-options">
+        <summary>Choisir une semaine</summary>
+        <div class="date-tools">
+          <input type="date" id="date" aria-label="Une date dans la semaine">
+          <button type="button" class="outline" id="today">Aujourd’hui</button>
+        </div>
+        <div id="demo-dates" class="demo-dates" role="group" aria-label="Semaines du mois affiché">
+        </div>
+      </details>
+    </div>
+    <div class="calendar-content">
+      <section class="calendar-panel ride-panel" aria-labelledby="ride-title">
+        <h2 id="ride-title">Covoiturages</h2>
+        <div id="rides">
+        </div>
+      </section>
+      <section class="calendar-panel presence-panel" aria-labelledby="presence-title">
+        <div class="presence-week-title">
+          <h2 id="presence-title">Présences à Haguenau</h2>
+        </div>
+        <div id="presence">
+        </div>
+      </section>
+    </div>
+  </section>
+{% endblock %}
+{% block dialogs %}
+  {% include 'calendar/_dialogs.html.twig' %}
+{% endblock %}

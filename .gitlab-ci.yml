@@ -26,6 +26,7 @@ test:
   script:
     - composer validate --strict
     - find src config public deploy tests -name '*.php' -print0 | xargs -0 -r -n1 php -l
+    - php bin/console importmap:install
     - php bin/console cache:warmup
     - php tests/smoke.php
     - php bin/console mailer:test recipient@example.invalid --from=unishare@example.invalid
@@ -35,7 +36,7 @@ test:javascript:
   stage: test
   image: node:24
   script:
-    - node --check assets/js/app.js
+    - find assets/js -name '*.js' -print0 | xargs -0 -r -I '{}' sh -c 'node --input-type=module --check < "$1"' sh '{}'
 
 deploy:
   stage: deploy
