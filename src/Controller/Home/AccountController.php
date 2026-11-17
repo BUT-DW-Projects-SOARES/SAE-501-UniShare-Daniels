@@ -25,6 +25,7 @@ final class AccountController
 {
     public function __construct(
         private readonly PageView $view,
+        private readonly \App\Service\Notification\PushConfiguration $push,
         private readonly AccountProfile $profile,
         private readonly CalendarImport $calendar,
         private readonly Connection $database,
@@ -39,6 +40,7 @@ final class AccountController
         $id = $this->user()->getId();
         $response = $this->view->render($request, 'account/index', [
             'profile' => $this->profile->information($id),
+            'pushPublicKey' => $this->push->publicKey(),
             'passwordMinimum' => $this->profile->minimumPasswordLength(),
             'calendarUrl' => $this->calendar->link($id),
             'calendarStatus' =>

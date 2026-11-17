@@ -12,6 +12,8 @@
     </head>
     <body
         data-controller="app"
+        data-push-account="{{ app.user ? app.user.id : '' }}"
+        data-push-base="{{ app.request.basePath }}/"
         data-theme="{{ platformTheme|default('clair') }}"
         style="--app-accent: {{ platformColor|default('#22398E') }};"
     >

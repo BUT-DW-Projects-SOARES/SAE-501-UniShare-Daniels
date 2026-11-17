@@ -661,6 +661,8 @@ if ($mode === 'all') {
         $db->transactional(function () use ($db, $demo, $preserved, $snapshot): void {
             foreach (
                 [
+                    'push_outbox',
+                    'push_subscription',
                     'notification',
                     'reservation',
                     'trajet',
@@ -679,6 +681,7 @@ if ($mode === 'all') {
                 unset($row['id']);
                 $row['presence_iut_jusqua'] = null;
                 $row['presence_lieu'] = null;
+                $row['notifications_push'] = 0;
                 $db->update('utilisateur', $row, ['id' => $id]);
             }
             $db->executeStatement('DELETE FROM parametre');
@@ -692,6 +695,8 @@ if ($mode === 'all') {
         );
         foreach (
             [
+                'push_outbox',
+                'push_subscription',
                 'notification',
                 'reservation',
                 'trajet',

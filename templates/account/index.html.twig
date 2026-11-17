@@ -62,6 +62,33 @@
                     <button class="primary" type="submit">Enregistrer le profil</button>
                 </form>
             </section>
+            <section
+                class="panel"
+                data-web-push
+                data-push-enabled="{{ profile.notifications_push ? '1' : '0' }}"
+                data-push-key="{{ pushPublicKey }}"
+                data-push-csrf="{{ csrf_token('web_push') }}"
+                data-push-enable-url="{{ path('unishare_push', {action: 'activer'}) }}"
+                data-push-disable-url="{{ path('unishare_push', {action: 'desactiver'}) }}"
+                data-push-worker="{{ app.request.basePath }}/push-worker.js"
+                data-push-scope="{{ app.request.basePath }}/"
+            >
+                <h2>Notifications du navigateur</h2>
+                <p>
+                    Les notifications Push sont indépendantes des e-mails. Le contenu affiché reste générique sur cet
+                    appareil.
+                </p>
+                <p data-push-status role="status">
+                    {{ profile.notifications_push ? 'Notifications Push activées pour votre compte.' : 'Notifications Push désactivées.' }}
+                </p>
+                <button class="primary" type="button" data-push-enable>Activer sur cet appareil</button>
+                <button class="outline" type="button" data-push-disable>Désactiver pour mon compte</button>
+                <p class="muted">
+                    HTTPS ou localhost et un navigateur compatible sont requis. Une déconnexion désactive les
+                    abonnements du compte.
+                </p>
+                <noscript>Activez JavaScript pour gérer les notifications du navigateur.</noscript>
+            </section>
             <section class="panel">
                 <h2>Photo de profil</h2>
                 {% if profile.has_avatar %}

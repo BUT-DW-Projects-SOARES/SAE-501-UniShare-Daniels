@@ -66,6 +66,20 @@ class Utilisateur
     #[ORM\Column(name: 'presence_lieu', type: 'string', length: 10, nullable: true)]
     private ?string $presenceLieu = null;
 
+    #[ORM\Column(name: 'notifications_push', type: 'boolean', options: ['default' => 0])]
+    private bool $notificationsPush = false;
+
+    public function getNotificationsPush(): bool
+    {
+        return $this->notificationsPush;
+    }
+
+    public function setNotificationsPush(bool $value): self
+    {
+        $this->notificationsPush = $value;
+        return $this;
+    }
+
     public function getPresenceLieu(): ?string
     {
         return $this->presenceLieu;

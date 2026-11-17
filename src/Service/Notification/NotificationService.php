@@ -10,20 +10,23 @@ final class NotificationService
 {
     private readonly Connection $connection;
 
-    public function __construct(private readonly OrmStore $orm)
+    public function __construct(private readonly OrmStore $orm, private readonly PushService $push)
     {
         $this->connection = $orm->connection();
     }
 
     public function publish(int $userId, string $type, string $message, ?int $actorId = null): void
     {
-        $this->orm->insert('notification', [
-            'utilisateur_id' => $userId,
-            'type' => $type,
-            'contenu' => $message,
-            'acteur_id' => $actorId,
-            'cree_le' => gmdate('Y-m-d H:i:s'),
-        ]);
+        $this->orm->transactional(function () use ($userId, $type, $message, $actorId): void {
+            $notification = $this->orm->insert('notification', [
+                'utilisateur_id' => $userId,
+                'type' => $type,
+                'contenu' => $message,
+                'acteur_id' => $actorId,
+                'cree_le' => gmdate('Y-m-d H:i:s'),
+            ]);
+            $this->push->enqueue($userId, $notification->getId());
+        });
     }
 
     /** @return list<array<string, mixed>> */

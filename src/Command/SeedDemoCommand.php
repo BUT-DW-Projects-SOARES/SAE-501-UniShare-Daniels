@@ -89,9 +89,10 @@ final class SeedDemoCommand extends Command
         ): void {
             if ($reset) {
                 foreach ([$driver, $passenger, $admin] as $demoId) {
+                    $db->delete('push_subscription', ['utilisateur_id' => $demoId]);
                     $db->update(
                         'utilisateur',
-                        ['presence_iut_jusqua' => null, 'presence_lieu' => null],
+                        ['presence_iut_jusqua' => null, 'presence_lieu' => null, 'notifications_push' => 0],
                         ['id' => $demoId],
                     );
                 }

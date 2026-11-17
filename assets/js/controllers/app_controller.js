@@ -1,3 +1,4 @@
+import { initWebPush } from '../features/web-push.js';
 import { Controller } from '@hotwired/stimulus';
 import { initIutPresence } from '../features/iut-presence.js';
 import { initCalendar } from '../features/calendar.js';
@@ -12,6 +13,7 @@ export default class extends Controller {
         initCalendar(signal);
         initIutPresence(signal);
         initToasts(signal);
+        initWebPush(signal);
     }
 
     disconnect() {

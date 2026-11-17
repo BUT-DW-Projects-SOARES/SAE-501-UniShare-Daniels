@@ -46,6 +46,9 @@ php bin/console importmap:install --no-interaction
 php bin/console asset-map:compile --no-interaction
 php bin/console cache:warmup --no-interaction
 
+phase="clés Web Push privées"
+php bin/console app:push:keys --no-interaction
+
 phase="migrations Doctrine"
 php deploy/check-database.php
 php bin/console doctrine:migrations:migrate --no-interaction

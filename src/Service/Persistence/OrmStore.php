@@ -17,6 +17,8 @@ final class OrmStore
         'creneau_cours' => \App\Entity\CreneauCours::class,
         'trajet' => \App\Entity\Trajet::class,
         'reservation' => \App\Entity\Reservation::class,
+        'push_subscription' => \App\Entity\PushSubscription::class,
+        'push_outbox' => \App\Entity\PushOutbox::class,
         'notification' => \App\Entity\Notification::class,
         'parametre' => \App\Entity\Parametre::class,
         'changement_email' => \App\Entity\ChangementEmail::class,

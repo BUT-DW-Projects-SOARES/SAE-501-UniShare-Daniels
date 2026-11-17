@@ -25,9 +25,9 @@ test:
     APP_DEBUG: '0'
     MAILER_DSN: 'null://null'
   before_script:
-    - apt-get update -qq && apt-get install -y -qq git unzip curl ca-certificates libonig-dev libicu-dev libpng-dev libjpeg62-turbo-dev libwebp-dev
+    - apt-get update -qq && apt-get install -y -qq git unzip curl ca-certificates libonig-dev libicu-dev libpng-dev libjpeg62-turbo-dev libwebp-dev libcurl4-openssl-dev
     - docker-php-ext-configure gd --with-jpeg --with-webp
-    - docker-php-ext-install pdo_mysql mbstring intl gd
+    - docker-php-ext-install pdo_mysql mbstring intl gd curl
     - curl -fsSL https://getcomposer.org/installer -o /tmp/composer-setup.php
     - curl -fsSL https://composer.github.io/installer.sig -o /tmp/composer.sig
     - >-
@@ -35,6 +35,7 @@ test:
     - php /tmp/composer-setup.php --install-dir=/usr/local/bin --filename=composer
     - composer install --no-interaction --prefer-dist --no-progress
   script:
+    - composer check-platform-reqs
     - composer validate --strict
     - find src config public deploy tests migrations -name '*.php' -print0 | xargs -0 -r -n1 php -l
     - find deploy -type f -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
@@ -50,6 +51,7 @@ test:
     - php bin/console app:seed-users --no-interaction
     - php bin/console app:purge-comptes-non-valides --dry-run --no-interaction
     - php bin/console app:purge-presences --dry-run --no-interaction
+    - php bin/console app:push:keys --no-interaction
     - php bin/phpunit
     - php tests/smoke.php
     - php bin/console mailer:test recipient@example.invalid --from=unishare@example.invalid

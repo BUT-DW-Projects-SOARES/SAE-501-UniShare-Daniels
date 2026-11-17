@@ -1,0 +1,227 @@
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, test } from 'node:test';
+import { registerHooks } from 'node:module';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { JSDOM } from 'jsdom';
+import { Application } from '@hotwired/stimulus';
+
+registerHooks({
+    resolve(specifier, context, next) {
+        return next(specifier === 'bootstrap' ? 'bootstrap/dist/js/bootstrap.esm.js' : specifier, context);
+    },
+    load(url, context, next) {
+        if (url.includes('/assets/js/') || url.endsWith('/bootstrap.esm.js'))
+            return { format: 'module', source: readFileSync(new URL(url), 'utf8'), shortCircuit: true };
+        return next(url, context);
+    },
+});
+const dom = new JSDOM('<!doctype html><body></body>', { url: 'https://example.invalid/unishare/compte' });
+for (const name of [
+    'window',
+    'document',
+    'Element',
+    'HTMLElement',
+    'Node',
+    'Event',
+    'CustomEvent',
+    'KeyboardEvent',
+    'MouseEvent',
+    'MutationObserver',
+    'DOMParser',
+    'AbortController',
+    'DOMException',
+    'localStorage',
+])
+    globalThis[name] = dom.window[name];
+Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true });
+globalThis.location = window.location;
+globalThis.getComputedStyle = window.getComputedStyle.bind(window);
+globalThis.matchMedia = () => Object.assign(new window.EventTarget(), { matches: true });
+Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
+const { default: AppController } = await import('../../assets/js/controllers/app_controller.js');
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+const enable = () => document.querySelector('[data-push-enable]');
+const panel = () => document.querySelector('[data-web-push]');
+let app, permissions, subscriptions, unsubscribes, registrations, posts, subscription;
+beforeEach(async () => {
+    localStorage.clear();
+    document.body.dataset.pushAccount = '1';
+    document.body.dataset.pushBase = '/unishare/';
+    document.body.innerHTML = `<div id="app-shell"><header class="topbar" tabindex="-1"></header><button id="menu-toggle"></button><div class="sidebar"><button id="close-menu"></button><nav id="main-nav"><a href="/compte">Compte</a></nav></div><button id="menu-backdrop"></button><details id="share-page"></details><input id="share-url"><p id="share-status"></p><button id="copy-share-url"></button><button id="back-to-top"></button><main id="app"><section data-web-push data-push-enabled="0" data-push-key="BAAA" data-push-csrf="csrf" data-push-worker="/unishare/push-worker.js" data-push-scope="/unishare/" data-push-enable-url="/unishare/compte/push/activer" data-push-disable-url="/unishare/compte/push/desactiver"><p data-push-status></p><button data-push-enable>Activer</button><button data-push-disable>Desactiver</button></section></main></div>`;
+    document.body.dataset.controller = 'app';
+    permissions = subscriptions = unsubscribes = 0;
+    registrations = [];
+    posts = [];
+    subscription = {
+        toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fake', keys: {} }),
+        unsubscribe: async () => {
+            unsubscribes++;
+            return true;
+        },
+    };
+    const registration = {
+        active: {},
+        pushManager: {
+            getSubscription: async () => null,
+            subscribe: async () => {
+                subscriptions++;
+                return subscription;
+            },
+        },
+        getNotifications: async () => [],
+    };
+    Object.defineProperty(navigator, 'serviceWorker', {
+        configurable: true,
+        value: {
+            register: async (...args) => {
+                registrations.push(args);
+                return registration;
+            },
+            getRegistration: async () => registration,
+        },
+    });
+    window.PushManager = class {};
+    window.Notification = {
+        requestPermission: async () => {
+            permissions++;
+            return 'granted';
+        },
+    };
+    globalThis.fetch = async (url, options) => {
+        posts.push({ url, options });
+        return { ok: true, json: async () => ({ enabled: url.endsWith('activer') && !url.endsWith('desactiver') }) };
+    };
+    app = Application.start();
+    app.register('app', AppController);
+    await flush();
+});
+afterEach(async () => {
+    document.body.removeAttribute('data-controller');
+    await flush();
+    app.stop();
+});
+
+test('actual Stimulus integration requests permission only on click and registers the application scope', async () => {
+    assert.ok(app.getControllerForElementAndIdentifier(document.body, 'app'));
+    assert.equal(permissions, 0);
+    enable().click();
+    await flush();
+    assert.equal(permissions, 1);
+    assert.equal(subscriptions, 1);
+    assert.deepEqual(registrations, [['/unishare/push-worker.js', { scope: '/unishare/' }]]);
+    assert.equal(panel().dataset.pushEnabled, '1');
+    const body = new URLSearchParams(posts[0].options.body);
+    assert.equal(body.get('_csrf_token'), 'csrf');
+    assert.equal(posts[0].options.credentials, 'same-origin');
+    assert.equal(posts[0].options.redirect, 'error');
+    assert.equal(body.has('user_id'), false);
+    document.querySelector('[data-push-disable]').click();
+    await flush();
+    assert.equal(panel().dataset.pushEnabled, '0');
+    assert.match(posts[1].url, /desactiver$/);
+});
+
+test('denied permission and unsupported browsers show existing toasts without activation', async () => {
+    window.Notification.requestPermission = async () => {
+        permissions++;
+        return 'denied';
+    };
+    enable().click();
+    await flush();
+    assert.equal(posts.length, 0);
+    assert.equal(panel().dataset.pushEnabled, '0');
+    assert.match(document.querySelector('.toast-error').textContent, /refus/);
+    delete window.PushManager;
+    enable().click();
+    await flush();
+    assert.equal(permissions, 1);
+    assert.equal(registrations.length, 0);
+});
+
+test('a failed API subscription is revoked and never reported enabled', async () => {
+    globalThis.fetch = async () => ({ ok: false, json: async () => ({ message: 'Session expired' }) });
+    enable().click();
+    await flush();
+    assert.equal(unsubscribes, 1);
+    assert.equal(panel().dataset.pushEnabled, '0');
+    assert.match(document.querySelector('.toast-error').textContent, /Session expired/);
+});
+
+test('Turbo disconnect cancels pending activation and removes listeners', async () => {
+    let answer;
+    window.Notification.requestPermission = () =>
+        new Promise((resolve) => {
+            answer = resolve;
+        });
+    enable().click();
+    document.dispatchEvent(new Event('turbo:before-cache'));
+    answer('granted');
+    await flush();
+    assert.equal(posts.length, 0);
+    assert.equal(registrations.length, 0);
+    enable().click();
+    await flush();
+    assert.equal(registrations.length, 0);
+});
+
+test('account change clears a previous browser subscription without changing server preferences', async () => {
+    document.body.removeAttribute('data-controller');
+    await flush();
+    localStorage.setItem('unishare-push-account:/unishare/', 'old-user');
+    navigator.serviceWorker.getRegistration = async () => ({
+        pushManager: { getSubscription: async () => subscription },
+        getNotifications: async () => [],
+    });
+    document.body.dataset.controller = 'app';
+    await flush();
+    await flush();
+    assert.equal(unsubscribes, 1);
+    assert.equal(posts.length, 0);
+});
+
+test('service worker keeps generic content and restricts clicks to its origin and application path', async () => {
+    for (const prefix of ['/', '/unishare/']) {
+        const listeners = {};
+        const shown = [];
+        const opened = [];
+        const self = {
+            location: { href: `https://example.invalid${prefix}push-worker.js` },
+            addEventListener: (name, fn) => {
+                listeners[name] = fn;
+            },
+            registration: { showNotification: async (...args) => shown.push(args) },
+            clients: { matchAll: async () => [], openWindow: async (url) => opened.push(url) },
+        };
+        vm.runInNewContext(readFileSync(new URL('../../public/push-worker.js', import.meta.url), 'utf8'), {
+            self,
+            URL,
+        });
+        assert.equal(listeners.fetch, undefined);
+        let pending;
+        listeners.push({
+            data: { json: () => ({ body: 'Private text' }) },
+            waitUntil: (value) => {
+                pending = value;
+            },
+        });
+        await pending;
+        assert.equal(shown[0][0], 'UniShare');
+        assert.doesNotMatch(shown[0][1].body, /Private/);
+        for (const url of [
+            'https://evil.invalid/private',
+            'https://example.invalid/unishare-other/private',
+            'https://example.invalid/unishare/../private',
+        ]) {
+            listeners.notificationclick({
+                notification: { close() {}, data: { url } },
+                waitUntil: (value) => {
+                    pending = value;
+                },
+            });
+            await pending;
+            if (prefix !== '/' || url.includes('evil.invalid'))
+                assert.equal(opened.at(-1), `https://example.invalid${prefix}notifications`);
+        }
+    }
+});
