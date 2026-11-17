@@ -14,7 +14,7 @@
       <rect class="presence-delay" x="{{ delay.left }}%" y="27" width="{{ delay.width }}%" height="11" fill="url(#wait-{{ day.date }}-{{ teacher.id }})"></rect>
     {% endfor %}
   </svg>
-  <p class="presence-block-times">{% for block in teacher.blocks %}Cours de {{ block.start }} à {{ block.end }}. {% endfor %}</p>
+  <p class="presence-block-times">{% for block in teacher.blocks %}Cours de {{ block.start }} à {{ block.end }}.{% if not loop.last %}<br>{% endif %}{% endfor %}</p>
   {% if not own %}
     <div class="presence-comparison">
       {% if teacher.comparison %}
