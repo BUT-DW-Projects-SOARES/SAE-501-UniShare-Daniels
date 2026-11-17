@@ -133,6 +133,7 @@
 }
 .ride.in-crew,
 .presence-row.in-crew {
+  --presence-tint: color-mix(in srgb, var(--joined-line) 20%, var(--canvas));
   --blue: var(--joined-ink);
   --blue-line: var(--joined-line);
   --pale: var(--joined-bg);
@@ -148,11 +149,12 @@
 .presence-row.in-crew .presence-track { outline: none; }
 .presence-row.in-crew .presence-score {
   color: var(--joined-ink);
-  background: color-mix(in srgb, var(--joined-line) 20%, var(--canvas));
+  background: var(--presence-tint);
   border-color: var(--joined-line);
 }
 .presence-row.in-crew .presence-wait { color: var(--ink); }
 .presence-row.in-crew .presence-span { fill: var(--green); }
+.presence-score { background: var(--presence-tint); }
 .in-crew .person-initials { background: var(--green); color: white; }
 .in-crew .person img.account-avatar { outline: 2px solid var(--joined-line); outline-offset: 2px; }
 .ride-state {

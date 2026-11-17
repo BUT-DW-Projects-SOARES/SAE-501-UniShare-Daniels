@@ -253,6 +253,7 @@
   padding: 0;
 }
 .presence-row {
+  --presence-tint: color-mix(in srgb, var(--app-accent, #22398E) 20%, var(--canvas));
   padding-block: 12px;
 }
 .presence-row:last-child {
@@ -279,7 +280,7 @@
   width: 100%;
   height: 27px;
   margin: 8px 0;
-  background: var(--line);
+  background: var(--presence-tint);
 }
 .presence-span {
   fill: var(--app-accent, #22398E);
