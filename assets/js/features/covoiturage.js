@@ -137,13 +137,20 @@ export function initCovoiturage(signal) {
   try {
     state = { ...state, ...JSON.parse(localStorage.getItem(storageKey) || '{}') };
   } catch {}
-  if (date) date.value = sampleDay;
   const dateKey = (value) =>
     [
       value.getFullYear(),
       String(value.getMonth() + 1).padStart(2, '0'),
       String(value.getDate()).padStart(2, '0'),
     ].join('-');
+  const todayKey = () => dateKey(new Date());
+  if (date) date.value = todayKey();
+
+  function isTravelDay(day) {
+    if (!day) return false;
+    const weekday = new Date(day + 'T12:00:00').getDay();
+    return day >= todayKey() && ((weekday >= 1 && weekday <= 5) || Boolean(schedules[day]));
+  }
   const readable = (value) =>
     new Date(value + 'T12:00:00').toLocaleDateString('fr-FR', {
       weekday: 'long',
@@ -161,6 +168,7 @@ export function initCovoiturage(signal) {
       return day;
     });
   }
+  const formatWeek = (days) => weekFormat.formatRange(days[0], days.at(-1)).replaceAll('\u2013', '-');
   const clock = (value) => value.replace(':', ' h ');
   const sampleRides = [
     { id: 'sample', day: sampleDay, name: 'Camille Martin', out: '07:15', back: '16:15', seats: 2 },
@@ -176,6 +184,15 @@ export function initCovoiturage(signal) {
   ];
   state.bookedRideIds ??= state.booked ? ['sample'] : [];
   delete state.booked;
+  const proposedRideOn = (day) => state.rides.find((ride) => ride.day === day);
+  const reservedRideOn = (day) =>
+    sampleRides.find((ride) => ride.day === day && state.bookedRideIds.includes(ride.id));
+  function proposalBlockReason(day) {
+    if (!isTravelDay(day)) return 'La date de ce trajet n’est plus disponible.';
+    if (proposedRideOn(day)) return 'Vous avez déjà proposé une voiture ce jour.';
+    if (reservedRideOn(day)) return 'Quittez votre réservation pour proposer une voiture ce jour.';
+    return '';
+  }
   function save(message) {
     try {
       localStorage.setItem(storageKey, JSON.stringify(state));
@@ -184,7 +201,7 @@ export function initCovoiturage(signal) {
     find('status').textContent = message;
   }
   function move(days) {
-    const value = new Date((date.value || sampleDay) + 'T12:00:00');
+    const value = new Date((date.value || todayKey()) + 'T12:00:00');
     value.setDate(value.getDate() + days);
     date.value = dateKey(value);
     render();
@@ -216,7 +233,11 @@ export function initCovoiturage(signal) {
         : replacing
           ? 'Choisir à la place'
           : 'Rejoindre';
-    const actionButton = `<button class="${own || booked ? 'outline' : 'primary'}" type="button" data-ride="${ride.id}">${action}</button>`;
+    const reservationBlocked = !own && !booked && Boolean(proposedRideOn(ride.day));
+    const actionButton = `<button class="${own || booked || reservationBlocked ? 'outline' : 'primary'}"
+      type="button" data-ride="${ride.id}"${reservationBlocked ? ' disabled' : ''}>
+      ${reservationBlocked ? 'Trajet indisponible' : action}
+    </button>`;
     const detailButton = `<button class="${personalView ? 'primary' : 'text-button'}" type="button" data-detail="${ride.id}">Détails</button>`;
     const dateAndStatus = personalView
       ? `<div class="my-ride-meta">
@@ -230,7 +251,7 @@ export function initCovoiturage(signal) {
       ${dateAndStatus}
       <div class="ride-overview">
         <div>
-          <h3>${ride.name}</h3>
+          ${personalView ? `<h4>${ride.name}</h4>` : `<h3>${ride.name}</h3>`}
           ${score === undefined ? '' : `<p class="ride-score"><strong>${score} % compatible</strong></p>`}
           ${recommended ? '<p class="ride-recommendation"><span class="interface-icon" aria-hidden="true"><span class="us us-check"></span><span class="icon-fallback">✓</span></span> Trajet recommandé</p>' : ''}
           <dl class="ride-times">
@@ -424,21 +445,27 @@ export function initCovoiturage(signal) {
     if (date) renderCalendar();
     const trips = find('mine');
     if (trips) {
-      const mine = [
-        ...sampleRides.filter((ride) => state.bookedRideIds.includes(ride.id)),
-        ...state.rides,
-      ].sort((left, right) => left.day.localeCompare(right.day) || left.out.localeCompare(right.out));
-      trips.innerHTML = mine.map((ride) => rideCard(ride, true)).join('');
+      const today = todayKey();
+      const mine = [...sampleRides.filter((ride) => state.bookedRideIds.includes(ride.id)), ...state.rides]
+        .filter((ride) => ride.day >= today)
+        .sort((left, right) => left.day.localeCompare(right.day) || left.out.localeCompare(right.out));
+      const weeks = new Map();
+      for (const ride of mine) {
+        const week = formatWeek(weekDays(ride.day));
+        if (!weeks.has(week)) weeks.set(week, []);
+        weeks.get(week).push(rideCard(ride, true));
+      }
+      trips.innerHTML = [...weeks]
+        .map(([week, cards]) => `<section class="my-rides-week"><h3>${week}</h3>${cards.join('')}</section>`)
+        .join('');
       find('empty-trips').hidden = mine.length > 0;
     }
   }
 
   function renderCalendar() {
-    const selected = date.value || sampleDay;
+    const selected = date.value || todayKey();
     const days = weekDays(selected);
-    find('selected-date').textContent = weekFormat
-      .formatRange(days[0], days.at(-1))
-      .replaceAll('\u2013', '-');
+    find('selected-date').textContent = formatWeek(days);
     const anchor = new Date(selected + 'T12:00:00');
     const firstOfMonth = new Date(anchor.getFullYear(), anchor.getMonth(), 1, 12);
     const weekButtons = [];
@@ -471,7 +498,7 @@ export function initCovoiturage(signal) {
     const weeklyPresence = [];
     for (const value of days) {
       const day = dateKey(value);
-      if (!schedules[day]) continue;
+      if (!isTravelDay(day)) continue;
       const weekday = value.getDay();
       const rides = [...sampleRides, ...state.rides]
         .filter((ride) => ride.day === day)
@@ -481,14 +508,20 @@ export function initCovoiturage(signal) {
             left.out.localeCompare(right.out) ||
             left.name.localeCompare(right.name, 'fr'),
         );
-      const recommended = rides.find((ride) => rideScore(ride) !== undefined);
-      const booked = rides.find((ride) => state.bookedRideIds.includes(ride.id));
+      const proposed = proposedRideOn(day);
+      const recommended = proposed ? undefined : rides.find((ride) => rideScore(ride) !== undefined);
+      const booked = reservedRideOn(day);
       const cards = rides.map((ride) => rideCard(ride, false, recommended?.id)).join('');
-      const propose = rides.some((ride) => ride.name === 'Vous')
-        ? ''
-        : '<button class="outline" data-propose="' +
-          day +
-          '" type="button"><span class="interface-icon" aria-hidden="true"><span class="us us-plus"></span><span class="icon-fallback">+</span></span> Proposer une voiture</button>';
+      const dayAction = proposed
+        ? '<p class="ride-day-notice">Votre voiture couvre déjà l’aller et le retour.</p>'
+        : booked
+          ? '<p class="ride-day-notice">Votre réservation couvre l’aller et le retour. Vous pouvez changer d’équipage.</p>'
+          : `<button class="outline" data-propose="${day}" type="button">
+              <span class="interface-icon" aria-hidden="true">
+                <span class="us us-plus"></span><span class="icon-fallback">+</span>
+              </span>
+              Proposer une voiture
+            </button>`;
       weeklyRides.push(
         '<section class="ride-day weekday-' +
           weekday +
@@ -504,12 +537,13 @@ export function initCovoiturage(signal) {
               cards +
               '</div>'
             : '<p class="empty">Aucun covoiturage proposé.</p>') +
-          propose +
+          dayAction +
           '</section>',
       );
-      weeklyPresence.push(timeline(day, weekday, schedules[day], booked, recommended));
+      if (schedules[day]) weeklyPresence.push(timeline(day, weekday, schedules[day], booked, recommended));
     }
-    find('rides').innerHTML = weeklyRides.join('') || '<p class="empty">Aucun covoiturage cette semaine.</p>';
+    find('rides').innerHTML =
+      weeklyRides.join('') || '<p class="empty">Aucun jour à venir cette semaine.</p>';
     find('rides')
       .querySelectorAll('[data-ride-day]')
       .forEach((list) => {
@@ -541,6 +575,10 @@ export function initCovoiturage(signal) {
         state.bookedRideIds = state.bookedRideIds.filter((rideId) => rideId !== id);
         save('Votre réservation a été annulée.');
       } else {
+        if (!isTravelDay(offeredRide.day) || proposedRideOn(offeredRide.day)) {
+          find('status').textContent = 'Impossible de réserver un autre aller-retour pour cette journée.';
+          return;
+        }
         state.bookedRideIds = state.bookedRideIds.filter(
           (rideId) => !sampleRides.some((ride) => ride.id === rideId && ride.day === offeredRide.day),
         );
@@ -564,7 +602,13 @@ export function initCovoiturage(signal) {
     find('rides').addEventListener('click', (event) => {
       const button = event.target.closest('[data-propose]');
       if (!button) return;
-      proposedDay = button.dataset.propose;
+      const day = button.dataset.propose;
+      const blockReason = proposalBlockReason(day);
+      if (blockReason) {
+        find('status').textContent = blockReason;
+        return;
+      }
+      proposedDay = day;
       form.reset();
       form.elements.back.setCustomValidity('');
       find('propose-date').textContent = readable(proposedDay);
@@ -575,7 +619,12 @@ export function initCovoiturage(signal) {
     form.onsubmit = (event) => {
       event.preventDefault();
       const fields = new FormData(form);
-      if (!schedules[proposedDay] || state.rides.some((ride) => ride.day === proposedDay)) return;
+      const blockReason = proposalBlockReason(proposedDay);
+      if (blockReason) {
+        dialog.close();
+        find('status').textContent = blockReason;
+        return;
+      }
       if (fields.get('back') <= fields.get('out')) {
         form.elements.back.setCustomValidity('Le retour doit être après le départ.');
         form.elements.back.reportValidity();

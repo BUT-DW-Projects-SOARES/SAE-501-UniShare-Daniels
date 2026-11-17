@@ -657,3 +657,15 @@ label input {
     top: calc(var(--mobile-toolbar-height) + 48px);
   }
 }
+
+.ride-day-notice {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.ride-actions button:disabled {
+  border-color: var(--line);
+  background: var(--canvas);
+  color: var(--muted);
+  cursor: default;
+}

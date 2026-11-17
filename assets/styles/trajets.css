@@ -114,3 +114,19 @@
     flex: 1 1 auto;
   }
 }
+
+.my-rides-week {
+  display: grid;
+  gap: 10px;
+}
+.my-rides-week > h3 {
+  padding: 8px 10px;
+  border-inline-start: 4px solid var(--blue);
+  background: var(--pale);
+  font-size: 1.0625rem;
+}
+.my-rides .ride h4 {
+  margin: 0;
+  font-family: 'Unistra C', 'Unistra A', sans-serif;
+  font-size: 1.125rem;
+}
