@@ -96,7 +96,7 @@ final class UniShareMailer
                 // Le logo joint reste visible sans téléchargement d’une image distante.
                 $directory = $this->projectDirectory ?: dirname(__DIR__, 3);
                 $email->embedFromPath(
-                    $directory . '/assets/images/unishare-mail-logo.png',
+                    $directory . '/assets/images/favicon-unistra-32px.png',
                     'unishare-logo',
                     'image/png',
                 );

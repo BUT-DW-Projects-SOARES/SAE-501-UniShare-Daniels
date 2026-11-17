@@ -281,7 +281,16 @@ try {
         });
         file_put_contents($dir . '/owner.cookies', implode('', $persistent));
         check('Reconnexion par cookie persistant', str_contains(http('owner', '/compte')['url'], '/compte'));
-        check('Espace admin interdit aux enseignants', http('owner', '/admin')['status'] === 403);
+        $adminDenied = http('owner', '/admin');
+        // Symfony peut demander une reconnexion après une authentification par cookie persistant.
+        check(
+            'Espace admin interdit aux enseignants',
+            $adminDenied['status'] === 403 ||
+                !str_starts_with(
+                    parse_url($adminDenied['url'], PHP_URL_PATH),
+                    parse_url($base, PHP_URL_PATH) . '/admin',
+                ),
+        );
         foreach (['/compte', '/calendrier', '/trajets', '/notifications'] as $path) {
             check('Page enseignant ' . $path, http('owner', $path)['status'] === 200);
         }
@@ -531,6 +540,7 @@ try {
             'Messages capturés réellement acceptés par SMTP',
             ($ledger['smtp_accepted'] ?? 0) === count($ledger['mails']),
         );
+        $ledger['flows_completed'] = true;
     }
     if (in_array($mode, ['report', 'all'], true)) {
         echo json_encode(
@@ -607,7 +617,12 @@ if ($mode === 'all') {
         file_put_contents(
             $dir . '/report.json',
             json_encode(
-                ['checks' => $ledger['checks'], 'smtp_accepted' => $ledger['smtp_accepted'] ?? 0],
+                [
+                    'success' => !$failed,
+                    'flows_completed' => $ledger['flows_completed'] ?? false,
+                    'checks' => $ledger['checks'],
+                    'smtp_accepted' => $ledger['smtp_accepted'] ?? 0,
+                ],
                 JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE,
             ),
         );
@@ -625,4 +640,15 @@ if ($mode === 'all') {
         $failed = true;
     }
 }
+echo 'QA_RESULT ' .
+    json_encode(
+        [
+            'success' => !$failed,
+            'flows_completed' => $ledger['flows_completed'] ?? false,
+            'checks' => count($ledger['checks']),
+            'failed' => array_keys(array_filter($ledger['checks'], static fn($value) => !$value)),
+        ],
+        JSON_UNESCAPED_UNICODE,
+    ) .
+    "\n";
 exit($failed ? 1 : 0);
