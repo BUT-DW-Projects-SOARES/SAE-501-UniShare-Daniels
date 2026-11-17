@@ -25,8 +25,11 @@ final class RideTest extends TestCase
         $this->database = $this->kernel->getContainer()->get('doctrine')->getConnection();
         self::assertStringEndsWith('_test', (string) $this->database->fetchOne('SELECT DATABASE()'));
         $this->database->beginTransaction();
-        $this->rides = new RideService($this->database, new NotificationService($this->database),
-            $this->kernel->getContainer()->get('test.service_container')->get(UniShareMailer::class));
+        $this->rides = new RideService(
+            $this->database,
+            new NotificationService($this->database),
+            $this->kernel->getContainer()->get('test.service_container')->get(UniShareMailer::class),
+        );
         $this->date = (new \DateTimeImmutable('tomorrow', new \DateTimeZone('Europe/Paris')))->format('Y-m-d');
     }
 
@@ -53,7 +56,13 @@ final class RideTest extends TestCase
         } catch (\DomainException $exception) {
             self::assertSame('Toutes les places sont réservées.', $exception->getMessage());
         }
-        self::assertSame(1, (int) $this->database->fetchOne("SELECT COUNT(*) FROM reservation WHERE trajet_id = ? AND statut = 'active'", [$trip]));
+        self::assertSame(
+            1,
+            (int) $this->database->fetchOne(
+                "SELECT COUNT(*) FROM reservation WHERE trajet_id = ? AND statut = 'active'",
+                [$trip],
+            ),
+        );
         self::assertTrue($this->rides->changeReservation($first, $trip, false));
         self::assertTrue($this->rides->changeReservation($second, $trip, true));
         self::assertSame(0, (int) $this->rides->offers($this->date, $second)[0]['available']);
@@ -72,7 +81,10 @@ final class RideTest extends TestCase
                 self::assertNotEmpty($exception->getMessage());
             }
         }
-        self::assertSame(0, (int) $this->database->fetchOne('SELECT COUNT(*) FROM reservation WHERE trajet_id = ?', [$trip]));
+        self::assertSame(
+            0,
+            (int) $this->database->fetchOne('SELECT COUNT(*) FROM reservation WHERE trajet_id = ?', [$trip]),
+        );
         try {
             $this->rides->propose($absent, $this->date, 'retour', '17:15', 2);
             self::fail('La proposition exige une présence.');
@@ -123,11 +135,17 @@ final class RideTest extends TestCase
         self::assertTrue($this->rides->cancel($driver, $trip));
         self::assertFalse($this->rides->cancel($driver, $trip));
         self::assertSame('annule', $this->database->fetchOne('SELECT statut FROM trajet WHERE id = ?', [$trip]));
-        self::assertSame('annulee', $this->database->fetchOne('SELECT statut FROM reservation WHERE trajet_id = ?', [$trip]));
-        self::assertSame(2, (int) $this->database->fetchOne(
-            "SELECT COUNT(*) FROM notification WHERE type = 'trajet_annule' AND utilisateur_id IN (?, ?)",
-            [$driver, $passenger],
-        ));
+        self::assertSame(
+            'annulee',
+            $this->database->fetchOne('SELECT statut FROM reservation WHERE trajet_id = ?', [$trip]),
+        );
+        self::assertSame(
+            2,
+            (int) $this->database->fetchOne(
+                "SELECT COUNT(*) FROM notification WHERE type = 'trajet_annule' AND utilisateur_id IN (?, ?)",
+                [$driver, $passenger],
+            ),
+        );
     }
 
     public function testPresenceKeepsEachCourseBlockAndComputesDirectionScores(): void
@@ -153,7 +171,8 @@ final class RideTest extends TestCase
         $this->database->executeStatement(
             "UPDATE creneau_cours c JOIN calendrier_ade a ON a.id = c.calendrier_id
              SET c.debut_utc = DATE_ADD(c.debut_utc, INTERVAL 1 HOUR)
-             WHERE a.utilisateur_id = ? AND c.uid_ical = ?", [$other, 'fixture-'.$other.'-0'],
+             WHERE a.utilisateur_id = ? AND c.uid_ical = ?",
+            [$other, 'fixture-' . $other . '-0'],
         );
         $lessCompatible = $this->rides->propose($other, $this->date, 'aller', '07:00', 2);
         $mostCompatible = $this->rides->propose($best, $this->date, 'aller', '07:15', 2);
@@ -170,12 +189,46 @@ final class RideTest extends TestCase
         $browser = new KernelBrowser($this->kernel);
         $browser->disableReboot();
         $browser->loginUser($this->securityUser($viewer));
-        $page = $browser->request('GET', '/calendrier?date='.$this->date);
+        $page = $browser->request('GET', '/calendrier?date=' . $this->date);
         self::assertSame(1, $page->filter('.ride.in-crew')->count());
         self::assertStringContainsString('Votre covoiturage · Aller', $page->filter('.ride.in-crew')->text());
         self::assertStringContainsString('Votre conducteur · Aller', $page->filter('.presence-crew')->text());
         self::assertStringContainsString('Trajet recommandé · Retour', $page->filter('.recommended-ride')->text());
-        self::assertStringContainsString('Trajet recommandé · Retour', $page->filter('.presence-row.in-crew .presence-recommendation')->text());
+        self::assertStringContainsString(
+            'Trajet recommandé · Retour',
+            $page->filter('.presence-row.in-crew .presence-recommendation')->text(),
+        );
+    }
+
+    public function testDriverSeesThePassengerIdentityAndTheFreedPlace(): void
+    {
+        $driver = $this->teacher();
+        $passenger = $this->teacher();
+        $this->database->update('utilisateur', ['prenom' => 'Alex', 'nom' => 'Martin'], ['id' => $passenger]);
+        $trip = $this->rides->propose($driver, $this->date, 'aller', '07:15', 2);
+        $this->rides->changeReservation($passenger, $trip, true);
+        self::assertSame('Alex Martin', $this->rides->myRides($driver)[0]['passengers'][0]['name']);
+        self::assertStringContainsString(
+            'Alex Martin a rejoint',
+            $this->database->fetchOne(
+                "SELECT contenu FROM notification WHERE utilisateur_id = ? AND type = 'reservation' ORDER BY id DESC LIMIT 1",
+                [$driver],
+            ),
+        );
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($driver));
+        $page = $browser->request('GET', '/trajets');
+        self::assertStringContainsString('Alex Martin', $page->filter('.ride-passengers')->text());
+        $this->rides->changeReservation($passenger, $trip, false);
+        self::assertSame([], $this->rides->myRides($driver)[0]['passengers']);
+        self::assertStringContainsString(
+            'Alex Martin a quitté',
+            $this->database->fetchOne(
+                "SELECT contenu FROM notification WHERE utilisateur_id = ? AND type = 'reservation_annulee' ORDER BY id DESC LIMIT 1",
+                [$driver],
+            ),
+        );
     }
 
     public function testHttpFormsPublishAndReserveWithCsrf(): void
@@ -188,15 +241,19 @@ final class RideTest extends TestCase
 
         $browser->request('POST', '/trajets/proposer', ['_csrf_token' => 'invalid']);
         self::assertSame(403, $browser->getResponse()->getStatusCode());
-        $page = $browser->request('GET', '/calendrier?date='.$this->date);
+        $page = $browser->request('GET', '/calendrier?date=' . $this->date);
         self::assertSame(200, $browser->getResponse()->getStatusCode());
-        $browser->submit($page->selectButton('Publier le covoiturage')->form([
-            'direction' => 'aller', 'departure' => '07:15', 'capacity' => '2',
-        ]));
+        $browser->submit(
+            $page->selectButton('Publier le covoiturage')->form([
+                'direction' => 'aller',
+                'departure' => '07:15',
+                'capacity' => '2',
+            ]),
+        );
         self::assertSame(303, $browser->getResponse()->getStatusCode());
 
         $browser->loginUser($this->securityUser($passenger));
-        $page = $browser->request('GET', '/calendrier?date='.$this->date);
+        $page = $browser->request('GET', '/calendrier?date=' . $this->date);
         $browser->submit($page->selectButton('Rejoindre')->first()->form());
         self::assertSame(303, $browser->getResponse()->getStatusCode());
         $page = $browser->followRedirect();
@@ -207,7 +264,9 @@ final class RideTest extends TestCase
 
     private function securityUser(int $id): User
     {
-        $row = $this->database->fetchAssociative('SELECT email, mot_de_passe_hash FROM utilisateur WHERE id = ?', [$id]);
+        $row = $this->database->fetchAssociative('SELECT email, mot_de_passe_hash FROM utilisateur WHERE id = ?', [
+            $id,
+        ]);
 
         return new User($id, $row['email'], 'Camille Test', 'ROLE_ENSEIGNANT', $row['mot_de_passe_hash']);
     }
@@ -216,21 +275,31 @@ final class RideTest extends TestCase
     {
         $now = gmdate('Y-m-d H:i:s');
         $this->database->insert('utilisateur', [
-            'email' => bin2hex(random_bytes(8)).'@example.invalid',
-            'prenom' => 'Camille', 'nom' => 'Test',
+            'email' => bin2hex(random_bytes(8)) . '@example.invalid',
+            'prenom' => 'Camille',
+            'nom' => 'Test',
             'mot_de_passe_hash' => password_hash('test-fixture', PASSWORD_DEFAULT),
-            'role' => 'ROLE_ENSEIGNANT', 'email_verifie_le' => $now, 'approuve_le' => $now,
-            'cree_le' => $now, 'notifications_email' => 0,
+            'role' => 'ROLE_ENSEIGNANT',
+            'email_verifie_le' => $now,
+            'approuve_le' => $now,
+            'cree_le' => $now,
+            'notifications_email' => 0,
         ]);
         $id = (int) $this->database->lastInsertId();
         if ($present) {
-            $this->database->insert('calendrier_ade', ['utilisateur_id' => $id, 'url_ical_chiffree' => 'fixture', 'statut_sync' => 'reussi']);
+            $this->database->insert('calendrier_ade', [
+                'utilisateur_id' => $id,
+                'url_ical_chiffree' => 'fixture',
+                'statut_sync' => 'reussi',
+            ]);
             $calendar = (int) $this->database->lastInsertId();
             foreach ([['08:00', '12:00'], ['14:00', '16:00']] as $index => [$start, $end]) {
-                $from = new \DateTimeImmutable($this->date.' '.$start, new \DateTimeZone('Europe/Paris'));
-                $until = new \DateTimeImmutable($this->date.' '.$end, new \DateTimeZone('Europe/Paris'));
+                $from = new \DateTimeImmutable($this->date . ' ' . $start, new \DateTimeZone('Europe/Paris'));
+                $until = new \DateTimeImmutable($this->date . ' ' . $end, new \DateTimeZone('Europe/Paris'));
                 $this->database->insert('creneau_cours', [
-                    'calendrier_id' => $calendar, 'uid_ical' => 'fixture-'.$id.'-'.$index, 'identifiant_occurrence' => 'once',
+                    'calendrier_id' => $calendar,
+                    'uid_ical' => 'fixture-' . $id . '-' . $index,
+                    'identifiant_occurrence' => 'once',
                     'date_locale' => $this->date,
                     'debut_utc' => $from->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
                     'fin_utc' => $until->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'),

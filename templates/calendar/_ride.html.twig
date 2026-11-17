@@ -1,54 +1,106 @@
 {% from 'partials/_person.html.twig' import person %}
 {% set driver = ride.conducteur_id == app.user.id %}
 <article class="ride{{ (ride.booked or driver) and not history ? ' in-crew' : '' }}{{ ride.recommended ? ' recommended-ride' : '' }}">
-  {% if (ride.booked or driver) and not history %}<p class="ride-state">Votre covoiturage · {{ ride.sens == 'aller' ? 'Aller' : 'Retour' }}{{ driver ? ' · Vous conduisez' : '' }}</p>
-  {% elseif ride.recommended %}<p class="ride-state ride-recommendation">★ Trajet recommandé · {{ ride.sens == 'aller' ? 'Aller' : 'Retour' }}</p>{% endif %}
-  <div class="ride-overview">
-    <div>
-      <h3>{{ person(ride.conducteur_id, ride.driver, ride.has_avatar) }}</h3>
-      {% if ride.comparison %}
-        <p class="ride-score"><strong>{{ ride.sens == 'aller' ? ride.comparison.morning_score : ride.comparison.evening_score }} % compatible</strong></p>
-      {% endif %}
-      <dl class="ride-times">
-        <div><dt>{{ ride.sens == 'aller' ? 'Aller · Rotonde' : 'Retour · IUT' }}</dt><dd>{{ ride.heure_depart|slice(0,5)|replace({':':' h '}) }}</dd></div>
-        <div><dt>Places proposées</dt><dd>{{ ride.capacite }}</dd></div>
-      </dl>
-    </div>
-    <figure class="ride-capacity">
-      <div class="car-top" aria-hidden="true"><div class="car-cabin">
-        {% for index in 0..max(4, ride.capacite) %}
-          {% set occupied = index == 0 or index <= ride.capacite - ride.available %}
-          <span class="car-seat{{ occupied ? ' occupied' : '' }}{{ index > ride.capacite ? ' unavailable' : '' }}">{% if occupied %}<span class="interface-icon"><span class="us us-user"></span><span class="icon-fallback">●</span></span>{% endif %}</span>
-        {% endfor %}
-      </div></div>
-      <figcaption>{{ ride.available > 0 ? ride.available ~ (ride.available == 1 ? ' place libre' : ' places libres') : 'Complet' }}</figcaption>
-    </figure>
-  </div>
-  {% if ride.booked %}<p class="booking-note">Votre place est réservée.</p>{% endif %}
-  <div class="ride-actions">
-    {% if history %}
-      <p class="muted">Trajet terminé</p>
-    {% elseif driver or ride.booked %}
-      {% set action = driver ? 'annuler' : 'quitter' %}
-      <form action="{{ path('unishare_trip_action', {id: ride.id, action: action}) }}" method="post">
-        <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_' ~ action ~ '_' ~ ride.id) }}">
-        <button class="outline" type="submit">{{ driver ? 'Supprimer le trajet' : 'Quitter le trajet' }}</button>
-      </form>
-    {% elseif ownPresence and ride.available > 0 %}
-      <form action="{{ path('unishare_trip_action', {id: ride.id, action: 'rejoindre'}) }}" method="post">
-        <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_rejoindre_' ~ ride.id) }}">
-        <button class="primary" type="submit" aria-label="Rejoindre ce covoiturage">Rejoindre</button>
-      </form>
-    {% else %}
-      <button class="outline" type="button" disabled>{{ ride.available > 0 ? 'Trajet indisponible' : 'Complet' }}</button>
+    {% if (ride.booked or driver) and not history %}
+        <p class="ride-state">
+            <span class="interface-icon" aria-hidden="true"
+                ><span class="us us-check"></span><span class="icon-fallback">✓</span></span
+            >
+            Votre covoiturage · {{ ride.sens == 'aller' ? 'Aller' : 'Retour' -}}
+            {{- driver ? ' · Vous conduisez' : '' }}
+        </p>
+    {% elseif ride.recommended %}
+        <p class="ride-state ride-recommendation">
+            ★ Trajet recommandé · {{ ride.sens == 'aller' ? 'Aller' : 'Retour' }}
+        </p>
     {% endif %}
-    <details class="calendar-ride-details">
-      <summary class="text-button">Détails</summary>
-      <p>{{ ride.sens == 'aller' ? 'Rotonde P+R → IUT de Haguenau' : 'IUT de Haguenau → Rotonde P+R' }}</p>
-      <p>En rejoignant ce trajet, vous acceptez de vous adapter à son heure de départ.</p>
-      {% if ride.comparison %}
-        <p>Aller {{ ride.comparison.morning_score }} % · {{ ride.comparison.morning_gap }} min d’écart<br>Retour {{ ride.comparison.evening_score }} % · {{ ride.comparison.evening_gap }} min d’attente possible</p>
-      {% endif %}
-    </details>
-  </div>
+    <div class="ride-overview">
+        <div>
+            <h3>{{ person(ride.conducteur_id, ride.driver, ride.has_avatar) }}</h3>
+            {% if ride.comparison %}
+                <p class="ride-score">
+                    <strong>
+                        {{- ride.sens == 'aller' ? ride.comparison.morning_score : ride.comparison.evening_score }} %
+                        compatible</strong
+                    >
+                </p>
+            {% endif %}
+            <dl class="ride-times">
+                <div>
+                    <dt>{{ ride.sens == 'aller' ? 'Aller · Rotonde' : 'Retour · IUT' }}</dt>
+                    <dd>{{ ride.heure_depart|slice(0,5)|replace({':':' h '}) }}</dd>
+                </div>
+                <div>
+                    <dt>Places proposées</dt>
+                    <dd>{{ ride.capacite }}</dd>
+                </div>
+            </dl>
+        </div>
+        <figure class="ride-capacity">
+            <div class="car-top" aria-hidden="true">
+                <div class="car-cabin">
+                    {% for index in 0..max(4, ride.capacite) %}
+                        {% set occupied = index == 0 or index <= ride.capacite - ride.available %}
+                        <span class="car-seat{{ occupied ? ' occupied' : '' }}{{ index > ride.capacite ? ' unavailable' : '' }}">
+                            {%- if occupied -%}
+                                <span class="interface-icon"
+                                    ><span class="us us-user"></span><span class="icon-fallback">●</span></span
+                                >
+                            {%- endif -%}
+                        </span>
+                    {% endfor %}
+                </div>
+            </div>
+            <figcaption>
+                {{ ride.available > 0 ? ride.available ~ (ride.available == 1 ? ' place libre' : ' places libres') : 'Complet' }}
+            </figcaption>
+        </figure>
+    </div>
+    {% if ride.booked %}
+        <p class="booking-note">Votre place est réservée.</p>
+    {% endif %}
+    <div class="ride-actions">
+        {% if history %}
+            <p class="muted">Trajet terminé</p>
+        {% elseif driver or ride.booked %}
+            {% set action = driver ? 'annuler' : 'quitter' %}
+            <form action="{{ path('unishare_trip_action', {id: ride.id, action: action}) }}" method="post">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_' ~ action ~ '_' ~ ride.id) }}">
+                <button class="outline" type="submit">
+                    {{ driver ? 'Supprimer le trajet' : 'Quitter le trajet' }}
+                </button>
+            </form>
+        {% elseif ownPresence and ride.available > 0 %}
+            <form action="{{ path('unishare_trip_action', {id: ride.id, action: 'rejoindre'}) }}" method="post">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_rejoindre_' ~ ride.id) }}">
+                <button class="primary" type="submit" aria-label="Rejoindre ce covoiturage">Rejoindre</button>
+            </form>
+        {% else %}
+            <button class="outline" type="button" disabled>
+                {{ ride.available > 0 ? 'Trajet indisponible' : 'Complet' }}
+            </button>
+        {% endif %}
+        <details class="calendar-ride-details">
+            <summary class="text-button">Détails</summary>
+            <p>{{ ride.sens == 'aller' ? 'Rotonde P+R → IUT de Haguenau' : 'IUT de Haguenau → Rotonde P+R' }}</p>
+            <p>En rejoignant ce trajet, vous acceptez de vous adapter à son heure de départ.</p>
+            <h4>Passagers</h4>
+            {% if ride.passengers %}
+                <ul class="ride-passengers">
+                    {% for passenger in ride.passengers %}
+                        <li>{{ person(passenger.id, passenger.name, passenger.has_avatar) }}</li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p>Aucun passager inscrit.</p>
+            {% endif %}
+            {% if ride.comparison %}
+                <p>
+                    Aller {{ ride.comparison.morning_score }} % · {{ ride.comparison.morning_gap }} min d’écart<br>
+                    Retour {{ ride.comparison.evening_score }} % · {{ ride.comparison.evening_gap }} min d’attente
+                    possible
+                </p>
+            {% endif %}
+        </details>
+    </div>
 </article>

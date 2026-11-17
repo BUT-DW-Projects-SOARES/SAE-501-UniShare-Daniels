@@ -1,100 +1,236 @@
 {% extends 'base.html.twig' %}
 {% block title %}Mon compte · UniShare{% endblock %}
 {% block content %}
-  <section id="account" class="account-page">
-    <div class="intro">
-      <h1>Mon compte</h1>
-      <p class="lead">Votre profil, votre calendrier et vos informations de connexion.</p>
-    </div>
-    <div class="account-grid">
-      <section class="panel">
-        <h2>Profil enseignant</h2>
-        <p><strong>{{ profile.prenom }} {{ profile.nom }}</strong> · IUT de Haguenau</p>
-        <form class="account-form" action="{{ path('unishare_account_update', {action: 'profil'}) }}" method="post">
-          <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_profil') }}">
-          <label for="profile-first">Prénom</label>
-          <input id="profile-first" name="first_name" value="{{ profile.prenom }}" autocomplete="given-name" maxlength="100" required>
-          <label for="profile-last">Nom</label>
-          <input id="profile-last" name="last_name" value="{{ profile.nom }}" autocomplete="family-name" maxlength="100" required>
-          <label for="profile-ade">Identifiant ADE</label>
-          <input id="profile-ade" name="ade_identifier" value="{{ profile.ade_identifiant }}" maxlength="100" required>
-          <label class="check"><input name="notifications_email" type="checkbox" value="1"{% if profile.notifications_email %} checked{% endif %}> Recevoir les notifications par e-mail</label>
-          <button class="primary" type="submit">Enregistrer le profil</button>
-        </form>
-      </section>
-      <section class="panel">
-        <h2>Photo de profil</h2>
-        {% if profile.has_avatar %}
-          <img class="account-avatar" src="{{ path('unishare_account_avatar', {id: app.user.id}) }}" alt="Votre photo de profil" width="96" height="96">
-        {% else %}
-          <span class="account-avatar account-avatar-placeholder" aria-hidden="true">{{ profile.prenom|first }}{{ profile.nom|first }}</span>
-        {% endif %}
-        <form class="account-form" action="{{ path('unishare_account_update', {action: 'photo'}) }}" method="post" enctype="multipart/form-data">
-          <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_photo') }}">
-          <label for="profile-avatar">Choisir une photo</label>
-          <input id="profile-avatar" name="avatar" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="avatar-help" required>
-          <p id="avatar-help" class="muted">PNG, JPEG ou WebP, 1 Mo maximum et 2 000 pixels maximum par côté.</p>
-          <button class="primary" type="submit">Enregistrer la photo</button>
-        </form>
-        {% if profile.has_avatar %}
-          <form action="{{ path('unishare_account_update', {action: 'supprimer-photo'}) }}" method="post">
-            <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_supprimer-photo') }}">
-            <button class="outline" type="submit">Supprimer ma photo</button>
-          </form>
-        {% endif %}
-      </section>
-      <section class="panel">
-        <h2>Planning ADE</h2>
-        {% if calendarStatus %}
-          <p role="status">{{ calendarStatus.statut_sync == 'reussi' ? 'Calendrier synchronisé' : 'Dernière synchronisation en échec' }}{% if calendarStatus.derniere_reussite_le %} · {{ (calendarStatus.derniere_reussite_le ~ ' UTC')|date('d/m/Y à H:i', 'Europe/Paris') }}{% endif %}</p>
-        {% else %}
-          <p>Ajoutez le lien d’export de votre emploi du temps pour importer vos présences.</p>
-        {% endif %}
-        <form class="account-form" action="{{ path('unishare_account_update', {action: 'calendrier'}) }}" method="post" data-turbo="false">
-          <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_calendrier') }}">
-          <label for="calendar-url">Lien d’export iCal ADE</label>
-          <input id="calendar-url" name="calendar_url" type="url" value="{{ calendarUrl }}" placeholder="https://adecons.unistra.fr/…" maxlength="2048" required>
-          <p class="muted">Dans ADE, sélectionnez votre emploi du temps puis utilisez l’export iCalendar. Ce lien reste visible uniquement dans votre compte.</p>
-          <button class="primary" type="submit">Enregistrer et synchroniser le calendrier</button>
-        </form>
-        {% if calendarStatus %}
-          <details class="account-calendar-delete">
-            <summary>Supprimer mon planning</summary>
-            <p>Supprimer le lien ADE et toutes vos présences importées ? Vos covoiturages existants seront conservés.</p>
-            <form action="{{ path('unishare_account_update', {action: 'supprimer-calendrier'}) }}" method="post">
-              <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_supprimer-calendrier') }}">
-              <button class="outline" type="submit">Confirmer la suppression du planning</button>
-            </form>
-          </details>
-        {% endif %}
-      </section>
-      <section class="panel">
-        <h2>Adresse e-mail</h2>
-        <p>Adresse actuelle {{ profile.email }}</p>
-        <form class="account-form" action="{{ path('unishare_account_update', {action: 'email'}) }}" method="post">
-          <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_email') }}">
-          <label for="profile-email">Nouvelle adresse e-mail</label>
-          <input id="profile-email" name="email" type="email" autocomplete="email" maxlength="180" required>
-          <label for="email-password">Mot de passe actuel</label>
-          <input id="email-password" name="current_password" type="password" autocomplete="current-password" required>
-          <p class="muted">Confirmez la nouvelle adresse grâce au lien reçu par e-mail. Vous vous reconnecterez ensuite avec cette adresse.</p>
-          <button class="primary" type="submit">Confirmer la nouvelle adresse</button>
-        </form>
-      </section>
-      <section class="panel">
-        <h2>Mot de passe</h2>
-        <form class="account-form" action="{{ path('unishare_account_update', {action: 'mot-de-passe'}) }}" method="post">
-          <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_mot-de-passe') }}">
-          <label for="password-current">Mot de passe actuel</label>
-          <input id="password-current" name="current_password" type="password" autocomplete="current-password" required>
-          <label for="password-new">Nouveau mot de passe</label>
-          <input id="password-new" name="password" type="password" autocomplete="new-password" minlength="{{ passwordMinimum }}" maxlength="72" required>
-          <label for="password-confirmation">Confirmez le nouveau mot de passe</label>
-          <input id="password-confirmation" name="password_confirmation" type="password" autocomplete="new-password" minlength="{{ passwordMinimum }}" maxlength="72" required>
-          <p class="muted">Au moins {{ passwordMinimum }} caractères. Après le changement, reconnectez-vous avec votre nouveau mot de passe.</p>
-          <button class="primary" type="submit">Changer mon mot de passe</button>
-        </form>
-      </section>
-    </div>
-  </section>
+    <section id="account" class="account-page">
+        <div class="intro">
+            <h1>Mon compte</h1>
+            <p class="lead">Votre profil, votre calendrier et vos informations de connexion.</p>
+        </div>
+        <div class="account-grid">
+            <section class="panel">
+                <h2>Profil enseignant</h2>
+                <p>
+                    <strong>
+                        {{- profile.prenom }}
+                        {{ profile.nom -}}
+                    </strong>
+                    · IUT de Haguenau
+                </p>
+                <form
+                    class="account-form"
+                    action="{{ path('unishare_account_update', {action: 'profil'}) }}"
+                    method="post"
+                >
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_profil') }}">
+                    <label for="profile-first">Prénom</label>
+                    <input
+                        id="profile-first"
+                        name="first_name"
+                        value="{{ profile.prenom }}"
+                        autocomplete="given-name"
+                        maxlength="100"
+                        required
+                    >
+                    <label for="profile-last">Nom</label>
+                    <input
+                        id="profile-last"
+                        name="last_name"
+                        value="{{ profile.nom }}"
+                        autocomplete="family-name"
+                        maxlength="100"
+                        required
+                    >
+                    <label for="profile-ade">Identifiant ADE</label>
+                    <input
+                        id="profile-ade"
+                        name="ade_identifier"
+                        value="{{ profile.ade_identifiant }}"
+                        maxlength="100"
+                        required
+                    >
+                    <label class="check"
+                        ><input
+                            name="notifications_email"
+                            type="checkbox"
+                            value="1"
+                            {% if profile.notifications_email %}
+                                checked
+                            {% endif %}
+                        >
+                        Recevoir les notifications par e-mail</label
+                    >
+                    <button class="primary" type="submit">Enregistrer le profil</button>
+                </form>
+            </section>
+            <section class="panel">
+                <h2>Photo de profil</h2>
+                {% if profile.has_avatar %}
+                    <img
+                        class="account-avatar"
+                        src="{{ path('unishare_account_avatar', {id: app.user.id}) }}"
+                        alt="Votre photo de profil"
+                        width="96"
+                        height="96"
+                    >
+                {% else %}
+                    <span class="account-avatar account-avatar-placeholder" aria-hidden="true">
+                        {{- profile.prenom | first -}}
+                        {{- profile.nom | first -}}
+                    </span>
+                {% endif %}
+                <form
+                    class="account-form"
+                    action="{{ path('unishare_account_update', {action: 'photo'}) }}"
+                    method="post"
+                    enctype="multipart/form-data"
+                >
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_photo') }}">
+                    <label for="profile-avatar">Choisir une photo</label>
+                    <input
+                        id="profile-avatar"
+                        name="avatar"
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        aria-describedby="avatar-help"
+                        required
+                    >
+                    <p id="avatar-help" class="muted">
+                        PNG, JPEG ou WebP, 1 Mo maximum et 2 000 pixels maximum par côté.
+                    </p>
+                    <button class="primary" type="submit">Enregistrer la photo</button>
+                </form>
+                {% if profile.has_avatar %}
+                    <form action="{{ path('unishare_account_update', {action: 'supprimer-photo'}) }}" method="post">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_supprimer-photo') }}">
+                        <button class="outline" type="submit">Supprimer ma photo</button>
+                    </form>
+                {% endif %}
+            </section>
+            <section class="panel">
+                <h2>Planning ADE</h2>
+                {% if calendarStatus %}
+                    <p role="status">
+                        {{ calendarStatus.statut_sync == 'reussi' ? 'Calendrier synchronisé' : 'Dernière synchronisation en échec' -}}
+                        {%- if calendarStatus.derniere_reussite_le %}
+                            · {{ (calendarStatus.derniere_reussite_le ~ ' UTC')|date('d/m/Y à H:i', 'Europe/Paris') -}}
+                        {%- endif %}
+                    </p>
+                {% else %}
+                    <p>Ajoutez le lien d’export de votre emploi du temps pour importer vos présences.</p>
+                {% endif %}
+                <form
+                    class="account-form"
+                    action="{{ path('unishare_account_update', {action: 'calendrier'}) }}"
+                    method="post"
+                    data-turbo="false"
+                >
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_calendrier') }}">
+                    <label for="calendar-url">Lien d’export iCal ADE</label>
+                    <input
+                        id="calendar-url"
+                        name="calendar_url"
+                        type="url"
+                        value="{{ calendarUrl }}"
+                        placeholder="https://adecons.unistra.fr/…"
+                        maxlength="2048"
+                        required
+                    >
+                    <p class="muted">
+                        Dans ADE, sélectionnez votre emploi du temps puis utilisez l’export iCalendar. Ce lien reste
+                        visible uniquement dans votre compte.
+                    </p>
+                    <button class="primary" type="submit">Enregistrer et synchroniser le calendrier</button>
+                </form>
+                {% if calendarStatus %}
+                    <details class="account-calendar-delete">
+                        <summary>Supprimer mon planning</summary>
+                        <p>
+                            Supprimer le lien ADE et toutes vos présences importées ? Vos covoiturages existants seront
+                            conservés.
+                        </p>
+                        <form
+                            action="{{ path('unishare_account_update', {action: 'supprimer-calendrier'}) }}"
+                            method="post"
+                        >
+                            <input
+                                type="hidden"
+                                name="_csrf_token"
+                                value="{{ csrf_token('account_supprimer-calendrier') }}"
+                            >
+                            <button class="outline" type="submit">Confirmer la suppression du planning</button>
+                        </form>
+                    </details>
+                {% endif %}
+            </section>
+            <section class="panel">
+                <h2>Adresse e-mail</h2>
+                <p>Adresse actuelle {{ profile.email }}</p>
+                <form
+                    class="account-form"
+                    action="{{ path('unishare_account_update', {action: 'email'}) }}"
+                    method="post"
+                >
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_email') }}">
+                    <label for="profile-email">Nouvelle adresse e-mail</label>
+                    <input id="profile-email" name="email" type="email" autocomplete="email" maxlength="180" required>
+                    <label for="email-password">Mot de passe actuel</label>
+                    <input
+                        id="email-password"
+                        name="current_password"
+                        type="password"
+                        autocomplete="current-password"
+                        required
+                    >
+                    <p class="muted">
+                        Confirmez la nouvelle adresse grâce au lien reçu par e-mail. Vous vous reconnecterez ensuite
+                        avec cette adresse.
+                    </p>
+                    <button class="primary" type="submit">Confirmer la nouvelle adresse</button>
+                </form>
+            </section>
+            <section class="panel">
+                <h2>Mot de passe</h2>
+                <form
+                    class="account-form"
+                    action="{{ path('unishare_account_update', {action: 'mot-de-passe'}) }}"
+                    method="post"
+                >
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_mot-de-passe') }}">
+                    <label for="password-current">Mot de passe actuel</label>
+                    <input
+                        id="password-current"
+                        name="current_password"
+                        type="password"
+                        autocomplete="current-password"
+                        required
+                    >
+                    <label for="password-new">Nouveau mot de passe</label>
+                    <input
+                        id="password-new"
+                        name="password"
+                        type="password"
+                        autocomplete="new-password"
+                        minlength="{{ passwordMinimum }}"
+                        maxlength="72"
+                        required
+                    >
+                    <label for="password-confirmation">Confirmez le nouveau mot de passe</label>
+                    <input
+                        id="password-confirmation"
+                        name="password_confirmation"
+                        type="password"
+                        autocomplete="new-password"
+                        minlength="{{ passwordMinimum }}"
+                        maxlength="72"
+                        required
+                    >
+                    <p class="muted">
+                        Au moins {{ passwordMinimum }} caractères. Après le changement, reconnectez-vous avec votre
+                        nouveau mot de passe.
+                    </p>
+                    <button class="primary" type="submit">Changer mon mot de passe</button>
+                </form>
+            </section>
+        </div>
+    </section>
 {% endblock %}

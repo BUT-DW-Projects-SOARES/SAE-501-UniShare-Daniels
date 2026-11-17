@@ -1,37 +1,48 @@
 {% extends 'base.html.twig' %}
 {% block title %}Plan du site · UniShare{% endblock %}
 {% block content %}
-  <section id="site-map">
-    <div class="intro">
-      <h1>Plan du site</h1>
-    </div>
-    <div class="panel">
-      <h2>Covoiturage</h2>
-      <ul class="info-links">
-        <li><a href="{{ path('unishare_home') }}">Accueil</a> · Présentation du service</li>
-        {% if not signedIn %}
-          <li><a href="{{ path('unishare_login') }}">Connexion</a> · Accès à votre compte UniShare</li>
-          <li><a href="{{ path('unishare_register') }}">Inscription</a> · Création d’un compte enseignant</li>
-          <li><a href="{{ path('unishare_password_forgotten') }}">Mot de passe oublié</a> · Récupérer l’accès au compte</li>
-        {% endif %}
-        <li><a href="{{ path('unishare_calendar') }}">Calendrier</a> · Présences et covoiturages de la semaine</li>
-        <li><a href="{{ path('unishare_trips') }}">Mes trajets</a> · Réservations et propositions</li>
-        <li><a href="{{ path('unishare_account') }}">Mon compte</a> · Emploi du temps ADE et préférences</li>
-        <li><a href="{{ path('unishare_search') }}">Recherche</a> · Rechercher dans UniShare</li>
-        {% if signedIn %}
-          <li><a href="{{ path('unishare_notifications') }}">Notifications</a> · Historique et messages non lus</li>
-        {% endif %}
-        {% if is_granted('ROLE_ADMIN') %}
-          <li><a href="{{ path('unishare_admin') }}">Administration</a> · Utilisateurs, trajets, notifications et configuration</li>
-        {% endif %}
-        <li><a href="{{ path('unishare_help') }}">Aide</a> · Utilisation de la plateforme</li>
-      </ul>
-      <h2>À propos</h2>
-      <ul class="info-links">
-        <li><a href="{{ path('unishare_legal') }}">Mentions légales</a></li>
-        <li><a href="{{ path('unishare_credits') }}">Crédits</a></li>
-        <li><a href="https://langagevisuel.unistra.fr/accueil">Charte visuelle</a></li>
-      </ul>
-    </div>
-  </section>
+    <section id="site-map">
+        <div class="intro">
+            <h1>Plan du site</h1>
+        </div>
+        <div class="panel">
+            <h2>Covoiturage</h2>
+            <ul class="info-links">
+                <li><a href="{{ path('unishare_home') }}">Accueil</a> · Présentation du service</li>
+                {% if not signedIn %}
+                    <li><a href="{{ path('unishare_login') }}">Connexion</a> · Accès à votre compte UniShare</li>
+                    <li><a href="{{ path('unishare_register') }}">Inscription</a> · Création d’un compte enseignant</li>
+                    <li>
+                        <a href="{{ path('unishare_password_forgotten') }}">Mot de passe oublié</a> · Récupérer l’accès
+                        au compte
+                    </li>
+                {% endif %}
+                <li>
+                    <a href="{{ path('unishare_calendar') }}">Calendrier</a> · Présences et covoiturages de la semaine
+                </li>
+                <li><a href="{{ path('unishare_trips') }}">Mes trajets</a> · Réservations et propositions</li>
+                <li><a href="{{ path('unishare_account') }}">Mon compte</a> · Emploi du temps ADE et préférences</li>
+                <li><a href="{{ path('unishare_search') }}">Recherche</a> · Rechercher dans UniShare</li>
+                {% if signedIn %}
+                    <li>
+                        <a href="{{ path('unishare_notifications') }}">Notifications</a> · Historique et messages non
+                        lus
+                    </li>
+                {% endif %}
+                {% if is_granted('ROLE_ADMIN') %}
+                    <li>
+                        <a href="{{ path('unishare_admin') }}">Administration</a> · Utilisateurs, trajets, notifications
+                        et configuration
+                    </li>
+                {% endif %}
+                <li><a href="{{ path('unishare_help') }}">Aide</a> · Utilisation de la plateforme</li>
+            </ul>
+            <h2>À propos</h2>
+            <ul class="info-links">
+                <li><a href="{{ path('unishare_legal') }}">Mentions légales</a></li>
+                <li><a href="{{ path('unishare_credits') }}">Crédits</a></li>
+                <li><a href="https://langagevisuel.unistra.fr/accueil">Charte visuelle</a></li>
+            </ul>
+        </div>
+    </section>
 {% endblock %}

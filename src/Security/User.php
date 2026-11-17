@@ -16,8 +16,7 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface
         private readonly ?string $adeIdentifier = null,
         private readonly bool $hasAvatar = false,
         private readonly ?string $themePreference = null,
-    ) {
-    }
+    ) {}
 
     public static function isDemoAddress(string $email): bool
     {
@@ -69,9 +68,7 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface
         return $this->password;
     }
 
-    public function eraseCredentials(): void
-    {
-    }
+    public function eraseCredentials(): void {}
 
     public function __serialize(): array
     {

@@ -1,188 +1,188 @@
 :root {
-  --ink: #000000;
-  --muted: #333332;
-  --blue: #22398e;
-  --dark-blue: #4458a3;
-  --pale: #e7edf9;
-  --line: #cacaca;
-  --canvas: #f6f6f6;
-  --blue-line: #95b5e0;
-  --blue-web: #315cdd;
-  --green: #00462e;
-  --green-accent: #008a57;
-  --green-line: #73c09b;
-  --green-light: #e7f3ec;
-  --orange: #7d340d;
-  --orange-line: #fac294;
-  --orange-light: #fef0e7;
-  --frame-space: 15px;
-  --desktop-nav-height: 56px;
-  --signature-strip-height: 35px;
-  --mobile-toolbar-height: 51px;
-  font:
-    16px/1.2 'Unistra A',
-    'Segoe UI',
-    sans-serif;
-  color: var(--ink);
-  background: var(--canvas);
+    --ink: #000000;
+    --muted: #333332;
+    --blue: #22398e;
+    --dark-blue: #4458a3;
+    --pale: #e7edf9;
+    --line: #cacaca;
+    --canvas: #f6f6f6;
+    --blue-line: #95b5e0;
+    --blue-web: #315cdd;
+    --green: #00462e;
+    --green-accent: #008a57;
+    --green-line: #73c09b;
+    --green-light: #e7f3ec;
+    --orange: #7d340d;
+    --orange-line: #fac294;
+    --orange-light: #fef0e7;
+    --frame-space: 15px;
+    --desktop-nav-height: 56px;
+    --signature-strip-height: 35px;
+    --mobile-toolbar-height: 51px;
+    font:
+        16px/1.2 'Unistra A',
+        'Segoe UI',
+        sans-serif;
+    color: var(--ink);
+    background: var(--canvas);
 }
 * {
-  box-sizing: border-box;
+    box-sizing: border-box;
 }
 [hidden] {
-  display: none !important;
+    display: none !important;
 }
 body {
-  overflow-x: clip;
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-  margin: 0;
-  font-size: 1.125rem;
+    overflow-x: clip;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    margin: 0;
+    font-size: 1.125rem;
 }
 main {
-  flex: 1;
+    flex: 1;
 }
 a {
-  color: var(--blue);
+    color: var(--blue);
 }
 button,
 input,
 select,
 textarea {
-  font: inherit;
-  color: inherit;
+    font: inherit;
+    color: inherit;
 }
 button,
 .link-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 8px 14px;
-  border: 1px solid var(--line);
-  background: white;
-  text-decoration: none;
-  cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 8px 14px;
+    border: 1px solid var(--line);
+    background: white;
+    text-decoration: none;
+    cursor: pointer;
 }
 :focus-visible {
-  outline: 3px solid var(--blue);
-  outline-offset: 3px;
+    outline: 3px solid var(--blue);
+    outline-offset: 3px;
 }
 .primary,
 .outline {
-  border-color: var(--blue);
-  color: var(--blue);
-  font-weight: 700;
+    border-color: var(--blue);
+    color: var(--blue);
+    font-weight: 700;
 }
 .primary {
-  background: var(--blue);
-  color: white;
+    background: var(--blue);
+    color: white;
 }
 .text-button {
-  border-color: transparent;
-  color: var(--blue);
-  text-decoration: underline;
+    border-color: transparent;
+    color: var(--blue);
+    text-decoration: underline;
 }
 @media (hover: hover) {
-  button:hover,
-  .outline:hover {
-    background: var(--pale);
-  }
-  .primary:hover {
-    background: var(--dark-blue);
-  }
+    button:hover,
+    .outline:hover {
+        background: var(--pale);
+    }
+    .primary:hover {
+        background: var(--dark-blue);
+    }
 }
 .wrap {
-  width: min(calc(100% - 32px), 1040px);
-  margin-inline: auto;
+    width: min(calc(100% - 32px), 1040px);
+    margin-inline: auto;
 }
 .skip {
-  position: absolute;
-  z-index: 2;
-  margin: 8px;
-  padding: 10px;
-  background: white;
-  transform: translateY(-150%);
+    position: absolute;
+    z-index: 2;
+    margin: 8px;
+    padding: 10px;
+    background: white;
+    transform: translateY(-150%);
 }
 .skip:focus {
-  transform: none;
+    transform: none;
 }
 .demo {
-  margin: 16px 0 0;
-  color: var(--muted);
-  font-size: 0.875rem;
+    margin: 16px 0 0;
+    color: var(--muted);
+    font-size: 0.875rem;
 }
 .intro {
-  padding-block: 24px;
+    padding-block: 24px;
 }
 .route,
 .muted,
 .lead {
-  color: var(--muted);
+    color: var(--muted);
 }
 .route {
-  margin: 6px 0;
+    margin: 6px 0;
 }
 .lead {
-  max-width: 55ch;
+    max-width: 55ch;
 }
 h1,
 h2,
 h3 {
-  margin: 0;
-  font-family: 'Unistra C', 'Unistra A', 'Segoe UI', sans-serif;
-  line-height: 1.15;
+    margin: 0;
+    font-family: 'Unistra C', 'Unistra A', 'Segoe UI', sans-serif;
+    line-height: 1.15;
 }
 h1 {
-  font-size: clamp(2.125rem, 4vw, 2.625rem);
+    font-size: clamp(2.125rem, 4vw, 2.625rem);
 }
 h2 {
-  font-size: clamp(1.5rem, 3vw, 1.9375rem);
+    font-size: clamp(1.5rem, 3vw, 1.9375rem);
 }
 h3 {
-  font-size: clamp(1.125rem, 2.2vw, 1.375rem);
+    font-size: clamp(1.125rem, 2.2vw, 1.375rem);
 }
 .intro .link-button {
-  margin: 0 6px 8px 0;
+    margin: 0 6px 8px 0;
 }
 .steps {
-  display: grid;
-  gap: 16px;
+    display: grid;
+    gap: 16px;
 }
 .steps article,
 .panel {
-  padding: var(--frame-space);
-  border: 1px solid var(--line);
-  background: white;
+    padding: var(--frame-space);
+    border: 1px solid var(--line);
+    background: white;
 }
 .panel {
-  max-width: 670px;
+    max-width: 670px;
 }
 .panel h2:not(:first-child) {
-  margin-top: 24px;
+    margin-top: 24px;
 }
 .panel > input[type='url'] {
-  width: 100%;
+    width: 100%;
 }
 .check {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
 }
 .check input {
-  width: 20px;
-  height: 20px;
-  margin: 0;
+    width: 20px;
+    height: 20px;
+    margin: 0;
 }
 summary {
-  cursor: pointer;
-  padding-block: 10px;
-  font-weight: 700;
+    cursor: pointer;
+    padding-block: 10px;
+    font-weight: 700;
 }
 details + details {
-  border-top: 1px solid var(--line);
+    border-top: 1px solid var(--line);
 }
 
 input[type='search'],
@@ -190,9 +190,9 @@ input[type='url'],
 input[type='date'],
 input[type='time'],
 input[type='number'] {
-  min-height: 44px;
-  border: 1px solid var(--line);
-  border-radius: 0;
-  padding: 8px 12px;
-  background: white;
+    min-height: 44px;
+    border: 1px solid var(--line);
+    border-radius: 0;
+    padding: 8px 12px;
+    background: white;
 }

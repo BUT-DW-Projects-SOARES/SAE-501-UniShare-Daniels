@@ -21,7 +21,12 @@ final class AdminSettingsTest extends TestCase
         $this->database = $this->kernel->getContainer()->get('doctrine')->getConnection();
         self::assertStringEndsWith('_test', $this->database->fetchOne('SELECT DATABASE()'));
         $this->database->beginTransaction();
-        $this->settings = new AdminSettings($this->database, 'smtp://fallback:secret@smtp.example.invalid:587', 'sender@example.invalid', 'unit-test-application-secret');
+        $this->settings = new AdminSettings(
+            $this->database,
+            'smtp://fallback:secret@smtp.example.invalid:587',
+            'sender@example.invalid',
+            'unit-test-application-secret',
+        );
     }
 
     protected function tearDown(): void
@@ -49,10 +54,16 @@ final class AdminSettingsTest extends TestCase
         self::assertTrue($values['smtp_configured']);
         $encrypted = $this->database->fetchOne("SELECT valeur FROM parametre WHERE cle = 'mail_password_encrypted'");
         self::assertStringNotContainsString('smtp-p@ss%', $encrypted);
-        self::assertSame('smtps://test%40example.invalid:smtp-p%40ss%25@smtp.example.invalid:465', $this->settings->mailerDsn());
+        self::assertSame(
+            'smtps://test%40example.invalid:smtp-p%40ss%25@smtp.example.invalid:465',
+            $this->settings->mailerDsn(),
+        );
 
         $this->settings->save(['mail_password' => '']);
-        self::assertSame($encrypted, $this->database->fetchOne("SELECT valeur FROM parametre WHERE cle = 'mail_password_encrypted'"));
+        self::assertSame(
+            $encrypted,
+            $this->database->fetchOne("SELECT valeur FROM parametre WHERE cle = 'mail_password_encrypted'"),
+        );
     }
 
     public function testInvalidRoleDoesNotPartiallySaveTheForm(): void

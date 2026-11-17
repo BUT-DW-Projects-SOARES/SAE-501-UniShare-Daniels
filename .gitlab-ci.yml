@@ -3,7 +3,7 @@ stages:
   - deploy
 
 variables:
-  GET_SOURCES_ATTEMPTS: "3"
+  GET_SOURCES_ATTEMPTS: '3'
 
 .php-and-js-rules:
   rules:
@@ -18,12 +18,12 @@ test:
     - name: mariadb:10.11
       alias: mariadb
   variables:
-    MARIADB_ROOT_PASSWORD: "test"
-    MARIADB_ROOT_HOST: "%"
-    DATABASE_URL: "mysql://root:test@mariadb:3306/unishare?serverVersion=10.11.2-MariaDB&charset=utf8mb4"
+    MARIADB_ROOT_PASSWORD: 'test'
+    MARIADB_ROOT_HOST: '%'
+    DATABASE_URL: 'mysql://root:test@mariadb:3306/unishare?serverVersion=10.11.2-MariaDB&charset=utf8mb4'
     APP_ENV: test
-    APP_DEBUG: "0"
-    MAILER_DSN: "null://null"
+    APP_DEBUG: '0'
+    MAILER_DSN: 'null://null'
   before_script:
     - apt-get update -qq && apt-get install -y -qq git unzip curl ca-certificates libonig-dev libicu-dev libpng-dev libjpeg62-turbo-dev libwebp-dev
     - docker-php-ext-configure gd --with-jpeg --with-webp
@@ -38,15 +38,7 @@ test:
     - composer validate --strict
     - find src config public deploy tests migrations -name '*.php' -print0 | xargs -0 -r -n1 php -l
     - find deploy -type f -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
-    - |
-      missing=""
-      for key in $(grep -rhoE 'env\([A-Z0-9_]+\)' config/ | sed -E 's/env\(([A-Z0-9_]+)\)/\1/' | sort -u); do
-        grep -hqsE "^[[:space:]]*${key}=" .env .env.test .env.dev || missing="$missing $key"
-      done
-      if [ -n "$missing" ]; then
-        echo "Variables Symfony absentes des fichiers d’environnement versionnés :$missing"
-        exit 1
-      fi
+    - php tests/environment.php
     - php bin/console importmap:install
     - php bin/console cache:warmup
     - php bin/console lint:twig templates
@@ -62,7 +54,10 @@ test:javascript:
   extends: .php-and-js-rules
   stage: test
   image: node:24
+  before_script:
+    - npm ci --ignore-scripts --no-audit --no-fund
   script:
+    - npm run format:check
     - find assets/js -name '*.js' -print0 | xargs -0 -r -I '{}' sh -c 'node --input-type=module --check < "$1"' sh '{}'
 
 deploy:
@@ -70,9 +65,9 @@ deploy:
   image: debian:bookworm
   resource_group: plesk-unishare
   variables:
-    PLESK_HOST: "87.98.128.228"
-    PLESK_USER: "soares"
-    REMOTE_APP: "/var/www/vhosts/soares.etu.mmi-unistra.fr/app-sae501-unishare"
+    PLESK_HOST: '87.98.128.228'
+    PLESK_USER: 'soares'
+    REMOTE_APP: '/var/www/vhosts/soares.etu.mmi-unistra.fr/app-sae501-unishare'
   before_script:
     - apt-get update -qq && apt-get install -y -qq openssh-client rsync ca-certificates
     - install -d -m 700 ~/.ssh

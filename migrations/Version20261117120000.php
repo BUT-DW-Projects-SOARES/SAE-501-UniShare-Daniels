@@ -24,7 +24,8 @@ final class Version20261117120000 extends AbstractMigration
     {
         $this->ensureMySQLPlatform();
 
-        $this->addSql(<<<'SQL'
+        $this->addSql(
+            <<<'SQL'
             CREATE TABLE notification (
                 id INT NOT NULL AUTO_INCREMENT,
                 utilisateur_id INT NOT NULL,
@@ -37,15 +38,20 @@ final class Version20261117120000 extends AbstractMigration
                 INDEX ix_notification_destinataire_non_lue (utilisateur_id, masquee_le, lue_le),
                 CONSTRAINT fk_notification_utilisateur FOREIGN KEY (utilisateur_id) REFERENCES utilisateur (id) ON DELETE CASCADE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-            SQL);
+            SQL
+            ,
+        );
 
-        $this->addSql(<<<'SQL'
+        $this->addSql(
+            <<<'SQL'
             CREATE TABLE parametre (
                 cle VARCHAR(80) NOT NULL,
                 valeur VARCHAR(255) NOT NULL,
                 PRIMARY KEY (cle)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-            SQL);
+            SQL
+            ,
+        );
     }
 
     public function down(Schema $schema): void
@@ -58,8 +64,8 @@ final class Version20261117120000 extends AbstractMigration
     private function ensureMySQLPlatform(): void
     {
         $this->abortIf(
-            !$this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform,
-            'Cette migration nécessite MariaDB ou MySQL.'
+            !($this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform),
+            'Cette migration nécessite MariaDB ou MySQL.',
         );
     }
 }

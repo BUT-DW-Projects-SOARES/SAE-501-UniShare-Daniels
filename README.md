@@ -102,6 +102,7 @@ Ouvrir [le calendrier local](http://127.0.0.1:8000/calendrier). Depuis un autre 
 | --- | --- |
 | `php bin/console debug:router` | Afficher les routes |
 | `php bin/console cache:clear` | Vider le cache Symfony |
+| `php tests/environment.php` | Vérifier les variables utilisées dans la configuration et les attributs PHP |
 | `php tests/smoke.php` | Vérifier les routes publiques, la recherche et l’accès au calendrier |
 | `node --check assets/js/app.js` | Vérifier la syntaxe JavaScript |
 
@@ -159,6 +160,8 @@ Le déploiement se lance après les tests sur la branche par défaut du dépôt 
 
 ## Tests
 
+Le [rapport de revue technique](docs/revue-technique.md) distingue les contrôles locaux des vérifications serveur reportées. Le [modèle de données](docs/sql/README.md) décrit le MCD, le schéma SQL et les migrations.
+
 ```sh
 composer validate --strict
 php bin/phpunit
@@ -174,6 +177,10 @@ Le job CI crée `unishare_test`, applique les migrations, crée les trois compte
 | --- | --- |
 | Unitaire | Génération et réutilisation du jeton de session sur la page de connexion |
 | Fonctionnel sur MariaDB | Connexion, droits admin, inscription, administration, notifications et insertion d’un trajet et d’une réservation sans doublon |
+
+## Formatage automatique
+
+Les règles d’indentation reprennent le `.editorconfig` de Gestion de projets : quatre espaces, sans tabulations, UTF-8 et fins de ligne LF. Installer les outils avec `npm ci`, puis lancer `npm run format` pour formater PHP, Twig, JavaScript, CSS et les configurations. `npm run format:check` vérifie ces mêmes fichiers en CI. VS Code applique le formatage à l’enregistrement avec l’extension Prettier et les plugins du dépôt. Ces outils servent au développement, sans compilation Node nécessaire en production.
 
 ## Liens utiles
 

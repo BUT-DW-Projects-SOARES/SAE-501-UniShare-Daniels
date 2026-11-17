@@ -33,7 +33,10 @@ return static function (ContainerConfigurator $container): void {
         ],
         'access_control' => [
             ['path' => '^/admin(?:/|$)', 'roles' => 'ROLE_ADMIN'],
-            ['path' => '^/(?:calendrier|trajets|compte|notifications)(?:/|$)', 'roles' => 'IS_AUTHENTICATED_REMEMBERED'],
+            [
+                'path' => '^/(?:calendrier|trajets|compte|notifications)(?:/|$)',
+                'roles' => 'IS_AUTHENTICATED_REMEMBERED',
+            ],
         ],
     ]);
 };

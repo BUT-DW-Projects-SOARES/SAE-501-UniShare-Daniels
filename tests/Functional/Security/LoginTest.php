@@ -87,14 +87,16 @@ final class LoginTest extends WebTestCase
     {
         $email = $this->createUser('ROLE_ENSEIGNANT');
         $page = $this->browser->request('GET', '/connexion');
-        $this->browser->submit($page->filter('#login-form')->form([
-            'email' => $email,
-            'password' => 'demo-test-connection',
-            '_remember_me' => '1',
-        ]));
+        $this->browser->submit(
+            $page->filter('#login-form')->form([
+                'email' => $email,
+                'password' => 'demo-test-connection',
+                '_remember_me' => '1',
+            ]),
+        );
         self::assertResponseRedirects('/calendrier');
         $cookies = $this->browser->getCookieJar()->all();
-        self::assertNotEmpty(array_filter($cookies, static fn ($cookie) => $cookie->getName() === 'REMEMBERME'));
+        self::assertNotEmpty(array_filter($cookies, static fn($cookie) => $cookie->getName() === 'REMEMBERME'));
         foreach ($cookies as $cookie) {
             if ($cookie->getName() !== 'REMEMBERME') {
                 $this->browser->getCookieJar()->expire($cookie->getName());
@@ -111,15 +113,17 @@ final class LoginTest extends WebTestCase
     private function signIn(string $email): void
     {
         $page = $this->browser->request('GET', '/connexion');
-        $this->browser->submit($page->filter('#login-form')->form([
-            'email' => $email,
-            'password' => 'demo-test-connection',
-        ]));
+        $this->browser->submit(
+            $page->filter('#login-form')->form([
+                'email' => $email,
+                'password' => 'demo-test-connection',
+            ]),
+        );
     }
 
     private function createUser(string $role, bool $approved = true): string
     {
-        $email = bin2hex(random_bytes(8)).'@example.invalid';
+        $email = bin2hex(random_bytes(8)) . '@example.invalid';
         $this->emails[] = $email;
         $now = gmdate('Y-m-d H:i:s');
         $this->database->insert('utilisateur', [

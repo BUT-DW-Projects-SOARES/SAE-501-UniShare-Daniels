@@ -25,14 +25,13 @@ final class AdminSettings
         #[Autowire(env: 'MAILER_DSN')] private readonly string $defaultDsn,
         #[Autowire(env: 'MAILER_FROM')] private readonly string $defaultSender,
         #[Autowire(env: 'ADE_LINK_KEY')] private readonly string $secret,
-    ) {
-    }
+    ) {}
 
     public function text(string $name, string $default = ''): string
     {
         $value = $this->database->fetchOne('SELECT valeur FROM parametre WHERE cle = ?', [$name]);
 
-        return $value === false ? (self::DEFAULTS[$name] ?? $default) : (string) $value;
+        return $value === false ? self::DEFAULTS[$name] ?? $default : (string) $value;
     }
 
     public function integer(string $name, int $default): int
@@ -80,18 +79,21 @@ final class AdminSettings
                 'validation_renvoi_cooldown' => ctype_digit($value) && (int) $value >= 10 && (int) $value <= 3600,
                 'theme' => in_array($value, ['clair', 'sombre'], true),
                 'mail_from' => strlen($value) <= 180 && filter_var($value, FILTER_VALIDATE_EMAIL) !== false,
-                'mail_host' => $value === '' || preg_match('/^[a-zA-Z0-9](?:[a-zA-Z0-9.-]{0,251}[a-zA-Z0-9])?$/D', $value) === 1,
+                'mail_host' => $value === '' ||
+                    preg_match('/^[a-zA-Z0-9](?:[a-zA-Z0-9.-]{0,251}[a-zA-Z0-9])?$/D', $value) === 1,
                 'mail_port' => ctype_digit($value) && (int) $value >= 1 && (int) $value <= 65535,
                 'mail_user' => strlen($value) <= 180 && !preg_match('/[\r\n]/', $value),
                 'mail_password' => strlen($value) <= 128,
                 'mail_accueil', 'mail_signature' => !preg_match('/[\r\n]/', $value),
                 'mail_couleur' => preg_match('/^#[a-f0-9]{6}$/iD', $value) === 1 && $this->whiteContrast($value) >= 4.5,
-                'mail_logo' => $value === '' || (filter_var($value, FILTER_VALIDATE_URL) !== false
-                    && parse_url($value, PHP_URL_SCHEME) === 'https' && !parse_url($value, PHP_URL_USER)),
+                'mail_logo' => $value === '' ||
+                    (filter_var($value, FILTER_VALIDATE_URL) !== false &&
+                        parse_url($value, PHP_URL_SCHEME) === 'https' &&
+                        !parse_url($value, PHP_URL_USER)),
                 default => false,
             };
             if (!$valid) {
-                throw new AdminOperationException('Le réglage '.$name.' est invalide.');
+                throw new AdminOperationException('Le réglage ' . $name . ' est invalide.');
             }
             if ($name === 'mail_password') {
                 if ($value !== '') {
@@ -123,19 +125,34 @@ final class AdminSettings
         $encrypted = $this->text('mail_password_encrypted');
         $password = $encrypted !== '' ? $this->decrypt($encrypted) : rawurldecode($parts['pass'] ?? '');
 
-        return ($port === 465 ? 'smtps' : 'smtp').'://'.rawurlencode($user).':'.rawurlencode($password).'@'.$host.':'.$port;
+        return ($port === 465 ? 'smtps' : 'smtp') .
+            '://' .
+            rawurlencode($user) .
+            ':' .
+            rawurlencode($password) .
+            '@' .
+            $host .
+            ':' .
+            $port;
     }
 
     private function encrypt(string $value): string
     {
         $nonce = random_bytes(12);
         $tag = '';
-        $encrypted = openssl_encrypt($value, 'aes-256-gcm', hash('sha256', $this->secret, true), OPENSSL_RAW_DATA, $nonce, $tag);
+        $encrypted = openssl_encrypt(
+            $value,
+            'aes-256-gcm',
+            hash('sha256', $this->secret, true),
+            OPENSSL_RAW_DATA,
+            $nonce,
+            $tag,
+        );
         if ($encrypted === false) {
             throw new AdminOperationException('Le secret SMTP n’a pas pu être protégé.');
         }
 
-        return base64_encode($nonce.$tag.$encrypted);
+        return base64_encode($nonce . $tag . $encrypted);
     }
 
     private function decrypt(string $value): string
@@ -144,8 +161,14 @@ final class AdminSettings
         if ($raw === false || strlen($raw) < 28) {
             throw new AdminOperationException('Le secret SMTP enregistré est invalide.');
         }
-        $decrypted = openssl_decrypt(substr($raw, 28), 'aes-256-gcm', hash('sha256', $this->secret, true), OPENSSL_RAW_DATA,
-            substr($raw, 0, 12), substr($raw, 12, 16));
+        $decrypted = openssl_decrypt(
+            substr($raw, 28),
+            'aes-256-gcm',
+            hash('sha256', $this->secret, true),
+            OPENSSL_RAW_DATA,
+            substr($raw, 0, 12),
+            substr($raw, 12, 16),
+        );
         if ($decrypted === false) {
             throw new AdminOperationException('Le secret SMTP ne peut pas être déchiffré.');
         }

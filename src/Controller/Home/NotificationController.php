@@ -24,8 +24,7 @@ final class NotificationController
         private readonly Security $security,
         private readonly CsrfTokenManagerInterface $csrf,
         private readonly UrlGeneratorInterface $urls,
-    ) {
-    }
+    ) {}
 
     #[Route('', name: 'unishare_notifications', methods: ['GET'])]
     public function index(Request $request): Response
@@ -42,7 +41,7 @@ final class NotificationController
     #[Route('/{id<[1-9][0-9]{0,9}>}/lue', name: 'unishare_notification_read', methods: ['POST'])]
     public function read(Request $request, int $id): Response
     {
-        $this->checkToken($request, 'notification-read-'.$id);
+        $this->checkToken($request, 'notification-read-' . $id);
         $this->notifications->markRead($this->userId(), $id);
 
         return $this->redirectToList();
@@ -69,7 +68,7 @@ final class NotificationController
     private function userId(): int
     {
         $user = $this->security->getUser();
-        if (!$user instanceof User) {
+        if (!($user instanceof User)) {
             throw new AccessDeniedHttpException();
         }
 

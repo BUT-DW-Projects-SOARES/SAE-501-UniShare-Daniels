@@ -19,7 +19,9 @@ final class UniShareMailerTest extends TestCase
     public function testProductionLinksUseTheCanonicalHostAndApplicationSubdirectory(): void
     {
         $router = $this->createMock(UrlGeneratorInterface::class);
-        $router->expects(self::once())->method('generate')
+        $router
+            ->expects(self::once())
+            ->method('generate')
             ->with('unishare_verify_email', ['token' => 'fixture-token'])
             ->willReturn('/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1/validation/fixture-token');
         $context = new RequestContext();
@@ -37,21 +39,31 @@ final class UniShareMailerTest extends TestCase
     public function testMailContainsTheIutLayoutAnEscapedBodyAndAnAccessibleTextVersion(): void
     {
         $transport = $this->createMock(MailerInterface::class);
-        $transport->expects(self::once())->method('send')->with(self::callback(static function (Email $mail): bool {
-            self::assertSame('recipient@example.invalid', $mail->getTo()[0]->getAddress());
-            self::assertSame('sender@example.invalid', $mail->getFrom()[0]->getAddress());
-            self::assertStringContainsString('IUT Haguenau', $mail->getHtmlBody());
-            self::assertStringContainsString('Université de Strasbourg', $mail->getHtmlBody());
-            self::assertStringNotContainsString('<script>', $mail->getHtmlBody());
-            self::assertStringContainsString('&lt;script&gt;', $mail->getHtmlBody());
-            self::assertStringContainsString('https://example.invalid/confirmation', $mail->getTextBody());
-            self::assertStringContainsString('Confirmer', $mail->getHtmlBody());
+        $transport->expects(self::once())->method('send')->with(
+            self::callback(static function (Email $mail): bool {
+                self::assertSame('recipient@example.invalid', $mail->getTo()[0]->getAddress());
+                self::assertSame('sender@example.invalid', $mail->getFrom()[0]->getAddress());
+                self::assertStringContainsString('IUT Haguenau', $mail->getHtmlBody());
+                self::assertStringContainsString('Université de Strasbourg', $mail->getHtmlBody());
+                self::assertStringNotContainsString('<script>', $mail->getHtmlBody());
+                self::assertStringContainsString('&lt;script&gt;', $mail->getHtmlBody());
+                self::assertStringContainsString('https://example.invalid/confirmation', $mail->getTextBody());
+                self::assertStringContainsString('Confirmer', $mail->getHtmlBody());
 
-            return true;
-        }));
+                return true;
+            }),
+        );
 
         $mail = $this->service($transport, $this->createStub(UrlGeneratorInterface::class));
-        self::assertTrue($mail->send('recipient@example.invalid', 'Confirmation', '<script>test</script>', 'https://example.invalid/confirmation', 'Confirmer'));
+        self::assertTrue(
+            $mail->send(
+                'recipient@example.invalid',
+                'Confirmation',
+                '<script>test</script>',
+                'https://example.invalid/confirmation',
+                'Confirmer',
+            ),
+        );
     }
 
     public function testProductionRefusesTheNullTransport(): void
@@ -70,8 +82,11 @@ final class UniShareMailerTest extends TestCase
         self::assertFalse($mail->send('recipient@example.invalid', 'Test', 'Message'));
     }
 
-    private function service(MailerInterface $transport, UrlGeneratorInterface $router, string $dsn = 'smtp://smtp.example.invalid'): UniShareMailer
-    {
+    private function service(
+        MailerInterface $transport,
+        UrlGeneratorInterface $router,
+        string $dsn = 'smtp://smtp.example.invalid',
+    ): UniShareMailer {
         $database = $this->createStub(Connection::class);
         $database->method('fetchOne')->willReturn(false);
 
@@ -80,7 +95,7 @@ final class UniShareMailerTest extends TestCase
             $database,
             new NullLogger(),
             $router,
-            new Environment(new FilesystemLoader(dirname(__DIR__, 3).'/templates'), ['autoescape' => 'html']),
+            new Environment(new FilesystemLoader(dirname(__DIR__, 3) . '/templates'), ['autoescape' => 'html']),
             'sender@example.invalid',
             $dsn,
             'https://soares.etu.mmi-unistra.fr/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1',

@@ -16,7 +16,9 @@ final class PageViewTest extends TestCase
     {
         $twig = new Environment(new ArrayLoader(['account/index.html.twig' => '{{ accountName }}']));
         $security = $this->createStub(Security::class);
-        $security->method('getUser')->willReturn(new User(1, 'florian@example.test', 'Florian SEITZ', 'ROLE_ENSEIGNANT', 'hash'));
+        $security
+            ->method('getUser')
+            ->willReturn(new User(1, 'florian@example.test', 'Florian SEITZ', 'ROLE_ENSEIGNANT', 'hash'));
 
         $response = (new PageView($twig, $security))->render(new Request(), 'account/index');
 

@@ -40,7 +40,7 @@ final class AdminActionsTest extends TestCase
         $teacher = $this->account('ROLE_ENSEIGNANT', true);
         $admin = $this->account('ROLE_ADMIN', true);
         $target = $this->account('ROLE_ENSEIGNANT', false);
-        $path = '/admin/utilisateurs/'.$target->getId().'/approuver';
+        $path = '/admin/utilisateurs/' . $target->getId() . '/approuver';
 
         $browser = new KernelBrowser($this->kernel);
         $browser->loginUser($teacher);
@@ -50,14 +50,18 @@ final class AdminActionsTest extends TestCase
         $browser->loginUser($admin);
         $browser->request('POST', $path, ['_csrf_token' => 'invalide']);
         self::assertSame(403, $browser->getResponse()->getStatusCode());
-        self::assertNull($this->connection->fetchOne('SELECT approuve_le FROM utilisateur WHERE id = ?', [$target->getId()]));
+        self::assertNull(
+            $this->connection->fetchOne('SELECT approuve_le FROM utilisateur WHERE id = ?', [$target->getId()]),
+        );
 
-        $search = '/admin/utilisateurs?'.http_build_query(['q' => $target->getUserIdentifier()]);
+        $search = '/admin/utilisateurs?' . http_build_query(['q' => $target->getUserIdentifier()]);
         $page = $browser->request('GET', $search);
         self::assertSame(200, $browser->getResponse()->getStatusCode());
         $browser->submit($page->selectButton('Approuver')->form());
         self::assertSame(303, $browser->getResponse()->getStatusCode());
-        self::assertNotNull($this->connection->fetchOne('SELECT approuve_le FROM utilisateur WHERE id = ?', [$target->getId()]));
+        self::assertNotNull(
+            $this->connection->fetchOne('SELECT approuve_le FROM utilisateur WHERE id = ?', [$target->getId()]),
+        );
     }
 
     public function testTripCancellationAndDeletionUseTheRenderedForms(): void
@@ -76,11 +80,17 @@ final class AdminActionsTest extends TestCase
         $this->tripIds[] = $id;
         $browser = new KernelBrowser($this->kernel);
         $browser->loginUser($admin);
-        $page = $browser->request('GET', '/admin/trajets/'.$id);
+        $page = $browser->request('GET', '/admin/trajets/' . $id);
         $browser->submit($page->selectButton('Confirmer l’annulation du trajet')->form());
         self::assertSame(303, $browser->getResponse()->getStatusCode());
         self::assertSame('annule', $this->connection->fetchOne('SELECT statut FROM trajet WHERE id = ?', [$id]));
-        self::assertSame(1, (int) $this->connection->fetchOne("SELECT COUNT(*) FROM notification WHERE utilisateur_id = ? AND type = 'trajet_annule'", [$driver->getId()]));
+        self::assertSame(
+            1,
+            (int) $this->connection->fetchOne(
+                "SELECT COUNT(*) FROM notification WHERE utilisateur_id = ? AND type = 'trajet_annule'",
+                [$driver->getId()],
+            ),
+        );
 
         $page = $browser->followRedirect();
         $browser->submit($page->selectButton('Confirmer la suppression du trajet')->form());
@@ -112,9 +122,14 @@ final class AdminActionsTest extends TestCase
         $teacher = $this->account('ROLE_ENSEIGNANT', true);
         $ids = [];
         foreach ([[], ['lue_le' => '2026-11-17 10:00:00'], ['masquee_le' => '2026-11-17 10:00:00']] as $status) {
-            $this->connection->insert('notification', $status + [
-                'utilisateur_id' => $teacher->getId(), 'type' => 'test', 'contenu' => 'Test nettoyage',
-            ]);
+            $this->connection->insert(
+                'notification',
+                $status + [
+                    'utilisateur_id' => $teacher->getId(),
+                    'type' => 'test',
+                    'contenu' => 'Test nettoyage',
+                ],
+            );
             $ids[] = (int) $this->connection->lastInsertId();
         }
         $browser = new KernelBrowser($this->kernel);
@@ -124,11 +139,24 @@ final class AdminActionsTest extends TestCase
         $browser->loginUser($admin);
         $browser->request('POST', '/admin/notifications/nettoyer', ['_csrf_token' => 'incorrect']);
         self::assertSame(403, $browser->getResponse()->getStatusCode());
-        self::assertSame(3, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM notification WHERE utilisateur_id = ?', [$teacher->getId()]));
+        self::assertSame(
+            3,
+            (int) $this->connection->fetchOne('SELECT COUNT(*) FROM notification WHERE utilisateur_id = ?', [
+                $teacher->getId(),
+            ]),
+        );
         $page = $browser->request('GET', '/admin/notifications');
         $browser->submit($page->selectButton('Supprimer toutes les notifications')->form());
         self::assertSame(303, $browser->getResponse()->getStatusCode());
-        self::assertSame([], array_map('intval', $this->connection->fetchFirstColumn('SELECT id FROM notification WHERE utilisateur_id = ?', [$teacher->getId()])));
+        self::assertSame(
+            [],
+            array_map(
+                'intval',
+                $this->connection->fetchFirstColumn('SELECT id FROM notification WHERE utilisateur_id = ?', [
+                    $teacher->getId(),
+                ]),
+            ),
+        );
     }
 
     public function testUserCalendarIsAdminOnlyAndDistinguishesExamplesWithoutExposingLink(): void
@@ -136,17 +164,23 @@ final class AdminActionsTest extends TestCase
         $admin = $this->account('ROLE_ADMIN', true);
         $teacher = $this->account('ROLE_ENSEIGNANT', true);
         $this->connection->insert('calendrier_ade', [
-            'utilisateur_id' => $teacher->getId(), 'url_ical_chiffree' => 'private-calendar-secret', 'statut_sync' => 'reussi',
+            'utilisateur_id' => $teacher->getId(),
+            'url_ical_chiffree' => 'private-calendar-secret',
+            'statut_sync' => 'reussi',
         ]);
         $calendar = (int) $this->connection->lastInsertId();
         foreach (['unishare-demo-fixture', 'real-import-hash'] as $uid) {
             $this->connection->insert('creneau_cours', [
-                'calendrier_id' => $calendar, 'uid_ical' => $uid, 'identifiant_occurrence' => 'test',
-                'date_locale' => '2026-11-17', 'debut_utc' => '2026-11-17 08:00:00', 'fin_utc' => '2026-11-17 09:00:00',
+                'calendrier_id' => $calendar,
+                'uid_ical' => $uid,
+                'identifiant_occurrence' => 'test',
+                'date_locale' => '2026-11-17',
+                'debut_utc' => '2026-11-17 08:00:00',
+                'fin_utc' => '2026-11-17 09:00:00',
             ]);
         }
         $browser = new KernelBrowser($this->kernel);
-        $path = '/admin/utilisateurs/'.$teacher->getId().'/calendrier';
+        $path = '/admin/utilisateurs/' . $teacher->getId() . '/calendrier';
         $browser->loginUser($teacher);
         $browser->request('GET', $path);
         self::assertSame(403, $browser->getResponse()->getStatusCode());
@@ -162,7 +196,7 @@ final class AdminActionsTest extends TestCase
 
     private function account(string $role, bool $active): User
     {
-        $email = bin2hex(random_bytes(8)).'@example.invalid';
+        $email = bin2hex(random_bytes(8)) . '@example.invalid';
         $password = password_hash('test-fixture', PASSWORD_DEFAULT);
         $this->connection->insert('utilisateur', [
             'email' => $email,

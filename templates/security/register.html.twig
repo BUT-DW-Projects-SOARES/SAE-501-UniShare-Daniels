@@ -3,31 +3,71 @@
 {% block title %}Inscription · UniShare{% endblock %}
 
 {% block content %}
-  <section class="auth-page" id="registration">
-    <div class="intro">
-      <h1>Inscription</h1>
-      <p class="lead">Confirmez votre adresse professionnelle. L’équipe UniShare vérifiera ensuite votre accès à la plateforme.</p>
-    </div>
-    <div class="panel">
-      {% if error %}
-        <p class="auth-error" role="alert">{{ error }}</p>
-      {% endif %}
-      <form class="auth-form" id="registration-form" method="post" data-turbo="false" action="{{ path('unishare_register') }}">
-        <input type="hidden" name="_csrf_token" value="{{ csrf_token('register') }}">
-        <label for="registration-first-name">Prénom</label>
-        <input id="registration-first-name" name="first_name" value="{{ firstName }}" autocomplete="given-name" maxlength="100" required>
-        <label for="registration-last-name">Nom</label>
-        <input id="registration-last-name" name="last_name" value="{{ lastName }}" autocomplete="family-name" maxlength="100" required>
-        <label for="registration-email">Adresse e-mail professionnelle</label>
-        <input id="registration-email" type="email" name="email" value="{{ email }}" autocomplete="email" maxlength="180" required>
-        <label for="registration-ade">Identifiant ADE</label>
-        <input id="registration-ade" name="ade_identifier" value="{{ adeIdentifier }}" maxlength="100" required>
-        <label for="registration-password">Mot de passe</label>
-        <input id="registration-password" type="password" name="password" autocomplete="new-password" minlength="{{ passwordMinimum }}" maxlength="72" aria-describedby="registration-password-info" required>
-        <small id="registration-password-info">Au moins {{ passwordMinimum }} caractères.</small>
-        <button class="primary login-button" type="submit">Créer mon compte</button>
-      </form>
-      <p class="auth-links"><a href="{{ path('unishare_login') }}">J’ai déjà un compte</a></p>
-    </div>
-  </section>
+    <section class="auth-page" id="registration">
+        <div class="intro">
+            <h1>Inscription</h1>
+            <p class="lead">
+                Confirmez votre adresse professionnelle. L’équipe UniShare vérifiera ensuite votre accès à la
+                plateforme.
+            </p>
+        </div>
+        <div class="panel">
+            {% if error %}
+                <p class="auth-error" role="alert">{{ error }}</p>
+            {% endif %}
+            <form
+                class="auth-form"
+                id="registration-form"
+                method="post"
+                data-turbo="false"
+                action="{{ path('unishare_register') }}"
+            >
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('register') }}">
+                <label for="registration-first-name">Prénom</label>
+                <input
+                    id="registration-first-name"
+                    name="first_name"
+                    value="{{ firstName }}"
+                    autocomplete="given-name"
+                    maxlength="100"
+                    required
+                >
+                <label for="registration-last-name">Nom</label>
+                <input
+                    id="registration-last-name"
+                    name="last_name"
+                    value="{{ lastName }}"
+                    autocomplete="family-name"
+                    maxlength="100"
+                    required
+                >
+                <label for="registration-email">Adresse e-mail professionnelle</label>
+                <input
+                    id="registration-email"
+                    type="email"
+                    name="email"
+                    value="{{ email }}"
+                    autocomplete="email"
+                    maxlength="180"
+                    required
+                >
+                <label for="registration-ade">Identifiant ADE</label>
+                <input id="registration-ade" name="ade_identifier" value="{{ adeIdentifier }}" maxlength="100" required>
+                <label for="registration-password">Mot de passe</label>
+                <input
+                    id="registration-password"
+                    type="password"
+                    name="password"
+                    autocomplete="new-password"
+                    minlength="{{ passwordMinimum }}"
+                    maxlength="72"
+                    aria-describedby="registration-password-info"
+                    required
+                >
+                <small id="registration-password-info">Au moins {{ passwordMinimum }} caractères.</small>
+                <button class="primary login-button" type="submit">Créer mon compte</button>
+            </form>
+            <p class="auth-links"><a href="{{ path('unishare_login') }}">J’ai déjà un compte</a></p>
+        </div>
+    </section>
 {% endblock %}

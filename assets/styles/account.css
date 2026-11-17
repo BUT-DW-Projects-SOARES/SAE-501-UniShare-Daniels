@@ -1,99 +1,103 @@
 .account-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
-  align-items: stretch;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+    align-items: stretch;
 }
 .account-grid > .panel {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  width: 100%;
-  max-width: none;
-  margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    width: 100%;
+    max-width: none;
+    margin: 0;
 }
 .account-grid > .panel:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
+    grid-column: 1 / -1;
 }
 .account-grid > .panel > h2,
 .account-grid > .panel > p {
-  margin-block: 0;
+    margin-block: 0;
 }
 .account-form {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 8px;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 8px;
 }
 .account-form > button:last-child {
-  margin-top: auto;
+    margin-top: auto;
 }
 .account-form input:not([type='checkbox'], [type='hidden']) {
-  width: 100%;
-  min-width: 0;
-  min-height: 44px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
 }
 .account-form input[type='file'] {
-  padding-inline: 0;
-  border: 0;
+    padding-inline: 0;
+    border: 0;
 }
 .account-form .muted {
-  margin-block: 0 8px;
+    margin-block: 0 8px;
 }
 .account-grid .account-avatar {
-  display: inline-flex;
-  width: 96px;
-  height: 96px;
-  margin-bottom: 16px;
-  border-radius: 50%;
-  object-fit: cover;
+    display: inline-flex;
+    width: 96px;
+    height: 96px;
+    margin-bottom: 16px;
+    border-radius: 50%;
+    object-fit: cover;
 }
 .account-grid .account-avatar-placeholder {
-  align-items: center;
-  justify-content: center;
-  color: white;
-  background: var(--blue);
-  font-size: 2rem;
-  font-weight: bold;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    background: var(--blue);
+    font-size: 2rem;
+    font-weight: bold;
 }
 .account-feedback {
-  padding: 12px;
-  border: 1px solid var(--line);
-  background: white;
+    padding: 12px;
+    border: 1px solid var(--line);
+    background: white;
 }
 @media (max-width: 740px) {
-  .account-grid {
-    grid-template-columns: 1fr;
-  }
+    .account-grid {
+        grid-template-columns: 1fr;
+    }
 }
 
 .account-grid > .panel > form > button {
-  width: 100%;
+    width: 100%;
 }
-.account-calendar-delete { margin-top: 16px; }
+.account-calendar-delete {
+    margin-top: 16px;
+}
 .account-calendar-delete > summary {
-  padding: 12px 14px;
-  border: 1px solid var(--blue);
-  color: var(--blue);
-  font-weight: 700;
-  cursor: pointer;
+    padding: 12px 14px;
+    border: 1px solid var(--blue);
+    color: var(--blue);
+    font-weight: 700;
+    cursor: pointer;
 }
-.account-calendar-delete button { width: 100%; }
+.account-calendar-delete button {
+    width: 100%;
+}
 .account-form input[type='file']::file-selector-button {
-  min-height: 44px;
-  padding: 8px 14px;
-  margin-inline-end: 12px;
-  border: 1px solid var(--blue);
-  border-radius: 0;
-  background: white;
-  color: var(--blue);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
+    min-height: 44px;
+    padding: 8px 14px;
+    margin-inline-end: 12px;
+    border: 1px solid var(--blue);
+    border-radius: 0;
+    background: white;
+    color: var(--blue);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
 }
 body[data-theme='sombre'] .account-form input[type='file']::file-selector-button {
-  background: #333332;
-  color: white;
+    background: #333332;
+    color: white;
 }

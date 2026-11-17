@@ -7,3 +7,4 @@
 /.phpunit.cache/
 /assets/vendor/
 /public/assets/
+/node_modules/

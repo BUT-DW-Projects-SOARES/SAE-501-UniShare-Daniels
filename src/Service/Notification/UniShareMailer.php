@@ -28,13 +28,12 @@ final class UniShareMailer
         #[Autowire(env: 'APP_PUBLIC_URL')] private readonly string $publicUrl,
         #[Autowire('%kernel.environment%')] private readonly string $environment,
         private readonly ?AdminSettings $settings = null,
-    ) {
-    }
+    ) {}
 
     public function sender(): string
     {
-        return $this->settings?->sender()
-            ?? ($this->database->fetchOne("SELECT valeur FROM parametre WHERE cle = 'mail_from'") ?: $this->defaultSender);
+        return $this->settings?->sender() ??
+            ($this->database->fetchOne("SELECT valeur FROM parametre WHERE cle = 'mail_from'") ?: $this->defaultSender);
     }
 
     public function changeSender(string $sender): void
@@ -62,11 +61,16 @@ final class UniShareMailer
 
         $path = $this->urls->generate($route, $arguments);
 
-        return rtrim($this->publicUrl, '/').substr($path, strlen($this->urls->getContext()->getBaseUrl()));
+        return rtrim($this->publicUrl, '/') . substr($path, strlen($this->urls->getContext()->getBaseUrl()));
     }
 
-    public function send(string $recipient, string $subject, string $message, ?string $link = null, ?string $action = null): bool
-    {
+    public function send(
+        string $recipient,
+        string $subject,
+        string $message,
+        ?string $link = null,
+        ?string $action = null,
+    ): bool {
         try {
             if ($this->environment === 'prod' && !in_array($this->transport(), ['smtp', 'smtps'], true)) {
                 $this->logger->warning('Le transport SMTP UniShare est indisponible.');
@@ -82,15 +86,31 @@ final class UniShareMailer
             $logo = $this->settings?->text('mail_logo') ?: $this->link('unishare_logo', []);
             $platform = $this->settings?->text('platform_name') ?? 'UniShare';
             $mailer->send(
-                (new Email())->from($this->sender())->to($recipient)->subject($subject)
-                    ->text($greeting."\n\n".$message.($link ? "\n\n".$link : '')."\n\n".$signature)
-                    ->html($this->twig->render('email/message.html.twig', compact(
-                        'subject', 'message', 'link', 'action', 'greeting', 'signature', 'color', 'logo', 'platform',
-                    ))),
+                (new Email())
+                    ->from($this->sender())
+                    ->to($recipient)
+                    ->subject($subject)
+                    ->text($greeting . "\n\n" . $message . ($link ? "\n\n" . $link : '') . "\n\n" . $signature)
+                    ->html(
+                        $this->twig->render(
+                            'email/message.html.twig',
+                            compact(
+                                'subject',
+                                'message',
+                                'link',
+                                'action',
+                                'greeting',
+                                'signature',
+                                'color',
+                                'logo',
+                                'platform',
+                            ),
+                        ),
+                    ),
             );
 
             return true;
-        } catch (TransportExceptionInterface|AdminOperationException) {
+        } catch (TransportExceptionInterface | AdminOperationException) {
             $this->logger->warning('Le transport UniShare a refusé un courriel.');
 
             return false;

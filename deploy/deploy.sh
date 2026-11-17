@@ -51,6 +51,9 @@ php deploy/check-database.php
 php bin/console doctrine:migrations:migrate --no-interaction
 php bin/console app:seed-users --no-interaction
 
+phase="vérification du rendu Symfony"
+php deploy/check-runtime.php
+
 phase="publication du docroot"
 stage="$(mktemp -d "$app/var/docroot.XXXXXXXX")"
 trap 'rm -rf -- "$stage"' EXIT

@@ -5,7 +5,9 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 use function Symfony\Component\DependencyInjection\Loader\Configurator\env;
 
 return static function (ContainerConfigurator $container): void {
-    $container->services()->set(SeedUsersCommand::class)
+    $container
+        ->services()
+        ->set(SeedUsersCommand::class)
         ->autowire()
         ->autoconfigure()
         ->arg('$environment', '%kernel.environment%')

@@ -24,7 +24,8 @@ final class Version20261117000000 extends AbstractMigration
     {
         $this->ensureMySQLPlatform();
 
-        $this->addSql(<<<'SQL'
+        $this->addSql(
+            <<<'SQL'
             CREATE TABLE utilisateur (
                 id INT NOT NULL AUTO_INCREMENT,
                 email VARCHAR(180) NOT NULL,
@@ -41,9 +42,12 @@ final class Version20261117000000 extends AbstractMigration
                 CONSTRAINT chk_utilisateur_1 CHECK (role IN ('ROLE_ENSEIGNANT', 'ROLE_ADMIN')),
                 CONSTRAINT chk_utilisateur_2 CHECK (approuve_le IS NULL OR email_verifie_le IS NOT NULL)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-            SQL);
+            SQL
+            ,
+        );
 
-        $this->addSql(<<<'SQL'
+        $this->addSql(
+            <<<'SQL'
             CREATE TABLE jeton_compte (
                 id INT NOT NULL AUTO_INCREMENT,
                 utilisateur_id INT NOT NULL,
@@ -56,9 +60,12 @@ final class Version20261117000000 extends AbstractMigration
                 UNIQUE KEY uq_jeton_compte_jeton_hash (jeton_hash),
                 CONSTRAINT chk_jeton_compte_1 CHECK (type IN ('validation_email', 'reinitialisation'))
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-            SQL);
+            SQL
+            ,
+        );
 
-        $this->addSql(<<<'SQL'
+        $this->addSql(
+            <<<'SQL'
             CREATE TABLE calendrier_ade (
                 id INT NOT NULL AUTO_INCREMENT,
                 utilisateur_id INT NOT NULL,
@@ -70,9 +77,12 @@ final class Version20261117000000 extends AbstractMigration
                 CONSTRAINT fk_calendrier_ade_utilisateur_id FOREIGN KEY (utilisateur_id) REFERENCES utilisateur (id) ON DELETE CASCADE,
                 CONSTRAINT chk_calendrier_ade_1 CHECK (statut_sync IN ('en_attente', 'reussi', 'echec'))
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-            SQL);
+            SQL
+            ,
+        );
 
-        $this->addSql(<<<'SQL'
+        $this->addSql(
+            <<<'SQL'
             CREATE TABLE creneau_cours (
                 id INT NOT NULL AUTO_INCREMENT,
                 calendrier_id INT NOT NULL,
@@ -87,9 +97,12 @@ final class Version20261117000000 extends AbstractMigration
                 KEY ix_creneau_date (date_locale),
                 CONSTRAINT chk_creneau_cours_1 CHECK (fin_utc > debut_utc)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-            SQL);
+            SQL
+            ,
+        );
 
-        $this->addSql(<<<'SQL'
+        $this->addSql(
+            <<<'SQL'
             CREATE TABLE trajet (
                 id INT NOT NULL AUTO_INCREMENT,
                 conducteur_id INT NOT NULL,
@@ -105,9 +118,12 @@ final class Version20261117000000 extends AbstractMigration
                 CONSTRAINT chk_trajet_2 CHECK (capacite > 0),
                 CONSTRAINT chk_trajet_3 CHECK (statut IN ('ouvert', 'annule'))
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-            SQL);
+            SQL
+            ,
+        );
 
-        $this->addSql(<<<'SQL'
+        $this->addSql(
+            <<<'SQL'
             CREATE TABLE reservation (
                 id INT NOT NULL AUTO_INCREMENT,
                 trajet_id INT NOT NULL,
@@ -122,7 +138,9 @@ final class Version20261117000000 extends AbstractMigration
                 KEY ix_reservation_statut (trajet_id, statut),
                 CONSTRAINT chk_reservation_1 CHECK ((statut = 'active' AND annule_le IS NULL) OR (statut = 'annulee' AND annule_le IS NOT NULL))
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-            SQL);
+            SQL
+            ,
+        );
     }
 
     public function down(Schema $schema): void
@@ -141,7 +159,7 @@ final class Version20261117000000 extends AbstractMigration
     {
         $this->abortIf(
             !($this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform),
-            'Cette migration nécessite MariaDB ou MySQL.'
+            'Cette migration nécessite MariaDB ou MySQL.',
         );
     }
 }

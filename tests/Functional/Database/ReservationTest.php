@@ -63,7 +63,7 @@ final class ReservationTest extends TestCase
     private function insertTeacher(): int
     {
         $this->connection->insert('utilisateur', [
-            'email' => bin2hex(random_bytes(8)).'@example.invalid',
+            'email' => bin2hex(random_bytes(8)) . '@example.invalid',
             'prenom' => 'Camille',
             'nom' => 'Test',
             'mot_de_passe_hash' => password_hash('test-fixture', PASSWORD_DEFAULT),
