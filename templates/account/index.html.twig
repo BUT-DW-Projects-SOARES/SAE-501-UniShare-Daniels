@@ -135,13 +135,24 @@
             </section>
             <section class="panel">
                 <h2>Planning ADE</h2>
+                <p>
+                    Votre planning est synchronisé automatiquement toutes les 30 minutes. Vous pouvez aussi lancer une
+                    synchronisation manuelle.
+                </p>
                 {% if calendarStatus %}
                     <p role="status">
                         {{ calendarStatus.statut_sync == 'reussi' ? 'Calendrier synchronisé' : 'Dernière synchronisation en échec' -}}
                         {%- if calendarStatus.derniere_reussite_le %}
-                            · {{ (calendarStatus.derniere_reussite_le ~ ' UTC')|date('d/m/Y à H:i', 'Europe/Paris') -}}
+                            · Dernière réussite :
+                            {{ (calendarStatus.derniere_reussite_le ~ ' UTC')|date('d/m/Y à H:i', 'Europe/Paris') -}}
                         {%- endif %}
                     </p>
+                    {% if calendarStatus.derniere_tentative_le %}
+                        <p>
+                            Dernière tentative :
+                            {{ (calendarStatus.derniere_tentative_le ~ ' UTC')|date('d/m/Y à H:i', 'Europe/Paris') }}.
+                        </p>
+                    {% endif %}
                 {% else %}
                     <p>Ajoutez le lien d’export de votre emploi du temps pour importer vos présences.</p>
                 {% endif %}

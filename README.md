@@ -144,6 +144,17 @@ La couleur d’apparence s’applique à l’application et aux e-mails, y compr
 
 Le compte Admin ouvre la section **Admin**. Les rubriques Général, Sécurité, Courriels, Apparence et ADE reprennent les réglages du projet de référence. Les mots de passe SMTP sont chiffrés et restent vides à l’affichage. Les trois comptes accèdent à leur historique via la cloche. Sur mobile, la cloche apparaît dans la barre et le menu.
 
+## Synchronisation automatique ADE
+
+Le lien privé enregistré dans Mon compte est réutilisé automatiquement toutes les 30 minutes. Seuls les comptes avec e-mail vérifié, approuvés, non suspendus et non anonymisés sont traités. Chaque lot sélectionne au plus 20 calendriers, les moins récemment tentés d'abord, et réserve un budget de 300 secondes. Un verrou propre à la base empêche le chevauchement des lots. Les échecs conservent les derniers cours et la dernière réussite ; une suppression ou un remplacement du lien pendant le téléchargement prime sur la réponse reçue.
+
+```sh
+php bin/console app:sync-calendriers-ade --dry-run --env=prod
+php bin/console app:sync-calendriers-ade --limit=20 --env=prod
+```
+
+`--limit` accepte 1 à 100. La simulation compte sans téléchargement ni écriture. `deploy/install-cron.sh` installe `deploy/ade-sync-cron.sh` à `*/30 * * * *` et conserve les tâches tierces, les purges et Push. Le journal privé `var/ade-sync.log` contient seulement des totaux. Mon compte affiche le dernier résultat, la dernière tentative et la dernière réussite ; le bouton manuel reste disponible.
+
 ## Import ADE et compatibilité
 
 Les exports iCal sont lus en Europe/Paris puis stockés en UTC. Les événements annulés ou sans heure sont ignorés. Les lieux contenant Haguenau et les codes de salles reconnus sont retenus ; les événements traversant minuit sont découpés par jour civil local. Une synchronisation réussie remplace les créneaux de ce compte ; un échec conserve le dernier import et affiche une erreur.

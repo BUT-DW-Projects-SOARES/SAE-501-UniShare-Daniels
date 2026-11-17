@@ -8,6 +8,7 @@ use App\Repository\CalendrierAdeRepository;
 /** Conserve le lien ADE chiffre et son dernier resultat de synchronisation. */
 #[ORM\Entity(repositoryClass: CalendrierAdeRepository::class)]
 #[ORM\Table(name: 'calendrier_ade')]
+#[ORM\Index(name: 'ix_calendrier_ade_tentative', columns: ['derniere_tentative_le'])]
 #[ORM\UniqueConstraint(name: 'uq_calendrier_ade_utilisateur_id', columns: ['utilisateur_id'])]
 class CalendrierAde
 {
@@ -28,6 +29,20 @@ class CalendrierAde
 
     #[ORM\Column(name: 'statut_sync', type: 'string', length: 20)]
     private string $statutSync = '';
+
+    #[ORM\Column(name: 'derniere_tentative_le', type: 'utc_datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $derniereTentativeLe = null;
+
+    public function getDerniereTentativeLe(): ?\DateTimeImmutable
+    {
+        return $this->derniereTentativeLe;
+    }
+
+    public function setDerniereTentativeLe(?\DateTimeImmutable $value): self
+    {
+        $this->derniereTentativeLe = $value;
+        return $this;
+    }
 
     public function getId(): ?int
     {

@@ -1,0 +1,359 @@
+<?php
+
+namespace App\Tests\Functional\Ade;
+
+use App\Command\SyncCalendarsCommand;
+use App\Service\Ade\CalendarImport;
+use App\Service\Ade\ScheduledCalendarSync;
+use App\Service\Persistence\OrmStore;
+use Doctrine\DBAL\DriverManager;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
+
+final class ScheduledCalendarSyncTest extends KernelTestCase
+{
+    private OrmStore $orm;
+    private int $calls = 0;
+
+    protected function setUp(): void
+    {
+        self::bootKernel();
+        $this->orm = self::getContainer()->get(OrmStore::class);
+        $db = $this->orm->connection();
+        self::assertStringEndsWith('_test', $db->fetchOne('SELECT DATABASE()'));
+        $db->beginTransaction();
+        $db->executeStatement('UPDATE calendrier_ade SET derniere_tentative_le = UTC_TIMESTAMP()');
+    }
+
+    protected function tearDown(): void
+    {
+        $this->orm->connection()->rollBack();
+        parent::tearDown();
+    }
+
+    public function testChangedAndCancelledCoursesReplaceWithoutNewLink(): void
+    {
+        $calendar = $this->calendar();
+        $cipher = $calendar['url_ical_chiffree'];
+        $this->oldCourse($calendar);
+        $this->orm->update(
+            'creneau_cours',
+            ['uid_ical' => hash('sha256', 'changed')],
+            ['calendrier_id' => $calendar['id']],
+        );
+        $cancelled = $this->orm->rows('creneau_cours', ['calendrier_id' => $calendar['id']])[0];
+        unset($cancelled['id']);
+        $cancelled['uid_ical'] = hash('sha256', 'cancelled');
+        $this->orm->insert('creneau_cours', $cancelled);
+        $sync = $this->worker(fn(): MockResponse => new MockResponse($this->ical()));
+        self::assertSame(1, $sync->run()['reussi']);
+        $courses = $this->orm->rows('creneau_cours', ['calendrier_id' => $calendar['id']]);
+        self::assertCount(1, $courses);
+        self::assertSame(hash('sha256', 'changed'), $courses[0]['uid_ical']);
+        self::assertStringEndsWith('10:00:00', $courses[0]['debut_utc']);
+        $current = $this->orm->one('calendrier_ade', ['id' => $calendar['id']]);
+        self::assertSame($cipher, $current['url_ical_chiffree']);
+        self::assertNotNull($current['derniere_tentative_le']);
+        self::assertNotNull($current['derniere_reussite_le']);
+        self::assertSame(0, $sync->run()['selectionnes']);
+    }
+
+    public function testFailuresPreserveCoursesAndLastSuccessAndContinueBatch(): void
+    {
+        $first = $this->calendar();
+        $this->oldCourse($first);
+        $second = $this->calendar();
+        $this->oldCourse($second);
+        $third = $this->calendar();
+        $db = $this->orm->connection();
+        $db->update('calendrier_ade', ['derniere_reussite_le' => '2020-01-01 00:00:00'], ['id' => $first['id']]);
+        $responses = [
+            new MockResponse('', ['http_code' => 503]),
+            new MockResponse('invalid'),
+            new MockResponse($this->ical()),
+        ];
+        $sync = $this->worker(static function () use (&$responses): MockResponse {
+            return array_shift($responses);
+        });
+        $result = $sync->run();
+        self::assertSame(2, $result['echec']);
+        self::assertSame(1, $result['reussi']);
+        foreach ([$first, $second] as $calendar) {
+            self::assertCount(1, $this->orm->rows('creneau_cours', ['calendrier_id' => $calendar['id']]));
+            $current = $this->orm->one('calendrier_ade', ['id' => $calendar['id']]);
+            self::assertSame('echec', $current['statut_sync']);
+            self::assertNotNull($current['derniere_tentative_le']);
+        }
+        self::assertSame(
+            '2020-01-01 00:00:00',
+            $this->orm->one('calendrier_ade', ['id' => $first['id']])['derniere_reussite_le'],
+        );
+        self::assertSame('reussi', $this->orm->one('calendrier_ade', ['id' => $third['id']])['statut_sync']);
+    }
+
+    public function testDryRunAndInvalidOptionsNeverDownloadOrWrite(): void
+    {
+        $calendar = $this->calendar();
+        $sync = $this->worker(fn(): MockResponse => new MockResponse($this->ical()));
+        $tester = new CommandTester(new SyncCalendarsCommand($sync));
+        self::assertSame(0, $tester->execute(['--dry-run' => true]));
+        self::assertStringContainsString('1 calendrier(s)', $tester->getDisplay());
+        foreach (['0', '101', '-1', '1.5', 'abc', ''] as $limit) {
+            self::assertSame(2, $tester->execute(['--limit' => $limit]));
+        }
+        self::assertSame(0, $this->calls);
+        self::assertSame($calendar, $this->orm->one('calendrier_ade', ['id' => $calendar['id']]));
+        self::assertStringNotContainsString('https://', $tester->getDisplay());
+    }
+
+    public function testEligibilityAndEmptyDemoLinksDoNotDownload(): void
+    {
+        $db = $this->orm->connection();
+        foreach (
+            [
+                'suspendu_le' => '2020-01-01',
+                'anonymise_le' => '2020-01-01',
+                'email_verifie_le' => null,
+                'approuve_le' => null,
+            ]
+            as $field => $value
+        ) {
+            $calendar = $this->calendar();
+            $values = [$field => $value];
+            if ($field === 'email_verifie_le') {
+                $values['approuve_le'] = null;
+            }
+            $db->update('utilisateur', $values, ['id' => $calendar['utilisateur_id']]);
+        }
+        $demo = $this->calendar();
+        $db->update('calendrier_ade', ['url_ical_chiffree' => ''], ['id' => $demo['id']]);
+        $recent = $this->calendar();
+        $db->update('calendrier_ade', ['derniere_tentative_le' => gmdate('Y-m-d H:i:s')], ['id' => $recent['id']]);
+        self::assertSame(
+            0,
+            $this->worker(fn(): MockResponse => new MockResponse($this->ical()))->run()['selectionnes'],
+        );
+        self::assertSame(0, $this->calls);
+    }
+
+    public function testDeletedAndReplacedLinksWinDuringSuccessfulOrFailedDownload(): void
+    {
+        foreach (['delete', 'replace', 'delete-error', 'replace-error'] as $mode) {
+            $calendar = $this->calendar();
+            $import = new CalendarImport($this->orm, 'fixture-key');
+            $sync = $this->worker(function () use ($calendar, $mode, $import): MockResponse {
+                self::assertSame(1, $this->orm->connection()->getTransactionNestingLevel());
+                self::assertNotNull(
+                    $this->orm->one('calendrier_ade', ['id' => $calendar['id']])['derniere_tentative_le'],
+                );
+                if (str_starts_with($mode, 'delete')) {
+                    $import->remove((int) $calendar['utilisateur_id']);
+                } else {
+                    $this->orm->connection()->update(
+                        'calendrier_ade',
+                        [
+                            'url_ical_chiffree' => 'replacement',
+                            'statut_sync' => 'en_attente',
+                            'derniere_tentative_le' => null,
+                        ],
+                        ['id' => $calendar['id']],
+                    );
+                }
+                return new MockResponse(str_ends_with($mode, 'error') ? 'invalid' : $this->ical());
+            });
+            self::assertSame(1, $sync->run()['ignore']);
+            $current = $this->orm->one('calendrier_ade', ['id' => $calendar['id']]);
+            if (str_starts_with($mode, 'delete')) {
+                self::assertNull($current);
+            } else {
+                self::assertSame('replacement', $current['url_ical_chiffree']);
+                self::assertNull($current['derniere_tentative_le']);
+                $import->remove((int) $calendar['utilisateur_id']);
+            }
+            self::assertSame([], $this->orm->rows('creneau_cours', ['calendrier_id' => $calendar['id']]));
+        }
+    }
+
+    public function testSuspensionAfterSelectionPreventsNextDownload(): void
+    {
+        $this->calendar();
+        $second = $this->calendar();
+        $sync = $this->worker(function () use ($second): MockResponse {
+            $this->orm
+                ->connection()
+                ->update('utilisateur', ['suspendu_le' => '2020-01-01'], ['id' => $second['utilisateur_id']]);
+            return new MockResponse($this->ical());
+        });
+        $result = $sync->run();
+        self::assertSame(1, $result['reussi']);
+        self::assertSame(1, $result['ignore']);
+        self::assertSame(1, $this->calls);
+    }
+
+    public function testBatchLimitFairnessBudgetAndReleasedLock(): void
+    {
+        $first = $this->calendar();
+        $second = $this->calendar();
+        $third = $this->calendar();
+        $this->orm
+            ->connection()
+            ->update('calendrier_ade', ['derniere_tentative_le' => '2020-01-01'], ['id' => $first['id']]);
+        $sync = $this->worker(fn(): MockResponse => new MockResponse($this->ical()));
+        self::assertSame(1, $sync->run(1)['reussi']);
+        self::assertNull($this->orm->one('calendrier_ade', ['id' => $first['id']])['derniere_reussite_le']);
+        self::assertNotNull($this->orm->one('calendrier_ade', ['id' => $second['id']])['derniere_reussite_le']);
+        $ticks = [0.0, 0.0, 285.0];
+        $result = $sync->run(20, false, static function () use (&$ticks): float {
+            return array_shift($ticks);
+        });
+        self::assertSame(1, $result['reussi']);
+        self::assertNotNull($this->orm->one('calendrier_ade', ['id' => $third['id']])['derniere_reussite_le']);
+        self::assertSame(1, $sync->run()['reussi']);
+        self::assertSame(3, $this->calls);
+    }
+
+    public function testOtherConnectionLockPreventsBatchAndIsReleasedAfterRun(): void
+    {
+        $this->calendar();
+        $db = $this->orm->connection();
+        $other = DriverManager::getConnection($db->getParams());
+        $name = hash('sha256', $db->getDatabase() . ':ade-scheduled-sync');
+        $sync = $this->worker(fn(): MockResponse => new MockResponse($this->ical()));
+        try {
+            self::assertSame(1, (int) $other->fetchOne('SELECT GET_LOCK(?, 0)', [$name]));
+            self::assertTrue($sync->run()['verrouille']);
+            self::assertSame(0, $this->calls);
+            $other->fetchOne('SELECT RELEASE_LOCK(?)', [$name]);
+            self::assertSame(1, $sync->run()['reussi']);
+            self::assertSame(1, (int) $other->fetchOne('SELECT GET_LOCK(?, 0)', [$name]));
+        } finally {
+            $other->fetchOne('SELECT RELEASE_LOCK(?)', [$name]);
+            $other->close();
+        }
+    }
+
+    public function testDefaultBatchIsTwentyAndUnexpectedFailureReleasesLock(): void
+    {
+        for ($i = 0; $i < 21; ++$i) {
+            $this->calendar();
+        }
+        $sync = $this->worker(fn(): MockResponse => new MockResponse($this->ical()));
+        self::assertSame(20, $sync->run()['reussi']);
+        self::assertSame(20, $this->calls);
+        $clockCalls = 0;
+        try {
+            $sync->run(20, false, static function () use (&$clockCalls): float {
+                if (++$clockCalls > 1) {
+                    throw new \RuntimeException('fixture');
+                }
+                return 0;
+            });
+            self::fail('Clock failure must escape the batch.');
+        } catch (\RuntimeException) {
+            $other = DriverManager::getConnection($this->orm->connection()->getParams());
+            $name = hash('sha256', $other->getDatabase() . ':ade-scheduled-sync');
+            try {
+                self::assertSame(1, (int) $other->fetchOne('SELECT GET_LOCK(?, 0)', [$name]));
+            } finally {
+                $other->fetchOne('SELECT RELEASE_LOCK(?)', [$name]);
+                $other->close();
+            }
+        }
+    }
+
+    public function testManualSyncAlsoPreservesConcurrentDeletionReplacementAndAnonymisation(): void
+    {
+        foreach (['delete', 'replace', 'anonymise'] as $mode) {
+            $calendar = $this->calendar();
+            $http = new MockHttpClient(function () use ($calendar, $mode): MockResponse {
+                if ($mode === 'delete') {
+                    (new CalendarImport($this->orm, 'fixture-key'))->remove((int) $calendar['utilisateur_id']);
+                } elseif ($mode === 'replace') {
+                    $this->orm
+                        ->connection()
+                        ->update('calendrier_ade', ['url_ical_chiffree' => 'replacement'], ['id' => $calendar['id']]);
+                } else {
+                    $this->orm
+                        ->connection()
+                        ->update(
+                            'utilisateur',
+                            ['anonymise_le' => '2020-01-01'],
+                            ['id' => $calendar['utilisateur_id']],
+                        );
+                    (new CalendarImport($this->orm, 'fixture-key'))->remove((int) $calendar['utilisateur_id']);
+                }
+                return new MockResponse($this->ical());
+            });
+            try {
+                (new CalendarImport($this->orm, 'fixture-key', $http))->sync(
+                    (int) $calendar['utilisateur_id'],
+                    'https://adecons.unistra.fr/replacement',
+                );
+                self::fail('Obsolete manual import must be ignored.');
+            } catch (\DomainException) {
+                $current = $this->orm->one('calendrier_ade', ['id' => $calendar['id']]);
+                if ($mode === 'replace') {
+                    self::assertSame('replacement', $current['url_ical_chiffree']);
+                } else {
+                    self::assertNull($current);
+                }
+            }
+        }
+    }
+
+    private function worker(callable $response): ScheduledCalendarSync
+    {
+        $http = new MockHttpClient(function () use ($response): MockResponse {
+            ++$this->calls;
+            return $response();
+        });
+        return new ScheduledCalendarSync($this->orm, new CalendarImport($this->orm, 'fixture-key', $http));
+    }
+
+    private function calendar(): array
+    {
+        $user = $this->orm->insert('utilisateur', [
+            'email' => bin2hex(random_bytes(12)) . '@example.invalid',
+            'prenom' => 'Fixture',
+            'nom' => 'ADE',
+            'role' => 'ROLE_ENSEIGNANT',
+            'mot_de_passe_hash' => 'unused',
+            'cree_le' => '2020-01-01',
+            'email_verifie_le' => '2020-01-01',
+            'approuve_le' => '2020-01-01',
+        ]);
+        $http = new MockHttpClient(
+            new MockResponse("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Fixture//FR\r\nEND:VCALENDAR\r\n"),
+        );
+        (new CalendarImport($this->orm, 'fixture-key', $http))->sync(
+            $user->getId(),
+            'https://adecons.unistra.fr/export?resource=private',
+        );
+        $this->orm->update(
+            'calendrier_ade',
+            ['derniere_tentative_le' => null, 'derniere_reussite_le' => null],
+            ['utilisateur_id' => $user->getId()],
+        );
+        return $this->orm->one('calendrier_ade', ['utilisateur_id' => $user->getId()]);
+    }
+
+    private function oldCourse(array $calendar): void
+    {
+        $this->orm->insert('creneau_cours', [
+            'calendrier_id' => $calendar['id'],
+            'uid_ical' => 'old',
+            'identifiant_occurrence' => 'once',
+            'date_locale' => '2020-01-01',
+            'debut_utc' => '2020-01-01 07:00:00',
+            'fin_utc' => '2020-01-01 08:00:00',
+        ]);
+    }
+
+    private function ical(): string
+    {
+        $date = (new \DateTimeImmutable('tomorrow'))->format('Ymd');
+        return "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Fixture//FR\r\nBEGIN:VEVENT\r\nUID:changed\r\nDTSTART:{$date}T100000Z\r\nDTEND:{$date}T110000Z\r\nLOCATION:IUT Haguenau\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:cancelled\r\nSTATUS:CANCELLED\r\nDTSTART:{$date}T120000Z\r\nDTEND:{$date}T130000Z\r\nLOCATION:IUT Haguenau\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    }
+}

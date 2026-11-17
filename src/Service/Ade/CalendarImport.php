@@ -27,6 +27,11 @@ final class CalendarImport
         if (!$encoded) {
             return '';
         }
+        return $this->decrypt($encoded);
+    }
+
+    private function decrypt(string $encoded): string
+    {
         $data = base64_decode($encoded, true);
         if ($data === false || strlen($data) < 28) {
             return '';
@@ -45,39 +50,32 @@ final class CalendarImport
 
     public function remove(int $userId): void
     {
-        $this->orm->delete('calendrier_ade', ['utilisateur_id' => $userId]);
+        $this->orm->transactional(function (Connection $db) use ($userId): void {
+            $db->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$userId]);
+            $this->orm->delete('calendrier_ade', ['utilisateur_id' => $userId]);
+        });
     }
 
     public function sync(int $userId, string $url): int
     {
         $source = $this->sourceUrl($url);
-        $now = new DateTimeImmutable('today', new DateTimeZone('Europe/Paris'));
+        $snapshot = $this->orm->one('calendrier_ade', ['utilisateur_id' => $userId]);
         try {
-            $client = ($this->client ?? HttpClient::create())->withOptions([
-                'max_redirects' => 0,
-                'timeout' => 8,
-                'max_duration' => 15,
-            ]);
-            $response = $client->request('GET', $source, ['headers' => ['Accept' => 'text/calendar']]);
-            if ($response->getStatusCode() !== 200) {
-                throw new \RuntimeException();
-            }
-            $contents = '';
-            foreach ($client->stream($response) as $chunk) {
-                $contents .= $chunk->getContent();
-                if (strlen($contents) > 2_000_000) {
-                    $response->cancel();
-                    throw new \RuntimeException();
-                }
-            }
-            $rows = self::parse($contents, $now->modify('-1 month'), $now->modify('+6 months'));
+            $rows = $this->download($source);
         } catch (\Throwable) {
-            $this->saveStatus($userId, $url, 'echec');
+            $this->orm->transactional(function (Connection $db) use ($userId, $url, $snapshot): void {
+                if ($this->matchesSnapshot($userId, $snapshot)) {
+                    $this->saveStatus($userId, $url, 'echec');
+                }
+            });
             throw new \DomainException('Le calendrier ADE est inaccessible ou son export iCal est invalide.');
         }
 
         // Un import invalide doit conserver les derniers créneaux utilisables.
-        $this->orm->transactional(function (Connection $db) use ($userId, $url, $rows): void {
+        $applied = $this->orm->transactional(function (Connection $db) use ($userId, $url, $rows, $snapshot): bool {
+            if (!$this->matchesSnapshot($userId, $snapshot)) {
+                return false;
+            }
             $this->saveStatus($userId, $url, 'reussi');
             $calendar = $this->orm->one('calendrier_ade', ['utilisateur_id' => $userId])['id'];
             $this->orm->delete('creneau_cours', ['calendrier_id' => $calendar]);
@@ -85,9 +83,124 @@ final class CalendarImport
                 'creneau_cours',
                 array_map(static fn(array $row): array => $row + ['calendrier_id' => $calendar], $rows),
             );
+            return true;
         });
 
+        if (!$applied) {
+            throw new \DomainException('Le lien ADE a été modifié ou supprimé pendant la synchronisation.');
+        }
         return count($rows);
+    }
+
+    private function matchesSnapshot(int $userId, ?array $snapshot): bool
+    {
+        $db = $this->orm->connection();
+        if (
+            !$db->fetchOne(
+                'SELECT id FROM utilisateur WHERE id = ? AND suspendu_le IS NULL AND anonymise_le IS NULL FOR UPDATE',
+                [$userId],
+            )
+        ) {
+            return false;
+        }
+        $current = $db->fetchAssociative('SELECT * FROM calendrier_ade WHERE utilisateur_id = ? FOR UPDATE', [$userId]);
+        return $snapshot === null
+            ? $current === false
+            : $current &&
+                    (int) $current['id'] === (int) $snapshot['id'] &&
+                    $current['url_ical_chiffree'] === $snapshot['url_ical_chiffree'];
+    }
+
+    /** Ignore les réponses devenues obsolètes pendant le téléchargement. */
+    public function syncExisting(array $snapshot): string
+    {
+        $claimed = $this->orm->transactional(function () use ($snapshot): bool {
+            if (
+                !$this->matchesSnapshot((int) $snapshot['utilisateur_id'], $snapshot) ||
+                !$this->activeUser((int) $snapshot['utilisateur_id'])
+            ) {
+                return false;
+            }
+            // La tentative reste datée même si l'écriture des cours échoue ensuite.
+            $this->orm->update(
+                'calendrier_ade',
+                ['derniere_tentative_le' => gmdate('Y-m-d H:i:s')],
+                ['id' => $snapshot['id']],
+            );
+            return true;
+        });
+        if (!$claimed) {
+            return 'ignore';
+        }
+        $rows = [];
+        $status = 'reussi';
+        try {
+            $url = $this->decrypt($snapshot['url_ical_chiffree']);
+            $rows = $this->download($this->sourceUrl($url));
+        } catch (\Throwable) {
+            $status = 'echec';
+        }
+
+        return $this->orm->transactional(function (Connection $db) use ($snapshot, $rows, $status): string {
+            $db->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$snapshot['utilisateur_id']]);
+            $current = $db->fetchAssociative('SELECT * FROM calendrier_ade WHERE id = ? FOR UPDATE', [$snapshot['id']]);
+            if (
+                !$current ||
+                $current['url_ical_chiffree'] !== $snapshot['url_ical_chiffree'] ||
+                !$this->activeUser((int) $snapshot['utilisateur_id'])
+            ) {
+                return 'ignore';
+            }
+            $values = ['derniere_tentative_le' => gmdate('Y-m-d H:i:s'), 'statut_sync' => $status];
+            if ($status === 'reussi') {
+                $values['derniere_reussite_le'] = $values['derniere_tentative_le'];
+            }
+            $this->orm->update('calendrier_ade', $values, ['id' => $snapshot['id']]);
+            if ($status === 'reussi') {
+                $this->orm->delete('creneau_cours', ['calendrier_id' => $snapshot['id']]);
+                $this->orm->insertMany(
+                    'creneau_cours',
+                    array_map(static fn(array $row): array => $row + ['calendrier_id' => $snapshot['id']], $rows),
+                );
+            }
+            return $status;
+        });
+    }
+
+    private function activeUser(int $id): bool
+    {
+        return (bool) $this->orm
+            ->connection()
+            ->fetchOne(
+                'SELECT id FROM utilisateur WHERE id = ? AND email_verifie_le IS NOT NULL AND approuve_le IS NOT NULL AND suspendu_le IS NULL AND anonymise_le IS NULL',
+                [$id],
+            );
+    }
+
+    private function download(string $source): array
+    {
+        $now = new DateTimeImmutable('today', new DateTimeZone('Europe/Paris'));
+        $client = ($this->client ?? HttpClient::create())->withOptions([
+            'max_redirects' => 0,
+            'timeout' => 8,
+            'max_duration' => 15,
+        ]);
+        $response = $client->request('GET', $source, ['headers' => ['Accept' => 'text/calendar']]);
+        try {
+            if ($response->getStatusCode() !== 200) {
+                throw new \RuntimeException();
+            }
+            $contents = '';
+            foreach ($client->stream($response) as $chunk) {
+                $contents .= $chunk->getContent();
+                if (strlen($contents) > 2_000_000) {
+                    throw new \RuntimeException();
+                }
+            }
+            return self::parse($contents, $now->modify('-1 month'), $now->modify('+6 months'));
+        } finally {
+            $response->cancel();
+        }
     }
 
     /** @return list<array{uid_ical: string, identifiant_occurrence: string, date_locale: string, debut_utc: string, fin_utc: string}> */
@@ -212,7 +325,11 @@ final class CalendarImport
             throw new \RuntimeException('Le lien ADE n’a pas pu être protégé.');
         }
         $timestamp = $status === 'reussi' ? gmdate('Y-m-d H:i:s') : null;
-        $values = ['url_ical_chiffree' => base64_encode($nonce . $tag . $cipher), 'statut_sync' => $status];
+        $values = [
+            'url_ical_chiffree' => base64_encode($nonce . $tag . $cipher),
+            'statut_sync' => $status,
+            'derniere_tentative_le' => gmdate('Y-m-d H:i:s'),
+        ];
         if ($timestamp !== null) {
             $values['derniere_reussite_le'] = $timestamp;
         }
