@@ -152,6 +152,9 @@
   border-color: var(--joined-line);
 }
 .presence-row.in-crew .presence-wait { color: var(--ink); }
+.presence-row.in-crew .presence-span { fill: var(--green); }
+.in-crew .person-initials { background: var(--green); color: white; }
+.in-crew .person img.account-avatar { outline: 2px solid var(--joined-line); outline-offset: 2px; }
 .ride-state {
   margin: 0 0 12px;
   padding: 6px 10px;
