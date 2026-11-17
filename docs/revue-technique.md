@@ -4,7 +4,7 @@
 
 Les deux AGENTS du workspace et du dépôt Daniels, le sujet et le cahier des charges fournis par le groupe ont été relus. Les dernières copies des deux documents sont identiques aux précédentes. La référence technique est le dépôt `application-de-gestion-de-projets-collaboratifs-daniels` du workspace voisin Gestion de Projet ; la copie archivée dans `docs/` sert de complément. Son AGENTS et son `.editorconfig` ont aussi été relus directement.
 
-La revue BMAD a comparé les comptes, les profils, les droits, les trajets, les notifications, les réglages, les migrations et la chaîne CI/CD. Elle a été complétée par une revue indépendante du déploiement et du schéma, puis par les vérifications locales.
+La revue technique a comparé les comptes, les profils, les droits, les trajets, les notifications, les réglages, les migrations et la chaîne CI/CD. Elle a été complétée par une revue indépendante du déploiement et du schéma, puis par les vérifications locales.
 
 ## Reprise de Gestion de projets
 
