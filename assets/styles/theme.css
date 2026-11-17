@@ -34,9 +34,32 @@ body[data-theme='sombre'] .primary {
   background: var(--app-accent, #22398E);
   color: white;
 }
-body[data-theme='sombre'] :is(.signature-row > *, .signature-university, .desktop-signature .wrap > strong, .desktop-signature .wrap > span) {
+body[data-theme='sombre'] :is(.signature-row > *, .signature-university) {
   color: #000;
 }
+body[data-theme='sombre'] .desktop-signature .wrap > :is(strong, span) {
+  color: var(--ink);
+}
+body[data-theme='sombre'] .presence-span {
+  stroke: var(--blue);
+  stroke-width: 1px;
+}
+body {
+  scrollbar-color: var(--blue) var(--canvas);
+  scrollbar-width: thin;
+}
+body * {
+  scrollbar-color: var(--blue) var(--canvas);
+  scrollbar-width: thin;
+}
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--canvas); }
+::-webkit-scrollbar-thumb {
+  background: var(--blue);
+  border: 2px solid var(--canvas);
+  border-radius: 5px;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--blue-web); }
 body[data-theme='sombre'] .toast-danger {
   border-color: #F4A5AA;
 }

@@ -279,7 +279,7 @@
   background: var(--pale);
 }
 .presence-span {
-  fill: var(--blue);
+  fill: var(--app-accent, #22398E);
 }
 .presence-hatch-ground {
   fill: var(--orange-light);
