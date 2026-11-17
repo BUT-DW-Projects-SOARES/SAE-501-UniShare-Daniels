@@ -6,6 +6,13 @@
   <span class="signature-university">Université de Strasbourg</span>
   </span>
 {% endmacro %}
+{% macro service_link() %}
+  <a class="service" href="{{ path('unishare_home') }}">
+    <span class="interface-icon" aria-hidden="true"><span class="us us-bus-sm"></span></span>
+    UniShare
+  </a>
+{% endmacro %}
+
 {% macro admin_link(currentRoute, desktop = false) %}
   <a{% if desktop %} class="admin-link"{% endif %} href="{{ path('unishare_admin') }}"{% if currentRoute starts with 'unishare_admin' %} aria-current="page"{% endif %}>
     <span class="interface-icon" aria-hidden="true">
@@ -65,13 +72,13 @@
           <span class="icon-fallback mobile-menu-bars"></span>
         </span>
       </button>
-      <a class="service" href="{{ path('unishare_home') }}">UniShare</a>
+      {{ _self.service_link() }}
       {{ _self.header_actions(signedIn, token, accountName, currentRoute, true) }}
     </div>
     <header class="topbar" tabindex="-1">
       <div class="wrap masthead">
         <a class="signature" href="{{ path('unishare_home') }}" aria-label="UniShare · Accueil">{{ _self.iut_signature() }}</a>
-        <a class="service" href="{{ path('unishare_home') }}">UniShare</a>
+        {{ _self.service_link() }}
         {{ _self.header_actions(signedIn, token, accountName, currentRoute) }}
       </div>
     </header>
