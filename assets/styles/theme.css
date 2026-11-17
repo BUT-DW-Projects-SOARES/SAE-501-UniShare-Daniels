@@ -70,7 +70,7 @@ body[data-theme='sombre'] .topbar-action {
     border-color: transparent;
 }
 body[data-theme='sombre'] .signature :is(.signature-row > *, .signature-university) {
-    background: var(--surface);
+    background: #ffffff;
     color: black;
 }
 body[data-theme='sombre']

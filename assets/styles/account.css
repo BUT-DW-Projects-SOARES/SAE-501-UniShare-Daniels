@@ -58,7 +58,8 @@
     justify-content: center;
     color: white;
     background: var(--blue);
-    font-size: var(--text-size);
+    font-size: 2.5rem;
+    line-height: 1;
     font-weight: bold;
 }
 .account-feedback {

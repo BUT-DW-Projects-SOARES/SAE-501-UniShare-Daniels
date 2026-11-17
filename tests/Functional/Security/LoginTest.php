@@ -55,7 +55,8 @@ final class LoginTest extends WebTestCase
         $this->signIn($email);
         $page = $this->browser->request('GET', '/admin');
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('#admin-title', 'Administration');
+        self::assertSelectorTextContains('#admin-title', 'Tableau de bord');
+        self::assertSelectorExists('nav[aria-label="Menu d’administration"]');
 
         $this->browser->submit($page->filter('.logout-form')->first()->form());
         self::assertResponseRedirects('/connexion');
