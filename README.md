@@ -24,7 +24,7 @@ Projet de la SAÉ 501 « Développer pour le web » (BUT MMI, S5, Université de
 - **Courriel et déploiement** · Symfony Mailer avec SMTP, GitLab CI et déploiement SSH vers Plesk.
 - **Tests** · PHPUnit pour les tests unitaires et d’intégration, dont les tests d’insertion en base.
 
-Symfony, Twig, l’interface HTML/CSS/JavaScript, les ressources Unistra, Mailer et la configuration GitLab CI sont déjà en place. Bootstrap, Doctrine, la base et PHPUnit restent à intégrer.
+Symfony, Twig, l’interface HTML/CSS/JavaScript, les ressources Unistra, Mailer et la configuration GitLab CI sont déjà en place. Doctrine et les migrations gèrent le schéma initial. L’authentification sur la base et PHPUnit restent à intégrer.
 
 ## Structure du projet
 
@@ -68,7 +68,19 @@ MAILER_DSN=smtp://127.0.0.1:1025
 
 La valeur par défaut `null://null` désactive l’envoi. Les identifiants SMTP restent dans l’environnement du serveur ou dans un fichier local ignoré par Git.
 
-### 4. Lancer l’application
+### 4. Préparer la base locale
+
+Configurer `DATABASE_URL` dans `.env.dev.local`. Pour un XAMPP local avec le compte root sans mot de passe, utiliser `mysql://root@127.0.0.1:3306/unishare?charset=utf8mb4`.
+
+```sh
+php bin/console doctrine:database:create --if-not-exists
+php bin/console doctrine:migrations:migrate --no-interaction
+php bin/console app:seed-users
+```
+
+La commande de démonstration crée en développement les comptes Florian, Daniels et Admin de Gestion de projets. Le formulaire web utilise encore le profil de démonstration Alex.
+
+### 5. Lancer l’application
 
 ```sh
 symfony server:start
