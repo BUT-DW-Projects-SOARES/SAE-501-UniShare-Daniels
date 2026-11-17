@@ -29,6 +29,7 @@ final class UniShareMailer
         #[Autowire(env: 'APP_PUBLIC_URL')] private readonly string $publicUrl,
         #[Autowire('%kernel.environment%')] private readonly string $environment,
         private readonly ?AdminSettings $settings = null,
+        #[Autowire('%kernel.project_dir%')] private readonly string $projectDirectory = '',
     ) {}
 
     public function sender(): string
@@ -84,31 +85,40 @@ final class UniShareMailer
             $greeting = $this->settings?->text('mail_accueil') ?? 'Bonjour,';
             $signature = $this->settings?->text('mail_signature') ?? 'IUT de Haguenau · Université de Strasbourg';
             $color = $this->settings?->text('mail_couleur') ?? '#22398E';
-            $logo = $this->settings?->text('mail_logo') ?: $this->link('unishare_logo', []);
+            $logo = $this->settings?->text('mail_logo') ?? '';
             $platform = $this->settings?->text('platform_name') ?? 'UniShare';
-            $mailer->send(
-                (new Email())
-                    ->from($this->sender())
-                    ->to($recipient)
-                    ->subject($subject)
-                    ->text($greeting . "\n\n" . $message . ($link ? "\n\n" . $link : '') . "\n\n" . $signature)
-                    ->html(
-                        $this->twig->render(
-                            'email/message.html.twig',
-                            compact(
-                                'subject',
-                                'message',
-                                'link',
-                                'action',
-                                'greeting',
-                                'signature',
-                                'color',
-                                'logo',
-                                'platform',
-                            ),
-                        ),
+            $email = (new Email())
+                ->from($this->sender())
+                ->to($recipient)
+                ->subject($subject)
+                ->text($greeting . "\n\n" . $message . ($link ? "\n\n" . $link : '') . "\n\n" . $signature);
+            if ($logo === '') {
+                // Le logo joint reste visible sans téléchargement d’une image distante.
+                $directory = $this->projectDirectory ?: dirname(__DIR__, 3);
+                $email->embedFromPath(
+                    $directory . '/assets/images/unishare-mail-logo.png',
+                    'unishare-logo',
+                    'image/png',
+                );
+                $logo = 'cid:unishare-logo';
+            }
+            $email->html(
+                $this->twig->render(
+                    'email/message.html.twig',
+                    compact(
+                        'subject',
+                        'message',
+                        'link',
+                        'action',
+                        'greeting',
+                        'signature',
+                        'color',
+                        'logo',
+                        'platform',
                     ),
+                ),
             );
+            $mailer->send($email);
 
             return true;
         } catch (TransportExceptionInterface | AdminOperationException) {

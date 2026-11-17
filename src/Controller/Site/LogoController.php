@@ -12,7 +12,7 @@ final class LogoController
     #[Route('/logo.png', name: 'unishare_logo', methods: ['GET'])]
     public function logo(#[Autowire('%kernel.project_dir%')] string $directory): Response
     {
-        return new Response(file_get_contents($directory . '/assets/images/favicon-unistra-32px.png'), 200, [
+        return new Response(file_get_contents($directory . '/assets/images/unishare-mail-logo.png'), 200, [
             'Content-Type' => 'image/png',
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'public, max-age=86400',

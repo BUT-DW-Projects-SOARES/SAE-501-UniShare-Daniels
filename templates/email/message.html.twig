@@ -23,17 +23,31 @@
                                 bgcolor="{{ color }}"
                                 style="padding:20px 24px;background:{{ color }};color:#ffffff;font-family:Arial,sans-serif"
                             >
-                                <span style="display:inline-block;padding:4px 10px;background:white;color:#141414;font-weight:bold"
-                                    >IUT Haguenau</span
-                                >
-                                <p style="margin:8px 0 0;font-size:22px;font-weight:bold">{{ platform }}</p>
+                                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                                    <tr>
+                                        {% if logo %}
+                                            <td width="80" valign="middle" style="padding-right:16px">
+                                                <img
+                                                    src="{{ logo }}"
+                                                    width="64"
+                                                    alt="Logo {{ platform }}"
+                                                    style="display:block;width:64px;max-width:64px;height:auto;border:0"
+                                                >
+                                            </td>
+                                        {% endif %}
+                                        <td valign="middle" style="color:#ffffff;font-family:Arial,sans-serif">
+                                            <p style="margin:0 0 8px;font-size:24px;font-weight:bold">{{ platform }}</p>
+                                            <span style="display:inline-block;padding:4px 10px;background:#ffffff;color:#141414;font-weight:bold"
+                                                >IUT Haguenau</span
+                                            >
+                                            <p style="margin:8px 0 0;font-size:14px">Université de Strasbourg</p>
+                                        </td>
+                                    </tr>
+                                </table>
                             </td>
                         </tr>
                         <tr>
                             <td style="padding:24px;color:#141414;font:16px/1.55 Arial,sans-serif">
-                                {% if logo -%}
-                                    <img src="{{ logo }}" alt="" style="max-width:160px;max-height:80px">
-                                {%- endif %}
                                 {% if greeting %}
                                     <p>{{ greeting }}</p>
                                 {% endif %}

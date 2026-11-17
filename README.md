@@ -208,6 +208,7 @@ Les règles d’indentation reprennent le `.editorconfig` de Gestion de projets 
 Les styles partagés appliquent les [recommandations web Unistra](https://langagevisuel.unistra.fr/outils-numeriques/sites-internet). Le texte utilise Unistra A et les titres Unistra C. Les encadrés utilisent des filets d’un pixel. Le bleu A9, le vert A12 et l’orange A4, avec leurs nuances et les gris neutres, proviennent du [nuancier officiel](https://langagevisuel.unistra.fr/couleurs). Le calendrier associe les couleurs à des libellés et utilise des hachures orange pour l’attente.
 
 UniShare utilise les polices web et pictogrammes servis par le CDN Unistra.
+Le logo des courriels reprend le pictogramme Unistra Symbol `bus-sm` du bandeau UniShare, exporté en PNG. Il est intégré au message par CID lorsque le champ de logo personnalisé est vide ; une adresse HTTPS personnalisée reste utilisable.
 
 ## Contributeurs
 

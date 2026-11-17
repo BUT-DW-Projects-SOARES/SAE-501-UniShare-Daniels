@@ -107,7 +107,6 @@ function http(string $session, string $path, ?array $fields = null): array
     }
     $curl = curl_init($url);
     curl_setopt_array($curl, [
-        CURLOPT_RESOLVE => [parse_url($base, PHP_URL_HOST) . ':443:127.0.0.1'],
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_FOLLOWLOCATION => true,
         CURLOPT_MAXREDIRS => 5,

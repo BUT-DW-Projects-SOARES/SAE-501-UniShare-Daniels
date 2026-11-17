@@ -49,6 +49,11 @@ final class UniShareMailerTest extends TestCase
                 self::assertStringContainsString('&lt;script&gt;', $mail->getHtmlBody());
                 self::assertStringContainsString('https://example.invalid/confirmation', $mail->getTextBody());
                 self::assertStringContainsString('Confirmer', $mail->getHtmlBody());
+                self::assertStringContainsString('cid:unishare-logo', $mail->getHtmlBody());
+                self::assertCount(1, $mail->getAttachments());
+                self::assertSame('inline', $mail->getAttachments()[0]->getDisposition());
+                self::assertSame('image', $mail->getAttachments()[0]->getMediaType());
+                self::assertSame('png', $mail->getAttachments()[0]->getMediaSubtype());
                 $document = new \DOMDocument();
                 @$document->loadHTML($mail->getHtmlBody());
                 $xpath = new \DOMXPath($document);
