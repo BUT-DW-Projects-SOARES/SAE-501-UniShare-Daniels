@@ -1,0 +1,32 @@
+{% extends 'admin/base.html.twig' %}
+
+{% block title %}Trajets · Administration · UniShare{% endblock %}
+
+{% block admin_body %}
+  <h2>Trajets</h2>
+  <div class="admin-table-scroll" role="region" aria-label="Trajets d’exemple" tabindex="0">
+    <table class="admin-table">
+      <caption>Offres de covoiturage d’exemple</caption>
+      <thead>
+        <tr>
+          <th scope="col">Conducteur</th>
+          <th scope="col">Date</th>
+          <th scope="col">Aller</th>
+          <th scope="col">Retour</th>
+          <th scope="col">Places proposées</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for trip in trips %}
+          <tr>
+            <th scope="row">{{ trip.driver }}</th>
+            <td>{{ trip.date }}</td>
+            <td>{{ trip.out }}</td>
+            <td>{{ trip.back }}</td>
+            <td>{{ trip.seats }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

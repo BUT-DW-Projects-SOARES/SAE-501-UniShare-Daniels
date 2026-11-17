@@ -1,0 +1,13 @@
+{% extends 'admin/base.html.twig' %}
+
+{% block title %}Configuration · Administration · UniShare{% endblock %}
+
+{% block admin_body %}
+  <h2>Configuration</h2>
+  <dl class="admin-card admin-settings">
+    <div><dt>Trajet de référence</dt><dd>Rotonde P+R ↔ IUT de Haguenau</dd></div>
+    <div><dt>Emploi du temps ADE</dt><dd>Simulation à partir des horaires d’exemple</dd></div>
+    <div><dt>Réservations et préférences</dt><dd>Stockées dans le navigateur où elles sont saisies</dd></div>
+    <div><dt>Courriels</dt><dd>Envois désactivés pour les trajets de démonstration</dd></div>
+  </dl>
+{% endblock %}

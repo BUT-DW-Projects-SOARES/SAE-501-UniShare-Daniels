@@ -16,8 +16,8 @@ Plateforme web de covoiturage des enseignants (Rotonde P+R ↔ IUT de Haguenau).
   - Cahier des charges et sujet de la SAÉ 501 UniShare, liens dans le README
   - its companions : userflows dans Miro, personas dans Canva, maquettes dans Figma
 
-- Routes : `/` (accueil), `/calendrier`, `/trajets`, `/compte`, `/connexion` et `/deconnexion`, `/aide`, `/plan-du-site`, `/mentions-legales`, `/credits`, `/recherche`.
-- Structure du code : `src/Controller/` en `Home/` (accueil et covoiturage), `Security/` et `Site/` ; `src/Service/Common/` pour le rendu commun ; Twig avec `base.html.twig`, `layout.html.twig` et un dossier par domaine ; JS dans `assets/js/` (entrée `app.js` + `core/` + `features/`), CSS découpé en partiels par zone dans `assets/styles/` importés depuis l’entrée.
+- Routes : `/` (accueil), `/calendrier`, `/trajets`, `/compte`, `/connexion` et `/deconnexion`, `/aide`, `/plan-du-site`, `/mentions-legales`, `/credits`, `/recherche` et `/admin/*` (lecture seule, données fictives).
+- Structure du code : `src/Controller/` en `Home/` (accueil et covoiturage), `Security/`, `Site/` et `Admin/` ; `src/Service/Common/` pour le rendu commun ; Twig avec `base.html.twig`, `layout.html.twig` et un dossier par domaine ; JS dans `assets/js/` (entrée `app.js` + `core/` + `features/`), CSS découpé en partiels par zone dans `assets/styles/` importés depuis l’entrée.
 - Référence du modèle de données : caler les futures entités et migrations sur le schéma UniShare validé par le groupe.
 - Sécurité : les routes calendrier, trajets et compte nécessitent une session de démonstration. Les formulaires de connexion et déconnexion contrôlent un token CSRF de session. Le profil Alex est fictif. L’inscription et les comptes réels nécessitent Symfony Security et la base UniShare.
 - Scripts de déploiement : `deploy/`. CI/CD classique (job CI « deploy » : rsync du code vers Plesk, puis `deploy.sh` en SSH : Composer / cache / AssetMapper / docroot). Cible `app-sae501-unishare`. Conserver les secrets SMTP et SSH dans les variables protégées ou hors dépôt.

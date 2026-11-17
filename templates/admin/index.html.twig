@@ -1,0 +1,25 @@
+{% extends 'admin/base.html.twig' %}
+
+{% block admin_body %}
+  <h2>Tableau de bord</h2>
+  <div class="admin-overview">
+    <article class="admin-card">
+      <h3><a href="{{ path('unishare_admin_users') }}">Utilisateurs</a></h3>
+      <p class="admin-count">{{ users|length }}</p>
+      <p>Profils de démonstration</p>
+    </article>
+    <article class="admin-card">
+      <h3><a href="{{ path('unishare_admin_trips') }}">Trajets</a></h3>
+      <p class="admin-count">{{ trips|length }}</p>
+      <p>Allers-retours d’exemple</p>
+    </article>
+    <article class="admin-card">
+      <h3><a href="{{ path('unishare_admin_notifications') }}">Notifications</a></h3>
+      <p>Aperçu des messages de réservation et d’annulation.</p>
+    </article>
+    <article class="admin-card">
+      <h3><a href="{{ path('unishare_admin_config') }}">Configuration</a></h3>
+      <p>Trajet de référence, emploi du temps et stockage.</p>
+    </article>
+  </div>
+{% endblock %}

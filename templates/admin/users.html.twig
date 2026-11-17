@@ -1,0 +1,16 @@
+{% extends 'admin/base.html.twig' %}
+
+{% block title %}Utilisateurs · Administration · UniShare{% endblock %}
+
+{% block admin_body %}
+  <h2>Utilisateurs</h2>
+  <table class="admin-table">
+    <caption>Profils de démonstration</caption>
+    <thead><tr><th scope="col">Nom</th><th scope="col">Rôle</th></tr></thead>
+    <tbody>
+      {% for user in users %}
+        <tr><th scope="row">{{ user.name }}</th><td>{{ user.role }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endblock %}

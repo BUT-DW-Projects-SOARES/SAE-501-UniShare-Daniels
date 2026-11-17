@@ -1,0 +1,101 @@
+.admin-link {
+  border-color: var(--blue-line);
+  font-weight: 700;
+}
+.admin-layout,
+.admin-content,
+.admin-overview {
+  display: grid;
+  gap: 16px;
+}
+.admin-layout {
+  align-items: start;
+}
+.admin-content {
+  min-width: 0;
+}
+.admin-nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  align-items: stretch;
+  border: 1px solid var(--blue-line);
+  background: white;
+}
+.admin-nav a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  text-decoration: none;
+}
+.admin-nav a:hover,
+.admin-nav a[aria-current='page'] {
+  background: var(--pale);
+  font-weight: 700;
+}
+.admin-nav .admin-back {
+  text-decoration: underline;
+}
+.admin-overview {
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+}
+.admin-card {
+  padding: var(--frame-space);
+  border: 1px solid var(--line);
+  background: white;
+}
+.admin-card p {
+  margin: 8px 0 0;
+}
+.admin-card .admin-count {
+  color: var(--blue);
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+.admin-table-scroll {
+  overflow-x: auto;
+}
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: white;
+}
+.admin-table caption {
+  padding-bottom: 8px;
+  color: var(--muted);
+  text-align: start;
+}
+.admin-table th,
+.admin-table td {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  text-align: start;
+}
+.admin-table thead {
+  background: var(--pale);
+}
+.admin-settings {
+  margin: 0;
+}
+.admin-settings > div + div {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.admin-settings dt {
+  font-weight: 700;
+}
+.admin-settings dd {
+  margin: 3px 0 0;
+}
+@media (min-width: 900px) {
+  .admin-layout {
+    grid-template-columns: 205px minmax(0, 1fr);
+  }
+  .admin-nav {
+    grid-template-columns: 1fr;
+  }
+  .admin-nav a + a {
+    border-top: 1px solid var(--blue-line);
+  }
+}

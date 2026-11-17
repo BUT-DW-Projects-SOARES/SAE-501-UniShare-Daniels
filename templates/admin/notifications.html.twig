@@ -1,0 +1,18 @@
+{% extends 'admin/base.html.twig' %}
+
+{% block title %}Notifications · Administration · UniShare{% endblock %}
+
+{% block admin_body %}
+  <h2>Notifications</h2>
+  <p>UniShare n’envoie aucun courriel dans cette démonstration.</p>
+  <div class="admin-overview">
+    <article class="admin-card">
+      <h3>Confirmation de réservation</h3>
+      <p>Votre place est réservée. Retrouvez les horaires et le point de rendez-vous dans Mes trajets.</p>
+    </article>
+    <article class="admin-card">
+      <h3>Annulation de réservation</h3>
+      <p>Votre réservation a été annulée. La place redevient disponible pour un autre enseignant.</p>
+    </article>
+  </div>
+{% endblock %}

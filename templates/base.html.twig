@@ -6,13 +6,16 @@
   <span class="signature-university">Université de Strasbourg</span>
   </span>
 {% endmacro %}
-{% macro logout(token, id, accountName, compact = false) %}
+{% macro logout(token, id, accountName, compact = false, showAdmin = true) %}
   <form class="{{ compact ? 'sticky-logout' : 'logout-form' }}" action="{{ path('unishare_logout') }}" method="post">
     <input type="hidden" name="token" value="{{ token }}">
     <span class="account-name" title="{{ accountName }}">
       <span class="account-full-name">{{ accountName }}</span>
       <span class="account-short-name" aria-hidden="true">{{ accountName|split(' ')|first }}</span>
     </span>
+    {% if showAdmin %}
+      <a class="topbar-action admin-link" href="{{ path('unishare_admin') }}">Admin</a>
+    {% endif %}
     <button type="submit" class="topbar-action" id="{{ id }}" aria-label="Se déconnecter" title="Se déconnecter">
       <span class="interface-icon" aria-hidden="true">
         <span class="us us-logout"></span>
@@ -28,7 +31,7 @@
 {% macro header_actions(signedIn, token, accountName, currentRoute, mobile = false) %}
   <div class="topbar-actions">
     {% if signedIn %}
-      {{ _self.logout(token, mobile ? 'mobile-logout' : 'logout', accountName) }}
+      {{ _self.logout(token, mobile ? 'mobile-logout' : 'logout', accountName, false, not mobile) }}
     {% elseif currentRoute != 'unishare_login' %}
       <a class="topbar-action" href="{{ path('unishare_login') }}" id="{{ mobile ? 'mobile-login' : 'header-login' }}" aria-label="Se connecter" title="Se connecter">
         <span class="interface-icon" aria-hidden="true">
@@ -97,6 +100,9 @@
         </div>
         <nav class="main-menu" id="main-nav" aria-label="Navigation principale">
           {% include 'partials/_nav_links.html.twig' %}
+          {% if signedIn %}
+            <a href="{{ path('unishare_admin') }}"{% if currentRoute starts with 'unishare_admin' %} aria-current="page"{% endif %}>Admin</a>
+          {% endif %}
         </nav>
       </aside>
       <main class="wrap" id="app" tabindex="-1">

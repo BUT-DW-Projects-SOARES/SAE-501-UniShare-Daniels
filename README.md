@@ -89,6 +89,10 @@ Ouvrir [le calendrier local](http://127.0.0.1:8000/calendrier). Depuis un autre 
 
 Dans **Connexion**, choisir **Se connecter** sur le profil Alex Renard. La semaine du 16 novembre 2026 contient les exemples de présence et de trajets. Les réservations et préférences actuelles restent dans le navigateur.
 
+### Administration de démonstration
+
+Une fois connecté avec le profil de démonstration, ouvrir **Admin** depuis l’en-tête sur PC ou le menu sur mobile. Le tableau de bord, les utilisateurs, les trajets, les aperçus de notifications et la configuration affichent des données fictives en lecture seule. Les réservations saisies dans le navigateur ne remontent pas dans ce panneau. Pour exploiter des données réelles, il faudra contrôler les droits d’administration avec Symfony Security.
+
 ## CI GitLab et Plesk
 
 La CI contrôle la configuration Composer, le démarrage de Symfony, les routes de test, le transport mail de test et la syntaxe JavaScript. Elle tourne sur les merge requests et la branche par défaut.
