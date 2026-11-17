@@ -202,7 +202,7 @@ export function initCovoiturage(signal) {
       <figcaption>${count}</figcaption>
     </figure>`;
   }
-  function rideCard(ride, showDate, recommendedId) {
+  function rideCard(ride, personalView, recommendedId) {
     const own = ride.name === 'Vous';
     const booked = state.bookedRideIds.includes(ride.id);
     const recommended = ride.id === recommendedId;
@@ -216,12 +216,22 @@ export function initCovoiturage(signal) {
         : replacing
           ? 'Choisir à la place'
           : 'Rejoindre';
+    const actionButton = `<button class="${own || booked ? 'outline' : 'primary'}" type="button" data-ride="${ride.id}">${action}</button>`;
+    const detailButton = `<button class="${personalView ? 'primary' : 'text-button'}" type="button" data-detail="${ride.id}">Détails</button>`;
+    const dateAndStatus = personalView
+      ? `<div class="my-ride-meta">
+          <p class="my-ride-date">${readable(ride.day)}</p>
+          <span class="my-ride-state${booked ? ' is-booked' : ''}">
+            ${booked ? 'Passager · Place réservée' : 'Conducteur · Voiture proposée'}
+          </span>
+        </div>`
+      : '';
     return `<article class="ride${recommended ? ' recommended-ride' : ''}">
+      ${dateAndStatus}
       <div class="ride-overview">
         <div>
           <h3>${ride.name}</h3>
           ${score === undefined ? '' : `<p class="ride-score"><strong>${score} % compatible</strong></p>`}
-          ${showDate ? '<p class="muted">' + readable(ride.day) + '</p>' : ''}
           ${recommended ? '<p class="ride-recommendation"><span class="interface-icon" aria-hidden="true"><span class="us us-check"></span><span class="icon-fallback">✓</span></span> Trajet recommandé</p>' : ''}
           <dl class="ride-times">
             <div><dt>Aller · Rotonde</dt><dd>${clock(ride.out)}</dd></div>
@@ -230,10 +240,9 @@ export function initCovoiturage(signal) {
         </div>
         ${seatMap(ride.seats, booked)}
       </div>
-      ${booked ? '<p class="booking-note">Votre place est réservée.</p>' : ''}
+      ${booked && !personalView ? '<p class="booking-note">Votre place est réservée.</p>' : ''}
       <div class="ride-actions">
-        <button class="${own || booked ? 'outline' : 'primary'}" data-ride="${ride.id}">${action}</button>
-        <button class="text-button" data-detail="${ride.id}">Détails</button>
+        ${personalView ? detailButton + actionButton : actionButton + detailButton}
       </div></article>`;
   }
   const times = (blocks) => [blocks[0][0], blocks.at(-1)[1]];
@@ -415,7 +424,10 @@ export function initCovoiturage(signal) {
     if (date) renderCalendar();
     const trips = find('mine');
     if (trips) {
-      const mine = [...sampleRides.filter((ride) => state.bookedRideIds.includes(ride.id)), ...state.rides];
+      const mine = [
+        ...sampleRides.filter((ride) => state.bookedRideIds.includes(ride.id)),
+        ...state.rides,
+      ].sort((left, right) => left.day.localeCompare(right.day) || left.out.localeCompare(right.out));
       trips.innerHTML = mine.map((ride) => rideCard(ride, true)).join('');
       find('empty-trips').hidden = mine.length > 0;
     }

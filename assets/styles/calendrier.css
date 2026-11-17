@@ -336,12 +336,6 @@
   white-space: nowrap;
 }
 
-.subhead {
-  margin: 18px 0 12px;
-}
-#mine {
-  max-width: 620px;
-}
 #status {
   color: var(--blue);
 }
