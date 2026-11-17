@@ -148,7 +148,7 @@
 .presence-row.in-crew .presence-track { outline: none; }
 .presence-row.in-crew .presence-score {
   color: var(--joined-ink);
-  background: var(--joined-bg);
+  background: color-mix(in srgb, var(--joined-line) 20%, var(--canvas));
   border-color: var(--joined-line);
 }
 .presence-row.in-crew .presence-wait { color: var(--ink); }
