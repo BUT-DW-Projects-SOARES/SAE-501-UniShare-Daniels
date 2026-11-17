@@ -145,6 +145,13 @@
   background: var(--joined-bg);
 }
 .ride.in-crew > .ride-state { background: var(--green); }
+.presence-row.in-crew .presence-track { outline: none; }
+.presence-row.in-crew .presence-score {
+  color: var(--joined-ink);
+  background: var(--joined-bg);
+  border-color: var(--joined-line);
+}
+.presence-row.in-crew .presence-wait { color: var(--ink); }
 .ride-state {
   margin: 0 0 12px;
   padding: 6px 10px;
