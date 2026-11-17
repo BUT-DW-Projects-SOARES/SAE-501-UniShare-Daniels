@@ -21,9 +21,7 @@ final class AdminDataTest extends TestCase
         $actor = $this->insertUser('ROLE_ENSEIGNANT', true);
         $recipient = $this->insertUser('ROLE_ENSEIGNANT', true);
         $otherActor = $this->insertUser('ROLE_ENSEIGNANT', true);
-        $notifications = new NotificationService(
-            new \App\Service\Persistence\OrmStore($this->kernel->getContainer()->get('doctrine')),
-        );
+        $notifications = $this->kernel->getContainer()->get('test.service_container')->get(NotificationService::class);
         $notifications->publish($recipient, 'reservation', 'Ancien Nom a rejoint le trajet aller.', $actor);
         $notifications->publish($recipient, 'reservation', 'Ancien Nom a rejoint le trajet retour.', $otherActor);
         $this->connection->update('utilisateur', ['prenom' => 'Nouveau', 'nom' => 'Nom'], ['id' => $actor]);

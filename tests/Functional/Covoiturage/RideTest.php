@@ -27,9 +27,7 @@ final class RideTest extends TestCase
         $this->database->beginTransaction();
         $this->rides = new RideService(
             new \App\Service\Persistence\OrmStore($this->kernel->getContainer()->get('doctrine')),
-            new NotificationService(
-                new \App\Service\Persistence\OrmStore($this->kernel->getContainer()->get('doctrine')),
-            ),
+            $this->kernel->getContainer()->get('test.service_container')->get(NotificationService::class),
             $this->kernel->getContainer()->get('test.service_container')->get(UniShareMailer::class),
         );
         $this->date = (new \DateTimeImmutable('tomorrow', new \DateTimeZone('Europe/Paris')))->format('Y-m-d');
