@@ -460,6 +460,9 @@ body:has(.app-shell:not(.sidebar-collapsed)) .footer-top {
     padding: 0;
     margin: 0;
     box-sizing: border-box;
+    border: 0;
+    background: transparent;
+    color: var(--blue);
   }
   .mobile-toolbar :is(.logout-form, .mobile-account-actions) { gap: 0; margin: 0; }
   .topbar .masthead {
