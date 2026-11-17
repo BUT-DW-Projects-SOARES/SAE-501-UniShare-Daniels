@@ -26,7 +26,7 @@ test:
   script:
     - composer validate --strict
     - find src config public deploy tests -name '*.php' -print0 | xargs -0 -r -n1 php -l
-    - git ls-files -z deploy/*.sh | xargs -0 -r -n1 bash -n
+    - find deploy -type f -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
     - |
       missing=""
       for key in $(grep -rhoE 'env\([A-Z0-9_]+\)' config/ | sed -E 's/env\(([A-Z0-9_]+)\)/\1/' | sort -u); do
