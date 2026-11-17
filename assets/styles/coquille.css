@@ -97,10 +97,18 @@
 .interface-icon {
   display: inline-flex;
   align-items: center;
-  vertical-align: -0.08em;
+  justify-content: center;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  font-size: 20px;
+  line-height: 1;
+  vertical-align: middle;
 }
 .interface-icon .us {
   display: none;
+  font-size: inherit;
+  line-height: 1;
 }
 .unistra-symbol-ready .interface-icon .us {
   display: inline-block;
@@ -429,7 +437,24 @@ body:has(.app-shell:not(.sidebar-collapsed)) .footer-top {
   }
   .mobile-toolbar .topbar-actions {
     grid-column: 3;
+    display: flex;
+    align-items: center;
+    gap: 0;
   }
+  .mobile-toolbar .topbar-action-label { display: none; }
+  .mobile-toolbar :is(.topbar-action, .notification-link, .site-search > summary, #menu-toggle) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    margin: 0;
+    box-sizing: border-box;
+  }
+  .mobile-toolbar :is(.logout-form, .mobile-account-actions) { gap: 0; margin: 0; }
   .topbar .masthead {
     grid-template-columns: 1fr;
   }
@@ -670,7 +695,20 @@ body:has(.app-shell:not(.sidebar-collapsed)) .footer-top {
   border: 0;
   background: transparent;
   color: var(--blue);
-  font-size: 1.6rem;
+  font-size: 20px;
+}
+.theme-toggle > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  font-size: 20px;
+  line-height: 1;
+}
+.desktop-nav .theme-toggle {
+  height: 100%;
 }
 .theme-form-menu .theme-toggle {
   width: 100%;

@@ -74,14 +74,15 @@
 
 
   <section class="admin-card admin-config">
-    <h3>Calendriers ADE</h3>
-    <p>Chaque enseignant ajoute son lien d’export iCal dans Mon compte.</p>
+    <h3>Changement d’année ADE</h3>
+    <p>Pour importer son emploi du temps, chaque enseignant ajoute son lien ADE dans Mon compte. Aucun réglage administrateur n’est nécessaire.</p>
+    <p>Ce réglage facultatif sert uniquement si ADE change de projet à la rentrée. Renseignez alors le nouveau numéro fourni par ADE : il remplacera le numéro de projet dans les liens lors des prochaines synchronisations.</p>
       <form action="{{ path('unishare_admin_config_save') }}" method="post" class="admin-config">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_config') }}">
-        <label for="project-id">Projet ADE commun (facultatif)</label>
+        <label for="project-id">Nouveau numéro de projet ADE (facultatif)</label>
         <input id="project-id" name="project_id" value="{{ projectId }}" maxlength="20" inputmode="numeric" pattern="[1-9][0-9]{0,19}" aria-describedby="project-id-help">
-        <p id="project-id-help">Dans un lien d’export qui contient <code>projectId=42</code>, la valeur est <code>42</code>. Laissez vide pour utiliser les liens tels quels.</p>
-        <button class="primary" type="submit">Enregistrer le projet ADE</button>
+        <p id="project-id-help">Vous ne changez pas d’année ADE ? Laissez ce champ vide. Les liens personnels restent utilisés tels quels. Ce réglage ne choisit aucun enseignant et ne lance pas de synchronisation automatique.</p>
+        <button class="primary" type="submit">Enregistrer le réglage ADE</button>
       </form>
   </section>
   {% if examplesAvailable %}

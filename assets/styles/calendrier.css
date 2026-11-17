@@ -64,7 +64,7 @@
 .calendar-content {
   display: grid;
   gap: 16px;
-  align-items: start;
+  align-items: stretch;
 }
 .calendar-panel {
   min-width: 0;
@@ -634,7 +634,7 @@ label input {
 }
 @media (min-width: 900px) {
   .calendar-content {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .ride-panel,
   .presence-week-title {

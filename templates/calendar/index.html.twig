@@ -30,8 +30,10 @@
       <section class="calendar-panel ride-panel" aria-labelledby="ride-title">
         <h2 id="ride-title">Covoiturages</h2>
         <div id="rides">
+          {% set rideDayCount = 0 %}
           {% for day in days %}
             {% if day.teachers or day.offers %}
+              {% set rideDayCount = rideDayCount + 1 %}
               <section class="ride-day weekday-{{ day.weekday }}">
                 <h3 class="week-day-title">{{ day.label }}</h3>
                 {% if day.offers %}
@@ -52,6 +54,7 @@
               </section>
             {% endif %}
           {% endfor %}
+          {% if rideDayCount == 0 %}<p class="empty">Aucun covoiturage proposé cette semaine. Les jours de présence à Haguenau permettront de proposer une voiture.</p>{% endif %}
         </div>
       </section>
       <section class="calendar-panel presence-panel" aria-labelledby="presence-title">
