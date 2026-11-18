@@ -31,7 +31,7 @@ L’import iCal ADE conserve chaque bloc de cours et regroupe la présence par d
 - **Courriel et déploiement** · Symfony Mailer avec SMTP, GitLab CI et déploiement SSH vers Plesk.
 - **Tests** · PHPUnit pour les tests unitaires et d’intégration, dont les tests d’insertion en base.
 
-Doctrine ORM mappe les onze tables et assure les lectures et écritures métier. DBAL conserve les agrégats, recherches spécialisées et verrous sur la même connexion transactionnelle. Symfony Security vérifie les comptes et les habilitations. Les migrations servent de référence à `docs/sql/schema.sql`.
+Doctrine ORM mappe les douze tables et assure les lectures et écritures métier. DBAL conserve les agrégats, recherches spécialisées et verrous sur la même connexion transactionnelle. Symfony Security vérifie les comptes et les habilitations. Les migrations servent de référence à `docs/sql/schema.sql`.
 
 La structure reprend Gestion de projets : entités et repositories Doctrine, services administratifs spécialisés derrière la façade `AdminData`, transport Mailer Symfony configurable, purge périodique et contrôleurs Stimulus. UX Turbo assure la navigation et Bootstrap 5 fournit les toasts. Les versions sont verrouillées par Composer et l’importmap ; les dépendances frontend sont installées et compilées localement, sans nouveau CDN à l’exécution. Les styles IUT restent prioritaires après Bootstrap.
 
@@ -111,7 +111,7 @@ Ouvrir [le calendrier local](http://127.0.0.1:8000/calendrier). Depuis un autre 
 | `php tests/environment.php` | Vérifier les variables utilisées dans la configuration et les attributs PHP |
 | `php tests/smoke.php` | Vérifier les routes publiques, la recherche et l’accès au calendrier |
 | `php bin/console lint:container` | Vérifier les injections de services |
-| `php bin/console doctrine:schema:validate --env=test` | Vérifier les onze mappings et leur conformité au schéma de test |
+| `php bin/console doctrine:schema:validate --env=test` | Vérifier les douze mappings et leur conformité au schéma de test |
 | `npm run format:check` | Vérifier le formatage PHP, Twig, JavaScript et CSS |
 | `npm run test:javascript` | Vérifier les toasts Bootstrap et leur cycle de vie |
 
@@ -163,7 +163,7 @@ Pour chaque jour et chaque enseignant, la première heure de cours et la derniè
 
 L’aller compare les premiers cours, le retour les derniers. Mon compte permet de choisir une attente maximale conseillée séparée pour chaque sens, de 15 à 240 minutes (120 par défaut). Pour le rapport écart / attente conseillée de 0, 0,125, 0,25, 0,5, 0,75 et 1, le barème donne respectivement 100, 95, 85, 65, 35 et 0 %. Entre ces points, le score est interpolé linéairement puis arrondi à l’entier ; au-delà de la tolérance, il reste à 0. Les écarts réels restent inchangés. Ces préférences personnalisent uniquement les conseils du compte connecté et ne bloquent jamais les réservations. Le score global affiché est la moyenne des deux. Les propositions sont triées par score décroissant du sens concerné ; les collègues sont triés par score global. Une proposition disponible est recommandée pour chaque sens tant que ce sens n’est pas déjà réservé. Les cartes des trajets rejoints et leurs conducteurs sont signalés dans le calendrier. Les écarts apparaissent en minutes et en hachures sous la frise ; ils ne bloquent pas une réservation. Sans présence personnelle ce jour-là, aucun score n’est inventé. Les tests couvrent notamment les horaires identiques, les écarts et les bornes 0 et 100.
 
-Les onze entités Doctrine suivent le schéma validé et les quatorze migrations versionnées. `OrmStore` adapte les entités aux tableaux des services et de Twig, le DTO de sécurité restant indépendant. Les dates UTC utilisent un type explicite ; les dates civiles et heures de trajet conservent leur représentation locale. Les transactions utilisent la connexion DBAL du manager, avec trois tentatives de verrouillage uniquement hors transaction imbriquée. Les erreurs de flush réinitialisent le manager avant une nouvelle opération. Les upserts et mutations en masse utilisent des requêtes atomiques spécialisées ; les imports de cours sont enregistrés par lots de 100. La projection de sécurité ne charge pas les photos.
+Les douze entités Doctrine suivent le schéma validé et les quinze migrations versionnées. `OrmStore` adapte les entités aux tableaux des services et de Twig, le DTO de sécurité restant indépendant. Les dates UTC utilisent un type explicite ; les dates civiles et heures de trajet conservent leur représentation locale. Les transactions utilisent la connexion DBAL du manager, avec trois tentatives de verrouillage uniquement hors transaction imbriquée. Les erreurs de flush réinitialisent le manager avant une nouvelle opération. Les upserts et mutations en masse utilisent des requêtes atomiques spécialisées ; les imports de cours sont enregistrés par lots de 100. La projection de sécurité ne charge pas les photos.
 
 ## CI GitLab et Plesk
 
@@ -246,6 +246,10 @@ Travail étudiant dans le cadre de la SAÉ 501 de l’Université de Strasbourg,
 Les principes de Gestion sont repris : renvoi avec échéance initiale conservée, remplacement du lien précédent uniquement après envoi réussi, premier renvoi possible immédiatement puis cooldown, réinitialisation par lien unique et réponses publiques génériques. Les anciens jetons de validation remplacés portent la date du renvoi dans `utilise_le`, ce qui permet de respecter le cooldown sans modifier le schéma. Un échec SMTP conserve le lien de validation précédent et permet de réessayer. Les réinitialisations remplacent leurs anciens liens ; un jeton dont le courriel échoue est retiré pour autoriser une nouvelle demande.
 
 L’adaptation enseignants conserve la confirmation par POST avec mot de passe, les empreintes de jetons et l’approbation administrative avant connexion. Le cookie signé « Se souvenir de moi » dure un an et respecte suspension et changement de mot de passe. Le profil privé, la photo et le changement d’adresse restent propres à UniShare. Le mailer du conteneur est toujours utilisé, son transport est décoré via `mailer.transport_factory`, avec réutilisation tant que le DSN ne change pas et événements Symfony conservés. Le favicon PNG Unistra est joint en CID.
+
+## Reprise de la finalisation des liens de compte
+
+Après un renvoi de validation ou une demande de réinitialisation, UniShare enregistre le résultat SMTP dans la base avant de nettoyer les jetons. Si la finalisation SQL reste bloquée, le déploiement installe une reprise toutes les minutes avec `app:finalize-account-tokens`. Elle ne renvoie pas de courriel et ne touche pas aux liens plus récents. Le journal privé `var/token-finalization.log` conserve seulement les totaux.
 
 ## Purge des inscriptions abandonnées
 

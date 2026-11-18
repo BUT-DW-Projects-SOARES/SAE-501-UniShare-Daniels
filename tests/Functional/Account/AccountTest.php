@@ -237,21 +237,52 @@ final class AccountTest extends WebTestCase
         $user = $this->account();
         $id = $user->getId();
         $email = $user->getUserIdentifier();
+        $pendingEmail = 'bloque-' . bin2hex(random_bytes(8)) . '@example.invalid';
         $page = $client->request('GET', '/inscription');
         $form = $page->selectButton('Créer mon compte')->form([
             'first_name' => 'Camille',
             'last_name' => 'Test',
             'ade_identifier' => 'HAG-123',
-            'email' => $email,
+            'email' => $pendingEmail,
             'password' => 'nouveau-secret-12345',
         ]);
-        $this->withLockedAccount($id, function () use ($client, $form): void {
+        $this->withCompetingTransaction(
+            static function (Connection $locker) use ($pendingEmail): void {
+                $locker->insert('utilisateur', [
+                    'email' => $pendingEmail,
+                    'prenom' => 'Camille',
+                    'nom' => 'Test',
+                    'role' => 'ROLE_ENSEIGNANT',
+                    'mot_de_passe_hash' => 'fixture',
+                    'cree_le' => gmdate('Y-m-d H:i:s'),
+                ]);
+            },
+            function () use ($client, $form, $pendingEmail): void {
+                self::assertFalse(
+                    $this->database->fetchOne('SELECT id FROM utilisateur WHERE email = ?', [$pendingEmail]),
+                );
+                $client->submit($form);
+                self::assertResponseRedirects('/attente-validation', 303);
+                $client->followRedirect();
+                self::assertSelectorTextContains('[role="status"]', 'Si votre compte est');
+                self::assertSelectorNotExists('[role="alert"]');
+            },
+        );
+
+        try {
             $client->submit($form);
-            self::assertResponseRedirects('/attente-validation', 303);
-            $client->followRedirect();
-            self::assertSelectorTextContains('[role="status"]', 'Si votre compte est');
-            self::assertSelectorNotExists('[role="alert"]');
-        });
+        } finally {
+            $created = $this->database->fetchOne('SELECT id FROM utilisateur WHERE email = ?', [$pendingEmail]);
+            if ($created !== false) {
+                $this->ids[] = (int) $created;
+            }
+        }
+        self::assertResponseRedirects('/attente-validation', 303);
+        self::assertNotFalse($created);
+        self::assertSame(
+            1,
+            (int) $this->database->fetchOne('SELECT COUNT(*) FROM jeton_compte WHERE utilisateur_id = ?', [$created]),
+        );
 
         $admin = $this->account();
         $this->database->update('utilisateur', ['role' => 'ROLE_ADMIN'], ['id' => $admin->getId()]);
@@ -1380,13 +1411,23 @@ final class AccountTest extends WebTestCase
 
     private function withLockedAccount(int $id, callable $check): void
     {
+        $this->withCompetingTransaction(
+            static fn(Connection $locker) => $locker->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [
+                $id,
+            ]),
+            $check,
+        );
+    }
+
+    private function withCompetingTransaction(callable $lock, callable $check): void
+    {
         $locker = DriverManager::getConnection($this->database->getParams());
         self::assertStringEndsWith('_test', (string) $locker->fetchOne('SELECT DATABASE()'));
         $originalTimeout = (int) $this->database->fetchOne('SELECT @@SESSION.innodb_lock_wait_timeout');
         $this->database->executeStatement('SET SESSION innodb_lock_wait_timeout = 1');
         try {
             $locker->beginTransaction();
-            $locker->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$id]);
+            $lock($locker);
             $check();
         } finally {
             $locker->close();

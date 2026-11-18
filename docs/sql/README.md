@@ -1,8 +1,8 @@
 # Modèle de données UniShare
 
 - `schema.sql` contient le schéma complet MariaDB, sans données personnelles ni secrets. Il s’utilise sur une base vide, en alternative à l’exécution des migrations.
-- `mcd_unishare.png` et `mcd_unishare.svg` présentent les onze entités et leurs cardinalités. La source Graphviz est `mcd_unishare.dot`.
-- Les quatorze fichiers PHP dans `migrations/` sont l’historique à exécuter pour une installation ou une mise à jour avec Doctrine Migrations. Ne pas importer `schema.sql` dans une base déjà migrée.
+- `mcd_unishare.png` et `mcd_unishare.svg` présentent les douze entités et leurs cardinalités. La source Graphviz est `mcd_unishare.dot`.
+- Les quinze fichiers PHP dans `migrations/` sont l’historique à exécuter pour une installation ou une mise à jour avec Doctrine Migrations. Ne pas importer `schema.sql` dans une base déjà migrée.
 
 | Association | Cardinalités |
 |---|---|
@@ -34,3 +34,5 @@ API : POST `/compte/presence/confirmer`, champs `latitude`, `longitude`, `accura
 Les migrations 200000 à 230000 ajoutent les options du CC : `notifications_push` désactivé par défaut, `push_subscription` et `push_outbox`, la dernière tentative ADE, l'association aller-retour et deux attentes conseillées par sens. Les abonnements limitent les appareils à cinq par compte, utilisent une empreinte unique d'endpoint et sont supprimés à la désactivation ou l'anonymisation. La file lie une notification à un abonnement, avec unicité du couple, cinq essais maximum et expiration à 24 heures. Les clés VAPID privées restent hors base, dans le stockage privé du serveur.
 
 `calendrier_ade.derniere_tentative_le` est préenregistré avant HTTP, pour répartir les imports malgré une erreur d'écriture ultérieure. `trajet.groupe_aller_retour` associe deux propositions sans coupler leurs réservations ni leurs annulations. `utilisateur.attente_max_aller` et `attente_max_retour` sont bornés de 15 à 240 minutes et valent 120 par défaut ; les contraintes SQL et la validation PHP concordent. Ces préférences modifient les conseils, jamais les droits de réservation.
+
+La file `jeton_finalisation` enregistre l'identifiant d'un jeton, le résultat de l'envoi et la date UTC de reprise. Elle ne duplique ni l'adresse ni le jeton. Elle n'a pas de clé étrangère afin de pouvoir enregistrer le résultat SMTP pendant un verrou sur le jeton. Le traitement retire une tâche dont le jeton a disparu.

@@ -49,6 +49,7 @@ test:
     - php bin/console doctrine:database:create --if-not-exists --no-interaction
     - php bin/console doctrine:migrations:migrate --no-interaction
     - php bin/console doctrine:schema:validate
+    - php bin/console app:finalize-account-tokens --no-interaction
     - php bin/console app:seed-users --no-interaction
     - php bin/console app:purge-comptes-non-valides --dry-run --no-interaction
     - php bin/console app:purge-presences --dry-run --no-interaction

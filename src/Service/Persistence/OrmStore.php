@@ -14,6 +14,7 @@ final class OrmStore
     private const ENTITIES = [
         'utilisateur' => \App\Entity\Utilisateur::class,
         'jeton_compte' => \App\Entity\JetonCompte::class,
+        'jeton_finalisation' => \App\Entity\JetonFinalisation::class,
         'calendrier_ade' => \App\Entity\CalendrierAde::class,
         'creneau_cours' => \App\Entity\CreneauCours::class,
         'trajet' => \App\Entity\Trajet::class,

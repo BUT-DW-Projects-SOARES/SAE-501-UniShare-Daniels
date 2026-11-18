@@ -19,6 +19,7 @@ final class PasswordReset
         private readonly UniShareMailer $mailer,
         private readonly PasswordHasherFactoryInterface $hashers,
         private readonly AdminSettings $settings,
+        private readonly AccountTokenFinalization $finalization,
     ) {
         $this->database = $orm->connection();
     }
@@ -56,18 +57,18 @@ final class PasswordReset
                 }
                 $token = bin2hex(random_bytes(32));
                 $expiry = (string) $db->fetchOne('SELECT UTC_TIMESTAMP() + INTERVAL 1 HOUR');
-                $this->orm->insert('jeton_compte', [
+                $entity = $this->orm->insert('jeton_compte', [
                     'utilisateur_id' => $id,
                     'type' => 'reinitialisation',
                     'jeton_hash' => hash('sha256', $token),
                     'expire_le' => $expiry,
                 ]);
-                return [$user['email'], $token];
+                return [$user['email'], $token, $entity->getId()];
             });
             if ($pending === null) {
                 return false;
             }
-            [$email, $token] = $pending;
+            [$email, $token, $jetonId] = $pending;
             $sent = false;
             try {
                 $sent = $this->mailer->send(
@@ -79,21 +80,7 @@ final class PasswordReset
                 );
                 return $sent;
             } finally {
-                $this->orm->transactionalWithRetry(function (Connection $db) use ($id, $token, $sent): void {
-                    $db->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$id]);
-                    if ($sent) {
-                        $db->executeStatement(
-                            "UPDATE jeton_compte SET utilise_le = UTC_TIMESTAMP() WHERE utilisateur_id = ? AND type = 'reinitialisation' AND jeton_hash <> ? AND utilise_le IS NULL",
-                            [$id, hash('sha256', $token)],
-                        );
-                        $this->orm->manager()->clear();
-                    } else {
-                        $this->orm->delete('jeton_compte', [
-                            'jeton_hash' => hash('sha256', $token),
-                            'utilise_le' => null,
-                        ]);
-                    }
-                });
+                $this->finalization->recordAndFinalize($jetonId, $sent);
             }
         });
     }

@@ -20,6 +20,7 @@ final class RegistrationService
         private readonly PasswordHasherFactoryInterface $passwordHashers,
         private readonly UniShareMailer $mailer,
         private readonly AdminSettings $settings,
+        private readonly AccountTokenFinalization $finalization,
     ) {
         $this->connection = $orm->connection();
     }
@@ -89,7 +90,15 @@ final class RegistrationService
                     $tokens,
                     static fn(array $token): bool => $token['utilise_le'] === null && $token['expire_le'] > $now,
                 );
-                if (!$valid) {
+                if (
+                    !$valid ||
+                    $db->fetchOne(
+                        "SELECT 1 FROM jeton_finalisation f JOIN jeton_compte j ON j.id = f.jeton_id
+                         WHERE f.envoye = 1 AND j.utilisateur_id = ? AND j.type = 'validation_email'
+                           AND j.utilise_le IS NULL AND j.expire_le > ? LIMIT 1",
+                        [$id, $now],
+                    )
+                ) {
                     return null;
                 }
                 $last = max(array_column($tokens, 'utilise_le'));
@@ -101,38 +110,24 @@ final class RegistrationService
                     return null;
                 }
                 $token = bin2hex(random_bytes(32));
-                $this->orm->insert('jeton_compte', [
+                $entity = $this->orm->insert('jeton_compte', [
                     'utilisateur_id' => $id,
                     'type' => 'validation_email',
                     'jeton_hash' => hash('sha256', $token),
                     'expire_le' => min(array_column($valid, 'expire_le')),
                 ]);
-                return [$user['email'], $token];
+                return [$user['email'], $token, $entity->getId()];
             });
             if ($pending === null) {
                 return;
             }
-            [$email, $token] = $pending;
+            [$email, $token, $jetonId] = $pending;
             // Le remplacement est utilisable avant l'envoi, sans verrou de ligne pendant SMTP.
             $sent = false;
             try {
                 $sent = $this->sendToken($email, $token);
             } finally {
-                $this->orm->transactionalWithRetry(function (Connection $db) use ($id, $token, $sent): void {
-                    $db->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$id]);
-                    if ($sent) {
-                        $db->executeStatement(
-                            "UPDATE jeton_compte SET utilise_le = UTC_TIMESTAMP() WHERE utilisateur_id = ? AND type = 'validation_email' AND jeton_hash <> ? AND utilise_le IS NULL",
-                            [$id, hash('sha256', $token)],
-                        );
-                        $this->orm->manager()->clear();
-                    } else {
-                        $this->orm->delete('jeton_compte', [
-                            'jeton_hash' => hash('sha256', $token),
-                            'utilise_le' => null,
-                        ]);
-                    }
-                });
+                $this->finalization->recordAndFinalize($jetonId, $sent);
             }
         });
     }

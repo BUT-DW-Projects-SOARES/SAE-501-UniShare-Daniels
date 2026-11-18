@@ -775,6 +775,7 @@ if ($mode === 'all') {
                     'creneau_cours',
                     'calendrier_ade',
                     'changement_email',
+                    'jeton_finalisation',
                     'jeton_compte',
                 ]
                 as $table
@@ -809,6 +810,7 @@ if ($mode === 'all') {
                 'creneau_cours',
                 'calendrier_ade',
                 'changement_email',
+                'jeton_finalisation',
                 'jeton_compte',
             ]
             as $table
