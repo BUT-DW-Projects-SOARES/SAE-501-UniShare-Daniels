@@ -58,16 +58,12 @@ final class AccountProfile
                 );
             }
         }
-        $this->orm->update(
-            'utilisateur',
-            [
-                'prenom' => $first,
-                'nom' => $last,
-                'ade_identifiant' => $ade,
-                'notifications_email' => (int) $notifications,
-            ],
-            ['id' => $id],
-        );
+        $this->updateActiveProfile($id, [
+            'prenom' => $first,
+            'nom' => $last,
+            'ade_identifiant' => $ade,
+            'notifications_email' => (int) $notifications,
+        ]);
     }
 
     public function minimumPasswordLength(): int
@@ -207,7 +203,7 @@ final class AccountProfile
     public function changeAvatar(int $id, ?UploadedFile $file): void
     {
         if ($file === null) {
-            $this->orm->update('utilisateur', ['avatar' => null, 'avatar_mime' => null], ['id' => $id]);
+            $this->updateActiveProfile($id, ['avatar' => null, 'avatar_mime' => null]);
 
             return;
         }
@@ -236,7 +232,28 @@ final class AccountProfile
         if (!is_string($png) || $png === '') {
             throw new \DomainException('Cette image ne peut pas être enregistrée.');
         }
-        $this->orm->update('utilisateur', ['avatar' => $png, 'avatar_mime' => 'image/png'], ['id' => $id]);
+        $this->updateActiveProfile($id, ['avatar' => $png, 'avatar_mime' => 'image/png']);
+    }
+
+    private function updateActiveProfile(int $id, array $changes): void
+    {
+        $this->orm->transactional(function (Connection $db) use ($id, $changes): void {
+            // Le verrou partagé avec l'administration rend l'anonymisation irréversible.
+            $user = $db->fetchAssociative(
+                'SELECT email_verifie_le, approuve_le, suspendu_le, anonymise_le FROM utilisateur WHERE id = ? FOR UPDATE',
+                [$id],
+            );
+            if (
+                !$user ||
+                $user['email_verifie_le'] === null ||
+                $user['approuve_le'] === null ||
+                $user['suspendu_le'] !== null ||
+                $user['anonymise_le'] !== null
+            ) {
+                throw new \DomainException('Le compte a changé. Réessayez.');
+            }
+            $this->orm->update('utilisateur', $changes, ['id' => $id]);
+        });
     }
 
     private function requirePassword(int $id, #[\SensitiveParameter] string $password): string

@@ -3,11 +3,18 @@
 namespace App\Tests\Functional\Account;
 
 use App\Security\User;
+use App\Service\Admin\AdminUserService;
+use App\Service\Security\AccountProfile;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception\LockWaitTimeoutException;
+use Doctrine\ORM\Events;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\Mailer\Event\MessageEvent;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\HttpKernel\Event\ControllerEvent;
+use Symfony\Component\HttpKernel\KernelEvents;
 
 final class AccountTest extends WebTestCase
 {
@@ -213,6 +220,255 @@ final class AccountTest extends WebTestCase
         self::assertResponseRedirects('/compte', 303);
         $client->request('GET', '/compte/photo/' . $user->getId());
         self::assertResponseStatusCodeSame(404);
+    }
+
+    public function testAuthenticatedProfileRequestsCannotRestoreAnonymisedData(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        $admin = $this->account();
+        $this->database->update('utilisateur', ['role' => 'ROLE_ADMIN'], ['id' => $admin->getId()]);
+        $services = self::getContainer();
+        $dispatcher = $services->get('event_dispatcher');
+        foreach (['profil', 'photo', 'supprimer-photo'] as $action) {
+            $user = $this->account();
+            $services->get(AccountProfile::class)->changeAvatar($user->getId(), $this->profileImage());
+            $client->loginUser($user);
+            $page = $client->request('GET', '/compte');
+            if ($action === 'profil') {
+                $form = $page->selectButton('Enregistrer le profil')->form([
+                    'first_name' => 'Identité',
+                    'last_name' => 'Rétablie',
+                    'ade_identifier' => 'ADE-RETABLI',
+                    'notifications_email' => true,
+                ]);
+            } else {
+                $form = $page
+                    ->selectButton($action === 'photo' ? 'Enregistrer la photo' : 'Supprimer ma photo')
+                    ->form();
+                if ($action === 'photo') {
+                    $form['avatar']->upload($this->profileImage()->getPathname());
+                }
+            }
+            $request = null;
+            $listener = function (ControllerEvent $event) use ($action, $admin, $user, $services, &$request): void {
+                if ($event->getRequest()->getPathInfo() !== '/compte/modifier/' . $action) {
+                    return;
+                }
+                $request = $event->getRequest();
+                self::assertSame($user->getId(), $services->get('security.helper')->getUser()->getId());
+                self::assertTrue(
+                    $services->get(AdminUserService::class)->changeUser($admin->getId(), $user->getId(), 'anonymiser'),
+                );
+            };
+            $dispatcher->addListener(KernelEvents::CONTROLLER, $listener);
+            try {
+                $client->submit($form);
+            } finally {
+                $dispatcher->removeListener(KernelEvents::CONTROLLER, $listener);
+            }
+            self::assertNotNull($request, 'Anonymisation must happen after authentication of the real POST.');
+            self::assertResponseRedirects('/compte', 303);
+            self::assertSame(
+                ['Le compte a changé. Réessayez.'],
+                $request->getSession()->getFlashBag()->peek('account_error'),
+            );
+            self::assertSame([], $request->getSession()->getFlashBag()->peek('account_success'));
+            $this->assertAnonymisedProfile($user->getId());
+        }
+    }
+
+    public function testProfileMutationsHoldTheUserLockUntilFlushAndAnonymisationStillWinsAfterCommit(): void
+    {
+        self::createClient();
+        $admin = $this->account();
+        $this->database->update('utilisateur', ['role' => 'ROLE_ADMIN'], ['id' => $admin->getId()]);
+        $services = self::getContainer();
+        $profile = $services->get(AccountProfile::class);
+        $events = $services->get('doctrine')->getManager()->getEventManager();
+        $second = DriverManager::getConnection($this->database->getParams());
+        self::assertStringEndsWith('_test', (string) $second->fetchOne('SELECT DATABASE()'));
+        self::assertNotSame(
+            $this->database->fetchOne('SELECT CONNECTION_ID()'),
+            $second->fetchOne('SELECT CONNECTION_ID()'),
+        );
+        $second->executeStatement('SET SESSION innodb_lock_wait_timeout = 1');
+        try {
+            foreach (['identity', 'avatar', 'remove'] as $action) {
+                $user = $this->account();
+                if ($action === 'remove') {
+                    $profile->changeAvatar($user->getId(), $this->profileImage());
+                }
+                $listener = new class ($this->database, $second, $user->getId()) {
+                    public bool $blocked = false;
+                    public function __construct(
+                        private Connection $first,
+                        private Connection $second,
+                        private int $id,
+                    ) {}
+                    public function onFlush(): void
+                    {
+                        AccountTest::assertTrue($this->first->isTransactionActive());
+                        try {
+                            $this->second->update(
+                                'utilisateur',
+                                ['anonymise_le' => gmdate('Y-m-d H:i:s')],
+                                ['id' => $this->id],
+                            );
+                            AccountTest::fail('A concurrent anonymisation must wait for the profile transaction.');
+                        } catch (LockWaitTimeoutException) {
+                            $this->blocked = true;
+                        }
+                    }
+                };
+                $events->addEventListener([Events::onFlush], $listener);
+                try {
+                    match ($action) {
+                        'identity' => $profile->changeIdentity($user->getId(), 'Amina', 'Schmitt', 'ADE-4321', false),
+                        'avatar' => $profile->changeAvatar($user->getId(), $this->profileImage()),
+                        'remove' => $profile->changeAvatar($user->getId(), null),
+                    };
+                } finally {
+                    $events->removeEventListener([Events::onFlush], $listener);
+                }
+                self::assertTrue($listener->blocked, 'The second connection must observe the production user lock.');
+                self::assertFalse($this->database->isTransactionActive());
+                $row = $second->fetchAssociative(
+                    'SELECT prenom, avatar, avatar_mime, anonymise_le FROM utilisateur WHERE id = ?',
+                    [$user->getId()],
+                );
+                self::assertNull($row['anonymise_le']);
+                self::assertSame($action === 'identity' ? 'Amina' : 'Camille', $row['prenom']);
+                self::assertSame($action === 'avatar' ? 'image/png' : null, $row['avatar_mime']);
+                if ($action === 'avatar') {
+                    self::assertNotNull($row['avatar']);
+                } else {
+                    self::assertNull($row['avatar']);
+                }
+                self::assertTrue(
+                    $services->get(AdminUserService::class)->changeUser($admin->getId(), $user->getId(), 'anonymiser'),
+                );
+                $this->assertAnonymisedProfile($user->getId());
+            }
+        } finally {
+            $second->close();
+        }
+    }
+
+    public function testInactiveAndMissingProfilesRejectAllProtectedMutationsWithoutChanges(): void
+    {
+        self::createClient();
+        $profile = self::getContainer()->get(AccountProfile::class);
+        foreach (['email_verifie_le', 'approuve_le', 'suspendu_le', 'anonymise_le', 'missing'] as $state) {
+            $user = $this->account();
+            $id = $user->getId();
+            $profile->changeAvatar($id, $this->profileImage());
+            if ($state === 'missing') {
+                $this->database->delete('utilisateur', ['id' => $id]);
+            } else {
+                if ($state === 'email_verifie_le') {
+                    $this->database->update('utilisateur', ['approuve_le' => null], ['id' => $id]);
+                }
+                $this->database->update(
+                    'utilisateur',
+                    [
+                        $state => in_array($state, ['email_verifie_le', 'approuve_le'], true)
+                            ? null
+                            : gmdate('Y-m-d H:i:s'),
+                    ],
+                    ['id' => $id],
+                );
+            }
+            $before = $this->database->fetchAssociative('SELECT * FROM utilisateur WHERE id = ?', [$id]);
+            foreach (['identity', 'avatar', 'remove'] as $action) {
+                try {
+                    match ($action) {
+                        'identity' => $profile->changeIdentity($id, 'Changed', 'Name', 'ADE-CHANGED', true),
+                        'avatar' => $profile->changeAvatar($id, $this->profileImage()),
+                        'remove' => $profile->changeAvatar($id, null),
+                    };
+                    self::fail('An inactive or missing profile must reject the mutation.');
+                } catch (\DomainException $error) {
+                    self::assertSame('Le compte a changé. Réessayez.', $error->getMessage());
+                }
+                self::assertSame(
+                    $before,
+                    $this->database->fetchAssociative('SELECT * FROM utilisateur WHERE id = ?', [$id]),
+                );
+            }
+        }
+    }
+
+    public function testInvalidProfileValuesAndPhotosLeaveThePreviousDataIntact(): void
+    {
+        self::createClient();
+        $user = $this->account();
+        $id = $user->getId();
+        $profile = self::getContainer()->get(AccountProfile::class);
+        $profile->changeAvatar($id, $this->profileImage());
+        $before = $this->database->fetchAssociative('SELECT * FROM utilisateur WHERE id = ?', [$id]);
+        foreach (['', str_repeat('A', 101), "Invalid\nName"] as $first) {
+            try {
+                $profile->changeIdentity($id, $first, 'Valid', 'ADE-VALID', false);
+                self::fail('Invalid identity must be rejected.');
+            } catch (\DomainException) {
+                self::assertSame(
+                    $before,
+                    $this->database->fetchAssociative('SELECT * FROM utilisateur WHERE id = ?', [$id]),
+                );
+            }
+        }
+        $invalid = tempnam(sys_get_temp_dir(), 'unishare-invalid-photo-');
+        $this->temporaryFiles[] = $invalid;
+        file_put_contents($invalid, 'This is not an image.');
+        $oversized = tempnam(sys_get_temp_dir(), 'unishare-large-photo-');
+        $this->temporaryFiles[] = $oversized;
+        file_put_contents($oversized, str_repeat('A', 1_000_001));
+        foreach (
+            [
+                new UploadedFile($invalid, 'invalid.png', null, null, true),
+                new UploadedFile($oversized, 'large.png', null, null, true),
+                $this->profileImage(2001),
+            ]
+            as $file
+        ) {
+            try {
+                $profile->changeAvatar($id, $file);
+                self::fail('Invalid photo must be rejected.');
+            } catch (\DomainException) {
+                self::assertSame(
+                    $before,
+                    $this->database->fetchAssociative('SELECT * FROM utilisateur WHERE id = ?', [$id]),
+                );
+            }
+        }
+    }
+
+    private function profileImage(int $width = 4): UploadedFile
+    {
+        $path = tempnam(sys_get_temp_dir(), 'unishare-profile-');
+        $this->temporaryFiles[] = $path;
+        $image = imagecreatetruecolor($width, 4);
+        imagepng($image, $path);
+        imagedestroy($image);
+
+        return new UploadedFile($path, 'profile.png', 'image/png', null, true);
+    }
+
+    private function assertAnonymisedProfile(int $id): void
+    {
+        $row = $this->database->fetchAssociative(
+            'SELECT prenom, nom, ade_identifiant, avatar, avatar_mime, notifications_email, notifications_push, anonymise_le FROM utilisateur WHERE id = ?',
+            [$id],
+        );
+        self::assertSame('Utilisateur', $row['prenom']);
+        self::assertSame('Supprimé', $row['nom']);
+        self::assertNull($row['ade_identifiant']);
+        self::assertNull($row['avatar']);
+        self::assertNull($row['avatar_mime']);
+        self::assertSame(0, (int) $row['notifications_email']);
+        self::assertSame(0, (int) $row['notifications_push']);
+        self::assertNotNull($row['anonymise_le']);
     }
 
     public function testAdeRejectsAnUntrustedUrlAndShowsTheError(): void
