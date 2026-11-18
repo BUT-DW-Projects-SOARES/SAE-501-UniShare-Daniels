@@ -16,6 +16,9 @@
             {{ teacher.recommended_directions|map(direction => direction == 'aller' ? 'Aller' : 'Retour')|join(' et ') }}
         </p>
     {% endif %}
+    {% if not own and not joined and not recommended %}
+        <div class="presence-status-placeholder" aria-hidden="true"></div>
+    {% endif %}
     <div class="presence-heading">
         <strong>{{ person(teacher.id, own ? 'Vous' : teacher.name, teacher.has_avatar) }}</strong>
         <span class="presence-hours">{{ teacher.first_label }} - {{ teacher.last_label }}</span>

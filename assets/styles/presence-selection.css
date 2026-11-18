@@ -49,3 +49,24 @@
 .presence-colleagues > .presence-axis {
     padding: 12px 12px 0;
 }
+
+.presence-colleagues > .presence-rows {
+    display: grid;
+    grid-auto-rows: 1fr;
+}
+.presence-colleagues .presence-row {
+    padding-block: var(--frame-space);
+}
+.presence-status-placeholder,
+.presence-colleagues :is(.presence-crew, .presence-recommendation) {
+    min-height: 40px;
+    margin-block: 0 10px;
+    grid-column: 1;
+}
+.presence-status-placeholder {
+    visibility: hidden;
+}
+.ride-state.ride-recommendation,
+.presence-recommendation {
+    background: var(--presence-tint, color-mix(in srgb, var(--app-accent, #22398e) 20%, var(--canvas)));
+}

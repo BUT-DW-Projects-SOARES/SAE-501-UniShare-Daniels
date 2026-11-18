@@ -95,6 +95,7 @@ final class RideTest extends TestCase
                 [[], ['aller'], true],
                 [[], ['retour'], true],
                 [[], ['aller', 'retour'], true],
+                [[], [], false],
             ]
             as [$joined, $recommended, $showRecommendation]
         ) {
@@ -126,6 +127,7 @@ final class RideTest extends TestCase
             self::assertSame($showRecommendation, str_contains($html, 'recommended-presence'));
             self::assertSame($showRecommendation, str_contains($html, 'presence-recommendation'));
             self::assertSame($joined !== [], str_contains($html, 'presence-crew'));
+            self::assertSame($joined === [] && $recommended === [], str_contains($html, 'presence-status-placeholder'));
             self::assertStringContainsString('presence-comparison', $html);
             self::assertStringContainsString('presence-track', $html);
         }
