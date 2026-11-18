@@ -54,9 +54,11 @@ export function initWebPush(signal) {
     const panel = document.querySelector('[data-web-push]');
     if (!panel || initialized.has(panel) || signal.aborted) return;
     initialized.add(panel);
-    const enable = panel.querySelector('[data-push-enable]');
-    const disable = panel.querySelector('[data-push-disable]');
+    const toggle = panel.querySelector('[data-push-toggle]');
+    const enable = panel.querySelector('[data-push-enable]') || toggle;
+    const disable = panel.querySelector('[data-push-disable]') || toggle;
     const status = panel.querySelector('[data-push-status]');
+    const preferenceButtons = panel.querySelectorAll('button[type="submit"]');
     const lifetime = new AbortController();
     const alive = () => !lifetime.signal.aborted && panel.isConnected;
     let busy = false;
@@ -93,7 +95,8 @@ export function initWebPush(signal) {
     };
     const apply = (enabled) => {
         panel.dataset.pushEnabled = enabled ? '1' : '0';
-        enable.textContent = 'Activer sur cet appareil';
+        if (toggle) toggle.checked = enabled;
+        else enable.textContent = 'Activer sur cet appareil';
         status.textContent = enabled
             ? 'Notifications Push activées pour votre compte.'
             : 'Notifications Push désactivées.';
@@ -110,6 +113,9 @@ export function initWebPush(signal) {
         }
         busy = true;
         enable.disabled = disable.disabled = true;
+        preferenceButtons.forEach((button) => {
+            button.disabled = true;
+        });
         try {
             let registration;
             if (activate) {
@@ -201,10 +207,25 @@ export function initWebPush(signal) {
         } finally {
             busy = false;
             enable.disabled = disable.disabled = false;
+            preferenceButtons.forEach((button) => {
+                button.disabled = false;
+            });
         }
     };
-    enable.addEventListener('click', () => void perform(true), { signal: lifetime.signal });
-    disable.addEventListener('click', () => void perform(false), { signal: lifetime.signal });
+    if (toggle) {
+        toggle.addEventListener(
+            'change',
+            () => {
+                void perform(toggle.checked).finally(() => {
+                    if (alive()) toggle.checked = panel.dataset.pushEnabled === '1';
+                });
+            },
+            { signal: lifetime.signal },
+        );
+    } else {
+        enable.addEventListener('click', () => void perform(true), { signal: lifetime.signal });
+        disable.addEventListener('click', () => void perform(false), { signal: lifetime.signal });
+    }
     const dispose = () => {
         lifetime.abort();
         signal.removeEventListener('abort', dispose);
@@ -221,7 +242,8 @@ export function initWebPush(signal) {
             const subscription = await registration?.pushManager.getSubscription();
             if (alive() && !busy && panel.dataset.pushEnabled === '1' && !subscription) {
                 status.textContent = 'Push est activé pour votre compte, mais cet appareil doit être réactivé.';
-                enable.textContent = 'Réactiver sur cet appareil';
+                if (toggle) toggle.checked = false;
+                else enable.textContent = 'Réactiver sur cet appareil';
             }
         } catch {
             if (alive() && !busy)

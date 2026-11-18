@@ -21,6 +21,7 @@ final class NotificationController
 {
     public function __construct(
         private readonly PageView $view,
+        private readonly \App\Service\Notification\PushConfiguration $push,
         private readonly NotificationService $notifications,
         private readonly Security $security,
         private readonly CsrfTokenManagerInterface $csrf,
@@ -31,12 +32,40 @@ final class NotificationController
     public function index(Request $request): Response
     {
         $response = $this->view->render($request, 'notifications/index', [
+            'preferences' => $this->notifications->preferences($this->userId()),
+            'pushPublicKey' => $this->push->publicKey(),
             'notifications' => $this->notifications->listForUser($this->userId()),
         ]);
         $response->setPrivate();
         $response->headers->addCacheControlDirective('no-store');
 
         return $response;
+    }
+
+    #[Route('/preferences', name: 'unishare_notifications_preferences', methods: ['POST'])]
+    public function preferences(Request $request): Response
+    {
+        $this->checkToken($request, 'notification-preferences');
+        $disableAll = $request->request->getString('action') === 'disable_all';
+        $this->notifications->savePreferences(
+            $this->userId(),
+            $request->request->getBoolean('notifications_site'),
+            $request->request->getBoolean('notifications_email'),
+            $disableAll,
+        );
+        $request
+            ->getSession()
+            ->getFlashBag()
+            ->add(
+                'account_success',
+                $disableAll
+                    ? 'Toutes les notifications de covoiturage sont désactivées.'
+                    : 'Vos préférences de notification ont été enregistrées.',
+            );
+        if ($request->request->getString('return_to') === 'account') {
+            return new RedirectResponse($this->urls->generate('unishare_account'), Response::HTTP_SEE_OTHER);
+        }
+        return $this->redirectToList();
     }
 
     #[Route('/{id<[1-9][0-9]{0,9}>}/lue', name: 'unishare_notification_read', methods: ['POST'])]

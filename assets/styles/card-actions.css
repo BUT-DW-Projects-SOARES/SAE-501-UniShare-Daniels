@@ -1,0 +1,39 @@
+/* Les actions suivent le bas de la carte sans recouvrir son contenu. */
+.notification-settings-card,
+.admin-config-grid > .admin-card,
+.admin-overview > .admin-card,
+.iut-presence > .panel,
+.ride,
+.ride-db-card {
+    display: flex;
+    flex-direction: column;
+}
+.notification-settings-card > form,
+.admin-config-grid > section.admin-card > form:first-of-type {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+}
+.account-grid > .panel > .account-form:not(:first-of-type) {
+    flex: 0;
+}
+.account-form > button:first-of-type,
+.admin-config-grid form.admin-config > button:first-of-type {
+    margin-block-start: auto;
+}
+.notification-settings-card .notification-preference-actions,
+.admin-overview .card-actions,
+.iut-presence .actions,
+.ride > .ride-actions,
+.ride-db-card > details:last-child,
+.ride-db-card > form:last-child {
+    margin-block-start: auto;
+    padding-block-start: 12px;
+}
+.admin-config-grid > .admin-card {
+    gap: 10px;
+}
+.admin-config-grid > section.admin-card > form:not(:first-of-type) {
+    flex: 0;
+}

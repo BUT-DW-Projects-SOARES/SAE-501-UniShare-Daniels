@@ -18,14 +18,52 @@ final class NotificationService
     public function publish(int $userId, string $type, string $message, ?int $actorId = null): void
     {
         $this->orm->transactional(function () use ($userId, $type, $message, $actorId): void {
+            $site = (bool) $this->connection->fetchOne(
+                'SELECT notifications_site FROM utilisateur WHERE id = ? FOR UPDATE',
+                [$userId],
+            );
             $notification = $this->orm->insert('notification', [
                 'utilisateur_id' => $userId,
                 'type' => $type,
                 'contenu' => $message,
                 'acteur_id' => $actorId,
                 'cree_le' => gmdate('Y-m-d H:i:s'),
+                // Le canal du site reste indÃ©pendant des Push et de la trace administrative.
+                'masquee_le' => $site ? null : gmdate('Y-m-d H:i:s'),
             ]);
             $this->push->enqueue($userId, $notification->getId());
+        });
+    }
+
+    /** @return array{notifications_site: bool, notifications_email: bool, notifications_push: bool} */
+    public function preferences(int $userId): array
+    {
+        $user = $this->connection->fetchAssociative(
+            'SELECT notifications_site, notifications_email, notifications_push FROM utilisateur WHERE id = ?',
+            [$userId],
+        );
+        return [
+            'notifications_site' => (bool) ($user['notifications_site'] ?? false),
+            'notifications_email' => (bool) ($user['notifications_email'] ?? false),
+            'notifications_push' => (bool) ($user['notifications_push'] ?? false),
+        ];
+    }
+
+    public function savePreferences(int $userId, bool $site, bool $email, bool $disableAll): void
+    {
+        $this->orm->transactional(function () use ($userId, $site, $email, $disableAll): void {
+            $this->connection->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$userId]);
+            $this->orm->update(
+                'utilisateur',
+                [
+                    'notifications_site' => !$disableAll && $site,
+                    'notifications_email' => !$disableAll && $email,
+                ],
+                ['id' => $userId],
+            );
+            if ($disableAll) {
+                $this->push->disable($userId);
+            }
         });
     }
 

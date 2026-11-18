@@ -1,0 +1,67 @@
+<section
+    class="panel notification-settings-card"
+    data-web-push
+    data-push-enabled="{{ preferences.notifications_push ? '1' : '0' }}"
+    data-push-key="{{ pushPublicKey }}"
+    data-push-csrf="{{ csrf_token('web_push') }}"
+    data-push-enable-url="{{ path('unishare_push', {action: 'activer'}) }}"
+    data-push-disable-url="{{ path('unishare_push', {action: 'desactiver'}) }}"
+    data-push-worker="{{ app.request.basePath }}/push-worker.js"
+    data-push-scope="{{ app.request.basePath }}/"
+>
+    <h2>Réglages des notifications</h2>
+    <p>Choisissez où recevoir vos notifications de covoiturage.</p>
+    <form method="post" action="{{ path('unishare_notifications_preferences') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('notification-preferences') }}">
+        <input type="hidden" name="return_to" value="{{ notificationReturn|default('notifications') }}">
+        <div class="notification-channels">
+            <label class="check"
+                ><input
+                    type="checkbox"
+                    name="notifications_site"
+                    value="1"
+                    {% if preferences.notifications_site %}
+                        checked
+                    {% endif %}
+
+                >Dans le site</label
+            >
+            <label class="check"
+                ><input
+                    type="checkbox"
+                    name="notifications_email"
+                    value="1"
+                    {% if preferences.notifications_email %}
+                        checked
+                    {% endif %}
+
+                >Par e-mail</label
+            >
+            <label class="check"
+                ><input
+                    type="checkbox"
+                    data-push-toggle
+                    {% if preferences.notifications_push %}
+                        checked
+                    {% endif %}
+                    aria-describedby="push-settings-status"
+
+                >Dans le navigateur</label
+            >
+        </div>
+        <p id="push-settings-status" data-push-status role="status">
+            {{ preferences.notifications_push ? 'Notifications du navigateur activées.' : 'Notifications du navigateur désactivées.' }}
+        </p>
+        <p class="muted">
+            La case navigateur s’applique immédiatement et peut demander votre autorisation. Les messages de sécurité
+            restent envoyés.
+        </p>
+        <div class="notification-preference-actions">
+            <button type="submit" class="primary">Enregistrer mes préférences</button>
+            <button type="submit" name="action" value="disable_all" class="outline">
+                Ne recevoir aucune notification
+            </button>
+        </div>
+    </form>
+    <noscript>Activez JavaScript pour gérer les notifications du navigateur.</noscript>
+</section>

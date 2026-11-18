@@ -51,6 +51,9 @@ class Utilisateur
     #[ORM\Column(name: 'avatar_mime', type: 'string', length: 30, nullable: true)]
     private ?string $avatarMime = null;
 
+    #[ORM\Column(name: 'notifications_site', type: 'boolean', options: ['default' => 1])]
+    private bool $notificationsSite = true;
+
     #[ORM\Column(name: 'notifications_email', type: 'boolean', options: ['default' => 1])]
     private bool $notificationsEmail = true;
 
@@ -278,6 +281,17 @@ class Utilisateur
     {
         $this->avatarMime = $value;
 
+        return $this;
+    }
+
+    public function getNotificationsSite(): bool
+    {
+        return $this->notificationsSite;
+    }
+
+    public function setNotificationsSite(bool $value): self
+    {
+        $this->notificationsSite = $value;
         return $this;
     }
 

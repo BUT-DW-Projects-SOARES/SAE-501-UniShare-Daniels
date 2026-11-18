@@ -129,3 +129,12 @@
     font-family: 'Unistra C', 'Unistra A', sans-serif;
     font-size: var(--text-size);
 }
+
+.trips-layout > .trips-section-card {
+    width: 100%;
+    max-width: none;
+    align-self: stretch;
+}
+.trips-section-card > h2 {
+    margin-block-end: 12px;
+}

@@ -10,7 +10,7 @@
             <a class="outline link-button" href="{{ path('unishare_calendar') }}">Voir le calendrier</a>
         </div>
         <div class="trips-layout">
-            <section aria-labelledby="active-trips-title">
+            <section class="panel trips-section-card" aria-labelledby="active-trips-title">
                 <h2 id="active-trips-title">Réservations et propositions</h2>
                 <div class="ride-db-list">
                     {% for ride in active %}
@@ -23,7 +23,7 @@
                     {% endfor %}
                 </div>
             </section>
-            <section aria-labelledby="history-title">
+            <section class="panel trips-section-card" aria-labelledby="history-title">
                 <h2 id="history-title">Historique des trajets</h2>
                 <div class="ride-db-list">
                     {% for ride in history %}

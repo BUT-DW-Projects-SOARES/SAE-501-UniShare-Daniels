@@ -89,19 +89,25 @@
             <h3><a href="{{ path('unishare_admin_config') }}">Courriels</a></h3>
             <p>Transport {{ mailTransport == 'null' ? 'désactivé' : mailTransport|upper }}</p>
             <p>Expéditeur, connexion SMTP et test d’envoi.</p>
-            <p>
+            <p class="card-actions">
                 <a class="outline link-button" href="{{ path('unishare_admin_config') }}">Configurer les courriels</a>
             </p>
         </article>
         <article class="admin-card">
             <h3>Accès rapides</h3>
-            <p><a class="outline link-button" href="{{ path('unishare_calendar') }}">Ouvrir le calendrier</a></p>
-            <p>
-                <a class="outline link-button" href="{{ path('unishare_admin_users') }}">Consulter les plannings ADE</a>
-            </p>
-            <p>
-                <a class="outline link-button" href="{{ path('unishare_admin_config') }}">Réglages de la plateforme</a>
-            </p>
+            <div class="card-actions">
+                <p><a class="outline link-button" href="{{ path('unishare_calendar') }}">Ouvrir le calendrier</a></p>
+                <p>
+                    <a class="outline link-button" href="{{ path('unishare_admin_users') }}"
+                        >Consulter les plannings ADE</a
+                    >
+                </p>
+                <p>
+                    <a class="outline link-button" href="{{ path('unishare_admin_config') }}"
+                        >Réglages de la plateforme</a
+                    >
+                </p>
+            </div>
         </article>
     </div>
 {% endblock %}

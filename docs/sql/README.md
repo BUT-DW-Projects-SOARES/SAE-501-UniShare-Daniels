@@ -2,7 +2,7 @@
 
 - `schema.sql` contient le schéma complet MariaDB, sans données personnelles ni secrets. Il s’utilise sur une base vide, en alternative à l’exécution des migrations.
 - `mcd_unishare.png` et `mcd_unishare.svg` présentent les onze entités et leurs cardinalités. La source Graphviz est `mcd_unishare.dot`.
-- Les treize fichiers PHP dans `migrations/` sont l’historique à exécuter pour une installation ou une mise à jour avec Doctrine Migrations. Ne pas importer `schema.sql` dans une base déjà migrée.
+- Les quatorze fichiers PHP dans `migrations/` sont l’historique à exécuter pour une installation ou une mise à jour avec Doctrine Migrations. Ne pas importer `schema.sql` dans une base déjà migrée.
 
 | Association | Cardinalités |
 |---|---|

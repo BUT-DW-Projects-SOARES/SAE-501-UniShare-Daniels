@@ -40,6 +40,7 @@ final class AccountProfile
                 'prenom',
                 'nom',
                 'ade_identifiant',
+                'notifications_site',
                 'notifications_email',
                 'notifications_push',
                 'attente_max_aller',

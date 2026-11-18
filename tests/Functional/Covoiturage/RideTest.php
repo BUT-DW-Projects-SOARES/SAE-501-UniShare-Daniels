@@ -41,6 +41,49 @@ final class RideTest extends TestCase
         $this->kernel->shutdown();
     }
 
+    public function testNotificationChannelsControlRealRideMailIndependentlyFromTheSite(): void
+    {
+        $driver = $this->teacher();
+        $passenger = $this->teacher();
+        $services = $this->kernel->getContainer()->get('test.service_container');
+        $notifications = $services->get(NotificationService::class);
+        $transport = $this->createMock(\Symfony\Component\Mailer\MailerInterface::class);
+        $driverEmail = $this->database->fetchOne('SELECT email FROM utilisateur WHERE id = ?', [$driver]);
+        $transport
+            ->expects(self::once())
+            ->method('send')
+            ->with(
+                self::callback(
+                    static fn(\Symfony\Component\Mime\Email $mail): bool => $mail->getTo()[0]->getAddress() ===
+                        $driverEmail,
+                ),
+            );
+        $mailer = new UniShareMailer(
+            $transport,
+            new \Psr\Log\NullLogger(),
+            $this->createStub(\Symfony\Component\Routing\Generator\UrlGeneratorInterface::class),
+            $services->get('twig'),
+            'sender@example.invalid',
+            'null://null',
+            'https://example.invalid',
+            'test',
+        );
+        $rides = new RideService(
+            new \App\Service\Persistence\OrmStore($this->kernel->getContainer()->get('doctrine')),
+            $notifications,
+            $mailer,
+        );
+        $trip = $rides->propose($driver, $this->date, 'aller', '07:15', 2);
+        $notifications->savePreferences($driver, false, true, false);
+        self::assertTrue($rides->changeReservation($passenger, $trip, true));
+        self::assertSame(0, $notifications->countUnread($driver));
+        self::assertSame(1, $notifications->countUnread($passenger));
+        $notifications->savePreferences($driver, false, false, true);
+        self::assertTrue($rides->changeReservation($passenger, $trip, false));
+        self::assertSame(0, $notifications->countUnread($driver));
+        self::assertSame(2, $notifications->countUnread($passenger));
+    }
+
     public function testOutermostLockFailuresAreRetriedAtMostThreeTimes(): void
     {
         $this->database->rollBack();

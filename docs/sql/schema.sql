@@ -23,6 +23,7 @@ CREATE TABLE `utilisateur` (
     `notifications_push` tinyint(1) NOT NULL DEFAULT 0,
     `attente_max_aller` int(11) NOT NULL DEFAULT 120,
     `attente_max_retour` int(11) NOT NULL DEFAULT 120,
+    `notifications_site` tinyint(1) NOT NULL DEFAULT 1,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_utilisateur_email` (`email`),
     CONSTRAINT `chk_utilisateur_1` CHECK (`role` in ('ROLE_ENSEIGNANT','ROLE_ADMIN')),

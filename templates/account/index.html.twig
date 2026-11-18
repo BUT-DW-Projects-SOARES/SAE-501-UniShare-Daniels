@@ -8,44 +8,6 @@
         </div>
         <div class="account-grid">
             <section class="panel">
-                <h2>Conseils de compatibilité</h2>
-                <p id="compatibility-help">
-                    Choisissez votre attente maximale conseillée pour chaque sens, de 15 à 240 minutes. Ces valeurs
-                    personnalisent vos scores et recommandations, sans bloquer une réservation, même à 0 %.
-                </p>
-                <form
-                    class="account-form"
-                    action="{{ path('unishare_account_compatibility') }}"
-                    method="post"
-                    aria-describedby="compatibility-help"
-                >
-                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_compatibility') }}">
-                    <label for="compatibility-morning">Attente maximale conseillée à l’aller (minutes)</label>
-                    <input
-                        id="compatibility-morning"
-                        name="attente_max_aller"
-                        type="number"
-                        min="15"
-                        max="240"
-                        step="1"
-                        value="{{ profile.attente_max_aller }}"
-                        required
-                    >
-                    <label for="compatibility-evening">Attente maximale conseillée au retour (minutes)</label>
-                    <input
-                        id="compatibility-evening"
-                        name="attente_max_retour"
-                        type="number"
-                        min="15"
-                        max="240"
-                        step="1"
-                        value="{{ profile.attente_max_retour }}"
-                        required
-                    >
-                    <button class="primary" type="submit">Enregistrer les conseils</button>
-                </form>
-            </section>
-            <section class="panel">
                 <h2>Profil enseignant</h2>
                 <p>
                     <strong>
@@ -99,33 +61,6 @@
                     >
                     <button class="primary" type="submit">Enregistrer le profil</button>
                 </form>
-            </section>
-            <section
-                class="panel"
-                data-web-push
-                data-push-enabled="{{ profile.notifications_push ? '1' : '0' }}"
-                data-push-key="{{ pushPublicKey }}"
-                data-push-csrf="{{ csrf_token('web_push') }}"
-                data-push-enable-url="{{ path('unishare_push', {action: 'activer'}) }}"
-                data-push-disable-url="{{ path('unishare_push', {action: 'desactiver'}) }}"
-                data-push-worker="{{ app.request.basePath }}/push-worker.js"
-                data-push-scope="{{ app.request.basePath }}/"
-            >
-                <h2>Notifications du navigateur</h2>
-                <p>
-                    Les notifications Push sont indépendantes des e-mails. Elles affichent l’action, le nom, le sens, la
-                    date et l’heure du covoiturage concerné.
-                </p>
-                <p data-push-status role="status">
-                    {{ profile.notifications_push ? 'Notifications Push activées pour votre compte.' : 'Notifications Push désactivées.' }}
-                </p>
-                <button class="primary" type="button" data-push-enable>Activer sur cet appareil</button>
-                <button class="outline" type="button" data-push-disable>Désactiver pour mon compte</button>
-                <p class="muted">
-                    HTTPS ou localhost et un navigateur compatible sont requis. La déconnexion coupe les notifications
-                    sur cet appareil et conserve les autres appareils.
-                </p>
-                <noscript>Activez JavaScript pour gérer les notifications du navigateur.</noscript>
             </section>
             <section class="panel">
                 <h2>Photo de profil</h2>
@@ -239,6 +174,44 @@
                 {% endif %}
             </section>
             <section class="panel">
+                <h2>Conseils de compatibilité</h2>
+                <p id="compatibility-help">
+                    Choisissez votre attente maximale conseillée pour chaque sens, de 15 à 240 minutes. Ces valeurs
+                    personnalisent vos scores et recommandations, sans bloquer une réservation, même à 0 %.
+                </p>
+                <form
+                    class="account-form"
+                    action="{{ path('unishare_account_compatibility') }}"
+                    method="post"
+                    aria-describedby="compatibility-help"
+                >
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_compatibility') }}">
+                    <label for="compatibility-morning">Attente maximale conseillée à l’aller (minutes)</label>
+                    <input
+                        id="compatibility-morning"
+                        name="attente_max_aller"
+                        type="number"
+                        min="15"
+                        max="240"
+                        step="1"
+                        value="{{ profile.attente_max_aller }}"
+                        required
+                    >
+                    <label for="compatibility-evening">Attente maximale conseillée au retour (minutes)</label>
+                    <input
+                        id="compatibility-evening"
+                        name="attente_max_retour"
+                        type="number"
+                        min="15"
+                        max="240"
+                        step="1"
+                        value="{{ profile.attente_max_retour }}"
+                        required
+                    >
+                    <button class="primary" type="submit">Enregistrer les conseils</button>
+                </form>
+            </section>
+            <section class="panel">
                 <h2>Adresse e-mail</h2>
                 <p>Adresse actuelle {{ profile.email }}</p>
                 <form
@@ -307,6 +280,7 @@
                     <button class="primary" type="submit">Changer mon mot de passe</button>
                 </form>
             </section>
+            {% include 'notifications/_push.html.twig' with {preferences: profile, notificationReturn: 'account'} %}
         </div>
     </section>
 {% endblock %}

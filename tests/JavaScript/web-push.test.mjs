@@ -363,3 +363,40 @@ test('service worker shows distinct detailed messages and restricts clicks to it
         }
     }
 });
+
+async function usePreferenceCheckbox() {
+    document.dispatchEvent(new window.Event('turbo:before-cache'));
+    panel().innerHTML =
+        '<p data-push-status></p><form><label><input type="checkbox" data-push-toggle>Browser</label><button type="submit">Save</button></form>';
+    const { initWebPush } = await import('../../assets/js/features/web-push.js');
+    initWebPush(new AbortController().signal);
+    await flush();
+    return panel().querySelector('[data-push-toggle]');
+}
+
+test('the notification settings checkbox activates and disables Push with no implicit permission request', async () => {
+    const toggle = await usePreferenceCheckbox();
+    assert.equal(permissions, 0);
+    toggle.click();
+    assert.equal(panel().querySelector('button[type="submit"]').disabled, true);
+    await flush();
+    assert.equal(permissions, 1);
+    assert.equal(toggle.checked, true);
+    assert.equal(panel().dataset.pushEnabled, '1');
+    assert.equal(panel().querySelector('button[type="submit"]').disabled, false);
+    toggle.click();
+    await flush();
+    assert.equal(toggle.checked, false);
+    assert.equal(panel().dataset.pushEnabled, '0');
+    assert.equal(posts.length, 2);
+});
+
+test('the notification checkbox restores the saved state when permission is denied', async () => {
+    const toggle = await usePreferenceCheckbox();
+    window.Notification.requestPermission = async () => 'denied';
+    toggle.click();
+    await flush();
+    assert.equal(toggle.checked, false);
+    assert.equal(posts.length, 0);
+    assert.equal(panel().querySelector('button[type="submit"]').disabled, false);
+});

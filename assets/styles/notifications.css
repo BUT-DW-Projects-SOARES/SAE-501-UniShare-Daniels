@@ -105,3 +105,40 @@
         max-width: 100%;
     }
 }
+
+.notification-settings > .panel,
+.notifications-page > .panel {
+    width: 100%;
+    max-width: none;
+}
+.notification-settings-card > h2,
+.notification-settings-card > p {
+    margin-block: 0 12px;
+}
+.notification-settings-card form > p {
+    margin-block: 8px;
+}
+.notification-channels,
+.notification-preference-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+}
+.notification-settings-card .check {
+    margin-block: 4px;
+    min-height: 36px;
+}
+.notification-settings-card .check input {
+    display: inline-block;
+    flex: 0 0 20px;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+}
+.notification-preference-actions {
+    gap: 8px;
+    margin-block-start: 12px;
+}
+.notification-preference-actions > button {
+    flex: 1 1 220px;
+}
