@@ -1,18 +1,18 @@
 # Modèle de données UniShare
 
 - `schema.sql` contient le schéma complet MariaDB, sans données personnelles ni secrets. Il est destiné à l’inspection et à l’import dans une base MariaDB vide.
-- `mcd_unishare.png` et `mcd_unishare.svg` présentent les treize entités et leurs cardinalités. La source Graphviz est `mcd_unishare.dot`.
-- Les dix-sept fichiers PHP dans `migrations/` sont l’historique à exécuter pour une installation ou une mise à jour avec Doctrine Migrations. Ne pas importer `schema.sql` dans une base déjà migrée.
+- `mcd_unishare.png` et `mcd_unishare.svg` présentent les quatorze entités et leurs cardinalités. La source Graphviz est `mcd_unishare.dot`.
+- Les dix-huit fichiers PHP dans `migrations/` sont l’historique à exécuter pour une installation ou une mise à jour avec Doctrine Migrations. Ne pas importer `schema.sql` dans une base déjà migrée.
 
 ### Installation et historique Doctrine
 
 Pour une installation applicative neuve, appliquer directement les migrations sur la base vide. Un import de `schema.sql` crée les tables sans initialiser leur historique Doctrine.
 
-Pour reprendre une base qui a déjà importé **ce snapshot exact**, vérifier d’abord son équivalence avec le schéma de la version `20261118050000` et disposer d’une sauvegarde. Enregistrer uniquement les migrations déjà représentées par ce snapshot, puis appliquer les suivantes.
+Pour reprendre une base qui a déjà importé **ce snapshot exact**, vérifier d’abord son équivalence avec le schéma de la version `20261118060000` et disposer d’une sauvegarde. Enregistrer uniquement les migrations déjà représentées par ce snapshot, puis appliquer les suivantes.
 
 ```sh
 php bin/console doctrine:migrations:sync-metadata-storage
-php bin/console doctrine:migrations:version --add --range-from='DoctrineMigrations\Version20261117000000' --range-to='DoctrineMigrations\Version20261118050000' --no-interaction
+php bin/console doctrine:migrations:version --add --range-from='DoctrineMigrations\Version20261117000000' --range-to='DoctrineMigrations\Version20261118060000' --no-interaction
 php bin/console doctrine:migrations:migrate --no-interaction
 ```
 
@@ -33,6 +33,7 @@ Les demandes de changement d’adresse préparées pour l’envoi conservent une
 | Utilisateur active des abonnements Push | Utilisateur 0,n ; abonnement 1,1 |
 | Abonnement possède des envois en file | Abonnement 0,n ; envoi 1,1 |
 | Notification génère des envois Push | Notification 0,n ; envoi 1,1 |
+| Notification met en file un courriel de trajet | Notification 0,1 ; courriel 1,1 |
 
 `parametre` contient les réglages globaux et n’a pas d’association utilisateur. La demande de changement d’e-mail utilise l’identifiant du compte comme identifiant partagé. Les clés étrangères sont représentées par les associations dans le MCD.
 
@@ -51,3 +52,5 @@ Les migrations 200000 à 230000 ajoutent les options du CC : `notifications_push
 `calendrier_ade.derniere_tentative_le` est préenregistré avant HTTP, pour répartir les imports malgré une erreur d'écriture ultérieure. `trajet.groupe_aller_retour` associe deux propositions sans coupler leurs réservations ni leurs annulations. `utilisateur.attente_max_aller` et `attente_max_retour` sont bornés de 15 à 240 minutes et valent 120 par défaut ; les contraintes SQL et la validation PHP concordent. Ces préférences modifient les conseils, jamais les droits de réservation.
 
 La file `jeton_finalisation` enregistre l’identifiant du jeton et l’heure UTC `cree_le` avant SMTP. Une intention a `envoye = NULL` et `disponible_le` prend l’échéance du jeton. La migration 040000 conserve les résultats historiques, avec `cree_le = NULL` pour ces lignes. Les migrations 030000 et 040000 peuvent être rejouées si Doctrine échoue après le DDL MariaDB et avant l’écriture de la version. La confirmation change `envoye` une fois en booléen et rend la tâche immédiatement due. La file ne contient ni adresse ni jeton. L’absence de clé étrangère permet de confirmer SMTP pendant un verrou sur le jeton. Après une erreur de confirmation en base, le worker reprend le résultat depuis le fichier privé `var/token-outcomes/<env>` avant le nettoyage. Il retire les tâches indéterminées à leur échéance et les tâches confirmées dont le jeton a disparu.
+
+La file `ride_mail_outbox` utilise la notification comme identifiant partagé. Elle indique le nombre de tentatives et le prochain passage, sans stocker de copie de l’adresse. Les lignes disparaissent avec leur notification ou à l’expiration du délai de 24 heures. Un résultat incertain interdit tout renvoi automatique.

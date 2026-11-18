@@ -16,13 +16,19 @@ use App\Service\Security\PasswordReset;
 use App\Service\Security\RegistrationService;
 use Psr\Log\NullLogger;
 use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Mailer\Mailer;
 use Symfony\Component\Mailer\Transport;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactory;
 use Twig\Environment;
 use Twig\Loader\FilesystemLoader;
 
-return static function (ContainerInterface $container, callable $env, Transport $transportFactory): array {
+return static function (
+    ContainerInterface $container,
+    callable $env,
+    Transport $transportFactory,
+    ?EventDispatcherInterface $dispatcher = null,
+): array {
     $orm = new OrmStore($container->get('doctrine'));
     $projectDirectory = $container->getParameter('kernel.project_dir');
     $publicUrl = $env('APP_PUBLIC_URL');
@@ -43,6 +49,7 @@ return static function (ContainerInterface $container, callable $env, Transport 
         $container->getParameter('kernel.environment'),
         $settings,
         $projectDirectory,
+        $dispatcher,
     );
     $hashers = new PasswordHasherFactory([User::class => ['algorithm' => 'auto']]);
     $pushConfiguration = new PushConfiguration(

@@ -4,6 +4,7 @@ namespace App\Service\Admin;
 
 use App\Service\Covoiturage\RideService;
 use App\Service\Notification\NotificationService;
+use App\Service\Notification\RideMailQueue;
 use App\Service\Notification\UniShareMailer;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\RetryableException;
@@ -14,13 +15,16 @@ final class AdminTripService
 {
     private const PAGE_SIZE = 50;
     private readonly Connection $connection;
+    private readonly ?RideMailQueue $rideMail;
 
     public function __construct(
         private readonly OrmStore $orm,
         private readonly NotificationService $notifications,
-        private readonly ?UniShareMailer $mail = null,
+        ?UniShareMailer $mail = null,
+        ?RideMailQueue $rideMail = null,
     ) {
         $this->connection = $orm->connection();
+        $this->rideMail = $rideMail ?? ($mail === null ? null : new RideMailQueue($orm, $mail));
     }
 
     public function trips(string $date, string $direction, string $status, int $page): array
@@ -136,11 +140,17 @@ final class AdminTripService
                     $date->format('d/m/Y'),
                     substr($trip['heure_depart'], 0, 5),
                 );
+                $emails = [];
                 foreach ($recipients as $recipient) {
-                    $this->notifications->publish($recipient, 'trajet_annule', $message);
+                    $emails[] = $this->notifications->publish(
+                        $recipient,
+                        'trajet_annule',
+                        $message,
+                        sendEmail: $this->rideMail !== null,
+                    );
                 }
 
-                return [$recipients, $message];
+                return $emails;
             });
         } catch (RetryableException $error) {
             throw new AdminOperationException('Le trajet est momentanément occupé. Réessayez.', 0, $error);
@@ -149,8 +159,7 @@ final class AdminTripService
             return false;
         }
 
-        [$recipients, $message] = $result;
-        $this->sendParticipants($recipients, $message);
+        $this->rideMail?->deliverCommitted($result);
 
         return true;
     }
@@ -282,13 +291,19 @@ final class AdminTripService
                 $time,
                 $capacity,
             );
+            $emails = [];
             foreach ($recipients as $userId) {
-                $this->notifications->publish($userId, 'trajet_modifie', $message);
+                $emails[] = $this->notifications->publish(
+                    $userId,
+                    'trajet_modifie',
+                    $message,
+                    sendEmail: $this->rideMail !== null,
+                );
             }
 
-            return [$recipients, $message];
+            return $emails;
         });
-        $this->sendParticipants($result[0], $result[1]);
+        $this->rideMail?->deliverCommitted($result);
     }
 
     public function deleteTrip(int $id): void
@@ -301,24 +316,6 @@ final class AdminTripService
             $this->orm->delete('reservation', ['trajet_id' => $id]);
             $this->orm->delete('trajet', ['id' => $id]);
         });
-    }
-
-    private function sendParticipants(array $recipients, string $message): void
-    {
-        if ($this->mail === null) {
-            return;
-        }
-        foreach (array_unique($recipients) as $recipient) {
-            $user = $this->orm->one('utilisateur', ['id' => $recipient]);
-            if (
-                $user !== null &&
-                $user['email_verifie_le'] !== null &&
-                $user['notifications_email'] &&
-                $user['suspendu_le'] === null
-            ) {
-                $this->mail->send($user['email'], 'Votre covoiturage UniShare', $message);
-            }
-        }
     }
 
     private function paginate(\Doctrine\DBAL\Query\QueryBuilder $builder, int $page): array

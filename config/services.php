@@ -16,6 +16,7 @@ return static function (ContainerConfigurator $container): void {
     $services->set(App\Command\PurgePresenceCommand::class);
     $services->set(App\Command\PushKeysCommand::class);
     $services->set(App\Command\PushSendCommand::class);
+    $services->set(App\Command\SendRideMailsCommand::class);
     $services->set(App\Command\SyncCalendarsCommand::class);
     $services->set(App\Command\FinalizeAccountTokensCommand::class);
     $services

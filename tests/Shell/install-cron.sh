@@ -5,12 +5,12 @@ project="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 fixture="$(mktemp -d "${TMPDIR:-/tmp}/unishare-cron-test.XXXXXXXX")"
 app="$fixture/app-sae501-unishare"
 cleanup() {
-    rm -f -- "$fixture/bin/crontab" "$fixture/bin/php" "$fixture/state" "$fixture/expected" "$app/deploy/install-cron.sh" "$app/deploy/cron-log.sh" "$app/deploy/token-finalization-cron.sh" "$app/var/crontab-before-unishare.latest" "$app/var/push.log" "$app/var/ade-sync.log" "$app/var/token-finalization.log"
+    rm -f -- "$fixture/bin/crontab" "$fixture/bin/php" "$fixture/state" "$fixture/expected" "$app/deploy/install-cron.sh" "$app/deploy/cron-log.sh" "$app/deploy/token-finalization-cron.sh" "$app/deploy/ride-mail-cron.sh" "$app/var/crontab-before-unishare.latest" "$app/var/push.log" "$app/var/ade-sync.log" "$app/var/token-finalization.log" "$app/var/ride-mails.log"
     rmdir -- "$app/deploy" "$app/var" "$app" "$fixture/bin" "$fixture"
 }
 trap cleanup EXIT
 mkdir -p -- "$fixture/bin" "$app/deploy" "$app/var"
-cp -- "$project/deploy/install-cron.sh" "$project/deploy/cron-log.sh" "$project/deploy/token-finalization-cron.sh" "$app/deploy/"
+cp -- "$project/deploy/install-cron.sh" "$project/deploy/cron-log.sh" "$project/deploy/token-finalization-cron.sh" "$project/deploy/ride-mail-cron.sh" "$app/deploy/"
 cat >"$fixture/bin/crontab" <<'SH'
 #!/usr/bin/env bash
 set -eu
@@ -33,8 +33,11 @@ cat >"$fixture/bin/php" <<'SH'
 set -eu
 test "$APP_ENV" = prod
 test "$APP_DEBUG" = 0
-test "$*" = 'bin/console app:finalize-account-tokens --no-interaction'
-printf 'Commande de reprise exécutée.\n'
+case "$*" in
+    'bin/console app:finalize-account-tokens --no-interaction') printf 'Commande de reprise exécutée.\n' ;;
+    'bin/console app:ride-mails:send --no-interaction') printf 'Relance des courriels exécutée.\n' ;;
+    *) exit 1 ;;
+esac
 SH
 chmod +x "$fixture/bin/crontab" "$fixture/bin/php"
 export PATH="$fixture/bin:$PATH" CRON_STATE="$fixture/state"
@@ -56,6 +59,14 @@ case "$entry" in
 esac
 bash -c "$(cut -d ' ' -f6- <<< "$entry")"
 grep -Fxq 'Commande de reprise exécutée.' "$app/var/token-finalization.log"
+test "$(grep -Fc '# unishare-ride-mail-send' "$CRON_STATE")" = 1
+entry="$(grep -F '# unishare-ride-mail-send' "$CRON_STATE")"
+case "$entry" in
+    '* * * * * '*) ;;
+    *) exit 1 ;;
+esac
+bash -c "$(cut -d ' ' -f6- <<< "$entry")"
+grep -Fxq 'Relance des courriels exécutée.' "$app/var/ride-mails.log"
 grep -F '# unishare-ade-sync' "$CRON_STATE" | grep -Fq '*/5 * * * *'
 if CRON_DENY=1 bash "$app/deploy/install-cron.sh"; then
     printf 'Une lecture refusée ne doit jamais remplacer les tâches.\n' >&2
@@ -64,5 +75,5 @@ fi
 cmp -- "$CRON_STATE" "$fixture/expected"
 rm -- "$CRON_STATE"
 bash "$app/deploy/install-cron.sh"
-test "$(wc -l < "$CRON_STATE")" = 5
+test "$(wc -l < "$CRON_STATE")" = 6
 printf 'Planification : conservation, idempotence, refus et premier lancement vérifiés.\n'

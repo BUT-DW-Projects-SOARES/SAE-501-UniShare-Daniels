@@ -31,7 +31,7 @@ L’import iCal ADE conserve chaque bloc de cours et regroupe la présence par d
 - **Courriel et déploiement** · Symfony Mailer avec SMTP, GitLab CI et déploiement SSH vers Plesk.
 - **Tests** · PHPUnit pour les tests unitaires et d’intégration, dont les tests d’insertion en base.
 
-Doctrine ORM mappe les treize tables et assure les lectures et écritures métier. DBAL conserve les agrégats, recherches spécialisées et verrous sur la même connexion transactionnelle. Symfony Security vérifie les comptes et les habilitations. Les migrations servent de référence à `docs/sql/schema.sql`.
+Doctrine ORM mappe les quatorze tables et assure les lectures et écritures métier. DBAL conserve les agrégats, recherches spécialisées et verrous sur la même connexion transactionnelle. Symfony Security vérifie les comptes et les habilitations. Les migrations servent de référence à `docs/sql/schema.sql`.
 
 La structure reprend Gestion de projets : entités et repositories Doctrine, services administratifs spécialisés derrière la façade `AdminData`, transport Mailer Symfony configurable, purge périodique et contrôleurs Stimulus. UX Turbo assure la navigation et Bootstrap 5 fournit les toasts. Les versions sont verrouillées par Composer et l’importmap ; les dépendances frontend sont installées et compilées localement, sans nouveau CDN à l’exécution. Les styles IUT restent prioritaires après Bootstrap.
 
@@ -111,7 +111,7 @@ Ouvrir [le calendrier local](http://127.0.0.1:8000/calendrier). Depuis un autre 
 | `php tests/environment.php` | Vérifier les variables utilisées dans la configuration et les attributs PHP |
 | `php tests/smoke.php` | Vérifier les routes publiques, la recherche et l’accès au calendrier |
 | `php bin/console lint:container` | Vérifier les injections de services |
-| `php bin/console doctrine:schema:validate --env=test` | Vérifier les treize mappings et leur conformité au schéma de test |
+| `php bin/console doctrine:schema:validate --env=test` | Vérifier les quatorze mappings et leur conformité au schéma de test |
 | `npm run format:check` | Vérifier le formatage PHP, Twig, JavaScript et CSS |
 | `npm run test:javascript` | Vérifier les toasts Bootstrap et leur cycle de vie |
 
@@ -163,15 +163,17 @@ Pour chaque jour et chaque enseignant, la première heure de cours et la derniè
 
 L’aller compare les premiers cours, le retour les derniers. Mon compte permet de choisir une attente maximale conseillée séparée pour chaque sens, de 15 à 240 minutes (120 par défaut). Pour le rapport écart / attente conseillée de 0, 0,125, 0,25, 0,5, 0,75 et 1, le barème donne respectivement 100, 95, 85, 65, 35 et 0 %. Entre ces points, le score est interpolé linéairement puis arrondi à l’entier ; au-delà de la tolérance, il reste à 0. Les écarts réels restent inchangés. Ces préférences personnalisent uniquement les conseils du compte connecté et ne bloquent jamais les réservations. Le score global affiché est la moyenne des deux. Les propositions sont triées par score décroissant du sens concerné ; les collègues sont triés par score global. Une proposition disponible est recommandée pour chaque sens tant que ce sens n’est pas déjà réservé. Les cartes des trajets rejoints et leurs conducteurs sont signalés dans le calendrier. Les écarts apparaissent en minutes et en hachures sous la frise ; ils ne bloquent pas une réservation. Sans présence personnelle ce jour-là, aucun score n’est inventé. Les tests couvrent notamment les horaires identiques, les écarts et les bornes 0 et 100.
 
-Les treize entités Doctrine suivent le schéma validé et les dix-sept migrations versionnées. `OrmStore` adapte les entités aux tableaux des services et de Twig, le DTO de sécurité restant indépendant. Les dates UTC utilisent un type explicite ; les dates civiles et heures de trajet conservent leur représentation locale. Les transactions utilisent la connexion DBAL du manager, avec trois tentatives de verrouillage uniquement hors transaction imbriquée. Les erreurs de flush réinitialisent le manager avant une nouvelle opération. Les upserts et mutations en masse utilisent des requêtes atomiques spécialisées ; les imports de cours sont enregistrés par lots de 100. La projection de sécurité ne charge pas les photos.
+Les quatorze entités Doctrine suivent le schéma validé et les dix-huit migrations versionnées. `OrmStore` adapte les entités aux tableaux des services et de Twig, le DTO de sécurité restant indépendant. Les dates UTC utilisent un type explicite ; les dates civiles et heures de trajet conservent leur représentation locale. Les transactions utilisent la connexion DBAL du manager, avec trois tentatives de verrouillage uniquement hors transaction imbriquée. Les erreurs de flush réinitialisent le manager avant une nouvelle opération. Les upserts et mutations en masse utilisent des requêtes atomiques spécialisées ; les imports de cours sont enregistrés par lots de 100. La projection de sécurité ne charge pas les photos.
 
 ## CI GitLab et Plesk
 
 La CI contrôle la configuration Composer, le démarrage de Symfony, les routes de test, le transport mail de test et la syntaxe JavaScript. Elle tourne sur les merge requests et la branche par défaut.
 
-Le job synchronise d’abord le commit par rsync dans un répertoire temporaire privé hors docroot sur Plesk. En SSH, le code préparé charge une copie privée de l’environnement serveur et utilise ses propres dépendances et son propre cache Symfony. `deploy/check-database.php` vérifie la base avant d’appliquer les migrations. La préparation installe l’importmap, compile les ressources et vérifie le rendu Symfony avant la publication. Un échec de préparation bloque la copie vers `app-sae501-unishare`. Le job supprime le répertoire temporaire et préserve les fichiers d’environnement de l’application active.
+Le job transfère le commit par rsync dans un répertoire privé hors docroot sur Plesk. Le serveur prépare les dépendances et le cache avec une copie privée de l’environnement. Il compile les ressources et vérifie la base cible avant d’appliquer les migrations et de contrôler le rendu Symfony.
 
-Après la préparation, le job synchronise le code actif puis exécute `deploy/deploy.sh`. Le script installe les dépendances, compile les assets et conserve le contrôle des migrations pour une relance manuelle. Il publie le docroot `httpdocs/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1`, vérifie en HTTP la recherche et sa feuille de style et enregistre la révision dans `.deployed-sha`. Le journal CI indique si la préparation a abouti. Le script serveur journalise ses étapes dans `app-sae501-unishare/deploy.log`. Un échec après la préparation peut survenir après l’application des migrations ou la copie du code actif.
+Avant d’activer la nouvelle version, la publication prend un verrou serveur et sauvegarde l’état nécessaire au retour arrière. Elle active ensuite le code, le cache et les ressources, publie le docroot, vérifie par HTTP que la recherche et sa feuille de style proviennent de la publication en cours, puis installe les tâches planifiées et écrit le SHA dans `.deployed-sha`.
+
+Si l’activation échoue, le serveur restaure la version précédente, son docroot, le marqueur et les tâches UniShare. L’environnement, les données persistantes sous `var/` et les tâches des autres applications sont préservés. Le job reste en échec même lorsque la restauration réussit. En cas d’interruption brutale du serveur ou d’échec de la restauration, le journal indique l’état et la copie privée sert à la récupération. Si la connexion SSH ne revient pas, un transfert interrompu peut rester dans un répertoire privé de préparation. Les migrations déjà appliquées restent en base. Les mises à jour doivent donc rester compatibles avec la version précédente.
 
 Configurer dans le **dépôt principal UniShare** :
 
@@ -184,7 +186,7 @@ Le déploiement se lance après les tests sur la branche par défaut du dépôt 
 
 Le [modèle de données](docs/sql/README.md) décrit le MCD, le schéma SQL et les migrations.
 
-Les essais réels de production sont facultatifs et distincts de PHPUnit. Ils s’activent uniquement sur le Main avec les variables de pipeline `UNISHARE_PROD_QA=1`, `UNISHARE_PROD_QA_RESET=keep-demo`, `UNISHARE_PROD_QA_EMAIL` et `UNISHARE_PROD_QA_ADE_URL`. Le contrôle CLI vérifie la base cible, sauvegarde son état dans `var/` hors du docroot, utilise des comptes temporaires et teste les formulaires HTTPS avec le SMTP réel. Le nettoyage final vide les données métier, conserve les trois comptes démo et restaure les réglages sauvegardés. Les mots de passe et liens de confirmation ne sont pas affichés dans le journal CI. Un déploiement ordinaire ne lance pas ces essais.
+Les essais réels de production sont facultatifs et distincts de PHPUnit. Le job séparé `production:qa` dépend du déploiement réussi. Il prend le verrou de publication sur Plesk et vérifie le SHA actif avant de commencer. Ils s’activent uniquement sur le Main avec les variables de pipeline `UNISHARE_PROD_QA=1`, `UNISHARE_PROD_QA_RESET=keep-demo`, `UNISHARE_PROD_QA_EMAIL` et `UNISHARE_PROD_QA_ADE_URL`. Le contrôle CLI vérifie la base cible, sauvegarde son état dans `var/` hors du docroot, utilise des comptes temporaires et teste les formulaires HTTPS avec le SMTP réel. Le nettoyage final vide les données métier, conserve les trois comptes démo et restaure les réglages sauvegardés. Les mots de passe et liens de confirmation ne sont pas affichés dans le journal CI. Un déploiement ordinaire ne lance pas ces essais.
 
 ```sh
 composer validate --strict
@@ -261,7 +263,7 @@ Pour un changement d’adresse, l’empreinte et la nouvelle adresse sont enregi
 
 Simulation locale sur la base de test : `php bin/console app:purge-comptes-non-valides --env=test --dry-run`. La même sélection est utilisée pour la suppression sans `--dry-run` : compte enseignant non vérifié, non approuvé, non suspendu, non anonymisé, avec au moins un jeton de validation et tous les jetons de validation expirés. Les jetons remplacés n’empêchent pas la purge après expiration. Les comptes démo, sans jeton, avec un jeton récent ou de réinitialisation, et toute relation métier (calendrier, trajet, réservation, notification comme destinataire ou acteur, changement d’adresse) sont conservés. Les comptes puis leurs jetons sont verrouillés et recontrôlés avant suppression.
 
-Le déploiement installe cinq tâches via `deploy/install-cron.sh` avec le même exécutable PHP. Il conserve les autres tâches de l’utilisateur et sauvegarde le crontab précédent dans `var/`. Un échec de lecture du crontab bloque l’installation. `bash tests/Shell/install-cron.sh` vérifie la conservation, l’idempotence et le refus d’accès avec un crontab factice.
+Le déploiement installe six tâches via `deploy/install-cron.sh` avec le même exécutable PHP. Il conserve les autres tâches de l’utilisateur et sauvegarde le crontab précédent dans `var/`. Un échec de lecture du crontab bloque l’installation. `bash tests/Shell/install-cron.sh` vérifie la conservation, l’idempotence et le refus d’accès avec un crontab factice.
 
 | Tâche | Fréquence | Journal privé |
 | --- | --- | --- |
@@ -270,6 +272,13 @@ Le déploiement installe cinq tâches via `deploy/install-cron.sh` avec le même
 | Envoi Push | Toutes les minutes | `var/push.log` |
 | Synchronisation ADE | Toutes les cinq minutes | `var/ade-sync.log` |
 | Finalisation des liens de compte | Toutes les minutes | `var/token-finalization.log` |
+| Relance des courriels de covoiturage | Toutes les minutes | `var/ride-mails.log` |
+
+## Relance des courriels de covoiturage
+
+La notification et son envoi sont mis en file dans la même transaction que l’action métier. L’envoi immédiat et les relances passent après le commit. Chaque tentative vérifie de nouveau le compte, l’adresse et la préférence e-mail. Les adresses de démonstration sont ignorées.
+
+La tâche `app:ride-mails:send` tourne chaque minute et traite au maximum 20 courriels par passage. Après un refus SMTP temporaire confirmé, elle programme un nouvel essai après 1, 2, 4 puis 8 minutes, pour cinq tentatives au total. Les courriels relancés indiquent quand l’action a eu lieu, car un changement ultérieur peut être reçu avant eux. Elle ne relance pas un refus définitif ni un résultat SMTP incertain. Un envoi interrompu en cours de remise devient incertain afin d’éviter un doublon. La file expire à 24 heures et ne contient pas d’adresse e-mail. Le journal privé indique seulement les compteurs et tourne à 1 Mio. Le nettoyage administratif de toutes les notifications efface aussi les envois encore en file. Vider son historique personnel conserve les autres canaux.
 
 ## Présence facultative à l’IUT ou à Rotonde P+R
 

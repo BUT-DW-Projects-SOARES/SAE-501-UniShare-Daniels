@@ -2,6 +2,7 @@
 
 namespace App\Service\Notification;
 
+use App\Security\User;
 use Doctrine\DBAL\Connection;
 use App\Service\Persistence\OrmStore;
 
@@ -15,23 +16,53 @@ final class NotificationService
         $this->connection = $orm->connection();
     }
 
-    public function publish(int $userId, string $type, string $message, ?int $actorId = null): void
-    {
-        $this->orm->transactional(function () use ($userId, $type, $message, $actorId): void {
-            $site = (bool) $this->connection->fetchOne(
-                'SELECT notifications_site FROM utilisateur WHERE id = ? FOR UPDATE',
+    public function publish(
+        int $userId,
+        string $type,
+        string $message,
+        ?int $actorId = null,
+        bool $sendEmail = false,
+        string $sitePrefix = '',
+    ): ?int {
+        return $this->orm->transactional(function () use (
+            $userId,
+            $type,
+            $message,
+            $actorId,
+            $sendEmail,
+            $sitePrefix,
+        ): ?int {
+            $user = $this->connection->fetchAssociative(
+                'SELECT notifications_site, email, (notifications_email = 1 AND ' .
+                    PushService::ACTIVE .
+                    ') AS eligible_mail FROM utilisateur WHERE id = ? FOR UPDATE',
                 [$userId],
             );
             $notification = $this->orm->insert('notification', [
                 'utilisateur_id' => $userId,
                 'type' => $type,
-                'contenu' => $message,
+                'contenu' => $sitePrefix . $message,
                 'acteur_id' => $actorId,
                 'cree_le' => gmdate('Y-m-d H:i:s'),
                 // Le canal du site reste indépendant des Push et de la trace administrative.
-                'masquee_le' => $site ? null : gmdate('Y-m-d H:i:s'),
+                'masquee_le' => $user['notifications_site'] ?? false ? null : gmdate('Y-m-d H:i:s'),
             ]);
-            $this->push->enqueue($userId, $notification->getId());
+            $id = $notification->getId();
+            $this->push->enqueue($userId, $id);
+            if (
+                !$sendEmail ||
+                !($user['eligible_mail'] ?? false) ||
+                User::isDemoAddress(mb_strtolower(trim($user['email'])))
+            ) {
+                return null;
+            }
+            $this->connection->executeStatement(
+                "INSERT INTO ride_mail_outbox (notification_id, etat, debut_contenu, disponible_le, cree_le)
+                 VALUES (?, 'en_attente', ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())",
+                [$id, mb_strlen($sitePrefix)],
+            );
+
+            return $id;
         });
     }
 
@@ -71,7 +102,19 @@ final class NotificationService
             if ($disableAll) {
                 $this->push->disable($userId);
             }
+            if (!$email || $disableAll) {
+                $this->discardPendingRideMail($userId);
+            }
         });
+    }
+
+    public function discardPendingRideMail(int $userId): void
+    {
+        $this->connection->executeStatement(
+            "DELETE m FROM ride_mail_outbox m JOIN notification n ON n.id = m.notification_id
+             WHERE n.utilisateur_id = ? AND m.etat <> 'incertain'",
+            [$userId],
+        );
     }
 
     /** @return list<array<string, mixed>> */

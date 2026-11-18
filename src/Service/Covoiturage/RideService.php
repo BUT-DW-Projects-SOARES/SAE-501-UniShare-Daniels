@@ -9,20 +9,24 @@ use App\Service\Persistence\OrmStore;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Exception\RetryableException;
 use App\Service\Notification\NotificationService;
+use App\Service\Notification\RideMailQueue;
 use App\Service\Notification\UniShareMailer;
 
 /** Verrouille trajets et utilisateurs pour protéger les places et les engagements par sens. */
 final class RideService
 {
     private readonly Connection $database;
+    private readonly RideMailQueue $rideMail;
 
     public function __construct(
         private readonly OrmStore $orm,
         private readonly NotificationService $notifications,
-        private readonly UniShareMailer $mailer,
+        UniShareMailer $mailer,
         private readonly ?\Closure $clock = null,
+        ?RideMailQueue $rideMail = null,
     ) {
         $this->database = $orm->connection();
+        $this->rideMail = $rideMail ?? new RideMailQueue($orm, $mailer);
     }
 
     /** @return array<int, array<string, mixed>> Présences indexées par compte, avec horaires en minutes locales. */
@@ -416,25 +420,28 @@ final class RideService
                 $trip['date_locale'],
                 substr($trip['heure_depart'], 0, 5),
             );
-            $this->notifications->publish(
+            $driverMail = $this->notifications->publish(
                 (int) $trip['conducteur_id'],
                 $join ? 'reservation' : 'reservation_annulee',
                 $message,
                 $userId,
+                sendEmail: true,
             );
-            $this->notifications->publish(
+            $passengerMail = $this->notifications->publish(
                 $userId,
                 $join ? 'reservation' : 'reservation_annulee',
-                $join ? 'Votre place est réservée. ' . $message : 'Votre réservation a été annulée. ' . $message,
+                $message,
                 $userId,
+                sendEmail: true,
+                sitePrefix: $join ? 'Votre place est réservée. ' : 'Votre réservation a été annulée. ',
             );
 
-            return [[(int) $trip['conducteur_id'], $userId], $message];
+            return [$driverMail, $passengerMail];
         });
         if ($result === null) {
             return false;
         }
-        $this->send($result[0], $result[1]);
+        $this->rideMail->deliverCommitted($result);
 
         return true;
     }
@@ -484,16 +491,23 @@ final class RideService
                 $trip['date_locale'],
                 substr($trip['heure_depart'], 0, 5),
             );
+            $emails = [];
             foreach ($recipients as $recipient) {
-                $this->notifications->publish($recipient, 'trajet_annule', $message, $userId);
+                $emails[] = $this->notifications->publish(
+                    $recipient,
+                    'trajet_annule',
+                    $message,
+                    $userId,
+                    sendEmail: true,
+                );
             }
 
-            return [$recipients, $message];
+            return $emails;
         });
         if ($result === null) {
             return false;
         }
-        $this->send($result[0], $result[1]);
+        $this->rideMail->deliverCommitted($result);
 
         return true;
     }
@@ -524,21 +538,6 @@ final class RideService
                 if ($nested || $attempt >= 3) {
                     throw $error;
                 }
-            }
-        }
-    }
-
-    private function send(array $recipients, string $message): void
-    {
-        foreach (array_unique($recipients) as $id) {
-            $user = $this->orm->one('utilisateur', ['id' => $id]);
-            if (
-                $user !== null &&
-                $user['notifications_email'] &&
-                $user['email_verifie_le'] !== null &&
-                $user['suspendu_le'] === null
-            ) {
-                $this->mailer->send($user['email'], 'Votre covoiturage UniShare', $message);
             }
         }
     }

@@ -435,7 +435,7 @@ final class AdminDataTest extends TestCase
         }
     }
 
-    public function testAccountCancellationDetailsReachEnabledChannelsAndKeepRecipientPreferences(): void
+    public function testAccountCancellationQueuesEnabledChannelsAndKeepsRecipientPreferences(): void
     {
         $services = $this->kernel->getContainer()->get('test.service_container');
         foreach (['suspendre' => 'suspension', 'anonymiser' => 'suppression'] as $action => $reason) {
@@ -468,18 +468,8 @@ final class AdminDataTest extends TestCase
                         ['id' => $trip],
                     );
                     $this->insertBooking($trip, $drives ? $recipient : $target);
-                    $messages = [];
                     $transport = $this->createMock(\Symfony\Component\Mailer\MailerInterface::class);
-                    $transport
-                        ->method('send')
-                        ->willReturnCallback(function (\Symfony\Component\Mime\Email $mail) use (&$messages): void {
-                            self::assertSame(
-                                1,
-                                $this->connection->getTransactionNestingLevel(),
-                                'Mail follows the business transaction.',
-                            );
-                            $messages[] = $mail;
-                        });
+                    $transport->expects(self::never())->method('send');
                     $mailer = new \App\Service\Notification\UniShareMailer(
                         $transport,
                         new \Psr\Log\NullLogger(),
@@ -513,14 +503,11 @@ final class AdminDataTest extends TestCase
                         self::assertStringContainsString($detail, $notification['contenu']);
                     }
                     self::assertSame((bool) $site, $notification['masquee_le'] === null);
-                    self::assertCount($email, $messages);
-                    if ($email) {
-                        self::assertStringContainsString($notification['contenu'], $messages[0]->getTextBody());
-                        self::assertSame(
-                            $this->connection->fetchOne('SELECT email FROM utilisateur WHERE id = ?', [$recipient]),
-                            $messages[0]->getTo()[0]->getAddress(),
-                        );
-                    }
+                    $mail = $this->connection->fetchAssociative(
+                        'SELECT etat, tentatives FROM ride_mail_outbox WHERE notification_id = ?',
+                        [$notification['id']],
+                    );
+                    self::assertSame($email ? ['etat' => 'en_attente', 'tentatives' => 0] : false, $mail);
                     self::assertSame(
                         $push,
                         (int) $this->connection->fetchOne(

@@ -2,14 +2,21 @@
 
 namespace App\Tests\Functional\Covoiturage;
 
+use App\Command\SendRideMailsCommand;
 use App\Kernel;
 use App\Security\User;
 use App\Service\Covoiturage\RideService;
 use App\Service\Notification\NotificationService;
+use App\Service\Notification\RideMailQueue;
 use App\Service\Notification\UniShareMailer;
+use App\Service\Persistence\OrmStore;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
+use Symfony\Component\Mime\Email;
 
 final class RideTest extends TestCase
 {
@@ -92,15 +99,28 @@ final class RideTest extends TestCase
         $notifications = $services->get(NotificationService::class);
         $transport = $this->createMock(\Symfony\Component\Mailer\MailerInterface::class);
         $driverEmail = $this->database->fetchOne('SELECT email FROM utilisateur WHERE id = ?', [$driver]);
+        $observer = DriverManager::getConnection($this->database->getParams());
+        $trip = 0;
+        $attempts = [];
         $transport
-            ->expects(self::once())
+            ->expects(self::exactly(2))
             ->method('send')
-            ->with(
-                self::callback(
-                    static fn(\Symfony\Component\Mime\Email $mail): bool => $mail->getTo()[0]->getAddress() ===
-                        $driverEmail,
-                ),
-            );
+            ->willReturnCallback(function (Email $mail) use ($observer, &$attempts, &$trip, $driver): void {
+                $attempts[] = [
+                    'address' => $mail->getTo()[0]->getAddress(),
+                    'is_retry' => str_contains($mail->getTextBody(), 'Action enregistrée le '),
+                    'transaction' => $this->database->isTransactionActive(),
+                    'reservation' => $observer->fetchOne('SELECT statut FROM reservation WHERE trajet_id = ?', [$trip]),
+                    'status' => $observer->fetchOne(
+                        'SELECT m.etat FROM ride_mail_outbox m JOIN notification n ON n.id = m.notification_id
+                         WHERE n.utilisateur_id = ?',
+                        [$driver],
+                    ),
+                ];
+                if (count($attempts) === 1) {
+                    throw new UnexpectedResponseException('Temporary SMTP refusal', 451);
+                }
+            });
         $mailer = new UniShareMailer(
             $transport,
             new \Psr\Log\NullLogger(),
@@ -111,20 +131,60 @@ final class RideTest extends TestCase
             'https://example.invalid',
             'test',
         );
-        $rides = new RideService(
-            new \App\Service\Persistence\OrmStore($this->kernel->getContainer()->get('doctrine')),
-            $notifications,
-            $mailer,
-        );
+        $orm = new OrmStore($this->kernel->getContainer()->get('doctrine'));
+        $rides = new RideService($orm, $notifications, $mailer);
         $trip = $rides->propose($driver, $this->date, 'aller', '07:15', 2);
         $notifications->savePreferences($driver, false, true, false);
-        self::assertTrue($rides->changeReservation($passenger, $trip, true));
-        self::assertSame(0, $notifications->countUnread($driver));
-        self::assertSame(1, $notifications->countUnread($passenger));
-        $notifications->savePreferences($driver, false, false, true);
-        self::assertTrue($rides->changeReservation($passenger, $trip, false));
-        self::assertSame(0, $notifications->countUnread($driver));
-        self::assertSame(2, $notifications->countUnread($passenger));
+        $this->database->commit();
+        try {
+            self::assertTrue($rides->changeReservation($passenger, $trip, true));
+            self::assertCount(1, $attempts);
+            self::assertSame(0, $notifications->countUnread($driver));
+            self::assertSame(1, $notifications->countUnread($passenger));
+            $queued = $this->database->fetchAssociative(
+                'SELECT m.notification_id, m.etat, m.tentatives, disponible_le > UTC_TIMESTAMP() AS future
+                 FROM ride_mail_outbox m JOIN notification n ON n.id = m.notification_id WHERE n.utilisateur_id = ?',
+                [$driver],
+            );
+            self::assertSame('en_attente', $queued['etat']);
+            self::assertSame(1, (int) $queued['tentatives']);
+            self::assertSame(1, (int) $queued['future']);
+
+            $command = new CommandTester(new SendRideMailsCommand(new RideMailQueue($orm, $mailer)));
+            self::assertSame(0, $command->execute([]));
+            self::assertCount(1, $attempts);
+            $this->database->update(
+                'ride_mail_outbox',
+                ['disponible_le' => '2020-01-01 00:00:00'],
+                ['notification_id' => $queued['notification_id']],
+            );
+            self::assertSame(0, $command->execute([]));
+            self::assertStringContainsString('envoyés=1', $command->getDisplay());
+            $observed = [
+                'address' => $driverEmail,
+                'is_retry' => false,
+                'transaction' => false,
+                'reservation' => 'active',
+                'status' => 'en_cours',
+            ];
+            self::assertSame([$observed, array_replace($observed, ['is_retry' => true])], $attempts);
+            self::assertFalse(
+                $this->database->fetchOne('SELECT notification_id FROM ride_mail_outbox WHERE notification_id = ?', [
+                    $queued['notification_id'],
+                ]),
+            );
+
+            $notifications->savePreferences($driver, false, false, true);
+            self::assertTrue($rides->changeReservation($passenger, $trip, false));
+            self::assertSame(0, $notifications->countUnread($driver));
+            self::assertSame(2, $notifications->countUnread($passenger));
+        } finally {
+            $observer->close();
+            $this->database->delete('reservation', ['trajet_id' => $trip]);
+            $this->database->delete('trajet', ['id' => $trip]);
+            $this->database->delete('utilisateur', ['id' => $driver]);
+            $this->database->delete('utilisateur', ['id' => $passenger]);
+        }
     }
 
     public function testJoinedPresenceRowsReplaceRecommendationsWithoutChangingTheTimeline(): void

@@ -5,7 +5,7 @@ umask 077
 unishare_cron_log() {
     local unishare_log_path="$1"
     case "$unishare_log_path" in
-        "$APP_DIR/var/push.log"|"$APP_DIR/var/ade-sync.log"|"$APP_DIR/var/token-finalization.log") ;;
+        "$APP_DIR/var/push.log"|"$APP_DIR/var/ade-sync.log"|"$APP_DIR/var/token-finalization.log"|"$APP_DIR/var/ride-mails.log") ;;
         *) return 2 ;;
     esac
     if [ -f "$unishare_log_path" ]; then

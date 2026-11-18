@@ -4,6 +4,7 @@ namespace App\Tests\Unit\Notification;
 
 use App\Service\Admin\AdminSettings;
 use App\Service\Notification\MailTransportConfigurationException;
+use App\Service\Notification\MailDeliveryOutcome;
 use App\Service\Notification\UniShareMailer;
 use App\Service\Persistence\OrmStore;
 use Doctrine\DBAL\Exception as DatabaseException;
@@ -12,9 +13,13 @@ use Doctrine\Persistence\ManagerRegistry;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\Mailer\Envelope;
+use Symfony\Component\Mailer\Event\SentMessageEvent;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Symfony\Component\Mailer\MailerInterface;
+use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\Exception\RuntimeException as MimeRuntimeException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
@@ -172,6 +177,36 @@ final class UniShareMailerTest extends TestCase
         self::assertFalse($missingLogo->send('recipient@example.invalid', 'Test', 'Message'));
     }
 
+    public function testSmtpFailureAfterConfirmedHandoffNeverSchedulesAnotherDelivery(): void
+    {
+        $dispatcher = new EventDispatcher();
+        foreach ([true, false] as $accepted) {
+            $transport = $this->createMock(MailerInterface::class);
+            $transport
+                ->expects(self::once())
+                ->method('send')
+                ->willReturnCallback(static function (Email $mail) use ($dispatcher, $accepted): never {
+                    $sent = clone $mail;
+                    if (!$accepted) {
+                        $sent->getHeaders()->remove('Message-ID');
+                        $sent->getHeaders()->addIdHeader('Message-ID', $sent->generateMessageId());
+                    }
+                    $dispatcher->dispatch(new SentMessageEvent(new SentMessage($sent, Envelope::create($sent))));
+                    throw new UnexpectedResponseException('SMTP service unavailable', 421);
+                });
+            $mail = $this->service(
+                $transport,
+                $this->createStub(UrlGeneratorInterface::class),
+                dispatcher: $dispatcher,
+            );
+            self::assertSame(
+                $accepted ? MailDeliveryOutcome::Sent : MailDeliveryOutcome::Retryable,
+                $mail->sendRideNotification('recipient@example.invalid', 'Message'),
+            );
+            self::assertFalse($dispatcher->hasListeners(SentMessageEvent::class));
+        }
+    }
+
     public function testUnexpectedErrorFromTheTransportLeavesTheOutcomeUnknown(): void
     {
         $transport = $this->createMock(MailerInterface::class);
@@ -219,6 +254,7 @@ final class UniShareMailerTest extends TestCase
         ?LoggerInterface $logger = null,
         string $projectDirectory = '',
         ?AdminSettings $settings = null,
+        ?EventDispatcher $dispatcher = null,
     ): UniShareMailer {
         return new UniShareMailer(
             $transport,
@@ -232,6 +268,7 @@ final class UniShareMailerTest extends TestCase
             'prod',
             $settings,
             $projectDirectory,
+            $dispatcher ?? new EventDispatcher(),
         );
     }
 }

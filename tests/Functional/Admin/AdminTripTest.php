@@ -156,43 +156,51 @@ final class AdminTripTest extends TestCase
                 'fin_utc' => $newDate . ' 16:00:00',
             ]);
         }
-        $this->admin->editTrip($trip, $newDate, 'retour', '09:00', 3);
-        $message = $this->db->fetchOne(
-            "SELECT contenu FROM notification WHERE utilisateur_id = ? AND type = 'trajet_modifie'",
-            [$driver],
-        );
-        foreach (
-            [
-                'trajet aller du ' . (new \DateTimeImmutable($this->date))->format('d/m/Y') . ' à 08:00 (2 places)',
-                'trajet retour du ' . (new \DateTimeImmutable($newDate))->format('d/m/Y') . ' à 09:00 (3 places)',
-            ]
-            as $detail
-        ) {
-            self::assertStringContainsString($detail, $message);
-        }
-        self::assertCount(1, $this->messages);
-        self::assertStringContainsString($message, $this->messages[0][1]);
-        self::assertSame(
-            $this->db->fetchOne('SELECT email FROM utilisateur WHERE id = ?', [$driver]),
-            $this->messages[0][0],
-        );
-        $this->admin->cancelTrip($trip);
-        $cancellation = $this->db->fetchOne(
-            "SELECT contenu FROM notification WHERE utilisateur_id = ? AND type = 'trajet_annule'",
-            [$driver],
-        );
-        foreach (['retour', (new \DateTimeImmutable($newDate))->format('d/m/Y'), '09:00'] as $detail) {
-            self::assertStringContainsString($detail, $cancellation);
-        }
-        self::assertCount(2, $this->messages);
-        self::assertStringContainsString($cancellation, $this->messages[1][1]);
-        self::assertSame(
-            $message,
-            $this->db->fetchOne(
+        $this->db->commit();
+        try {
+            $this->admin->editTrip($trip, $newDate, 'retour', '09:00', 3);
+            $message = $this->db->fetchOne(
                 "SELECT contenu FROM notification WHERE utilisateur_id = ? AND type = 'trajet_modifie'",
-                [$passenger],
-            ),
-        );
+                [$driver],
+            );
+            foreach (
+                [
+                    'trajet aller du ' . (new \DateTimeImmutable($this->date))->format('d/m/Y') . ' à 08:00 (2 places)',
+                    'trajet retour du ' . (new \DateTimeImmutable($newDate))->format('d/m/Y') . ' à 09:00 (3 places)',
+                ]
+                as $detail
+            ) {
+                self::assertStringContainsString($detail, $message);
+            }
+            self::assertCount(1, $this->messages);
+            self::assertStringContainsString($message, $this->messages[0][1]);
+            self::assertSame(
+                $this->db->fetchOne('SELECT email FROM utilisateur WHERE id = ?', [$driver]),
+                $this->messages[0][0],
+            );
+            $this->admin->cancelTrip($trip);
+            $cancellation = $this->db->fetchOne(
+                "SELECT contenu FROM notification WHERE utilisateur_id = ? AND type = 'trajet_annule'",
+                [$driver],
+            );
+            foreach (['retour', (new \DateTimeImmutable($newDate))->format('d/m/Y'), '09:00'] as $detail) {
+                self::assertStringContainsString($detail, $cancellation);
+            }
+            self::assertCount(2, $this->messages);
+            self::assertStringContainsString($cancellation, $this->messages[1][1]);
+            self::assertSame(
+                $message,
+                $this->db->fetchOne(
+                    "SELECT contenu FROM notification WHERE utilisateur_id = ? AND type = 'trajet_modifie'",
+                    [$passenger],
+                ),
+            );
+        } finally {
+            $this->db->delete('reservation', ['trajet_id' => $trip]);
+            $this->db->delete('trajet', ['id' => $trip]);
+            $this->db->delete('utilisateur', ['id' => $driver]);
+            $this->db->delete('utilisateur', ['id' => $passenger]);
+        }
     }
 
     public function testCancellationCanResumeAfterAConcurrentPassengerLock(): void

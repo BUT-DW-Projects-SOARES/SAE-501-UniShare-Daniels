@@ -81,7 +81,7 @@ $buildServices = require __DIR__ . '/production-qa-services.php';
     'registration' => $registration,
     'reset' => $reset,
     'calendar' => $calendar,
-] = $buildServices($container, envValue(...), $transportFactory);
+] = $buildServices($container, envValue(...), $transportFactory, $dispatcher);
 $base = rtrim(envValue('APP_PUBLIC_URL'), '/');
 function http(string $session, string $path, ?array $fields = null): array
 {
@@ -712,6 +712,7 @@ if ($mode === 'all') {
             foreach (
                 [
                     'push_outbox',
+                    'ride_mail_outbox',
                     'push_subscription',
                     'notification',
                     'reservation',
@@ -748,6 +749,7 @@ if ($mode === 'all') {
         foreach (
             [
                 'push_outbox',
+                'ride_mail_outbox',
                 'push_subscription',
                 'notification',
                 'reservation',

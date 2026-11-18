@@ -191,3 +191,18 @@ CREATE TABLE `push_outbox` (
     CONSTRAINT `fk_push_notification` FOREIGN KEY (`notification_id`) REFERENCES `notification` (`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_push_subscription` FOREIGN KEY (`subscription_id`) REFERENCES `push_subscription` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `ride_mail_outbox` (
+    `notification_id` int(11) NOT NULL,
+    `etat` varchar(10) NOT NULL,
+    `tentatives` smallint(6) NOT NULL DEFAULT 0,
+    `debut_contenu` smallint(6) NOT NULL DEFAULT 0,
+    `disponible_le` datetime NOT NULL,
+    `cree_le` datetime NOT NULL,
+    `commence_le` datetime DEFAULT NULL,
+    PRIMARY KEY (`notification_id`),
+    KEY `ix_ride_mail_due` (`etat`,`disponible_le`,`notification_id`),
+    KEY `ix_ride_mail_started` (`etat`,`commence_le`),
+    KEY `ix_ride_mail_expiry` (`cree_le`),
+    CONSTRAINT `fk_ride_mail_notification` FOREIGN KEY (`notification_id`) REFERENCES `notification` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
