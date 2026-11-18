@@ -48,7 +48,7 @@ beforeEach(async () => {
     localStorage.clear();
     document.body.dataset.pushAccount = '1';
     document.body.dataset.pushBase = '/unishare/';
-    document.body.innerHTML = `<div id="app-shell"><header class="topbar" tabindex="-1"></header><button id="menu-toggle"></button><div class="sidebar"><button id="close-menu"></button><nav id="main-nav"><a href="/compte">Compte</a></nav></div><button id="menu-backdrop"></button><details id="share-page"></details><input id="share-url"><p id="share-status"></p><button id="copy-share-url"></button><button id="back-to-top"></button><main id="app"><section data-web-push data-push-enabled="0" data-push-key="BAAA" data-push-csrf="csrf" data-push-worker="/unishare/push-worker.js" data-push-scope="/unishare/" data-push-enable-url="/unishare/compte/push/activer" data-push-disable-url="/unishare/compte/push/desactiver"><p data-push-status></p><button data-push-enable>Activer</button><button data-push-disable>Desactiver</button></section></main></div>`;
+    document.body.innerHTML = `<div id="app-shell"><header class="topbar" tabindex="-1"></header><button id="menu-toggle"></button><div class="sidebar"><button id="close-menu"></button><nav id="main-nav"><a href="/compte">Compte</a></nav></div><button id="menu-backdrop"></button><details id="share-page"></details><input id="share-url"><p id="share-status"></p><button id="copy-share-url"></button><button id="back-to-top"></button><main id="app"><section data-web-push data-push-enabled="0" data-push-key="BAAA" data-push-csrf="csrf" data-push-worker="/unishare/push-worker.js" data-push-scope="/unishare/" data-push-enable-url="/unishare/compte/push/activer" data-push-disable-url="/unishare/compte/push/desactiver" data-push-status-url="/unishare/compte/push/etat"><p data-push-status></p><button data-push-enable>Activer</button><button data-push-disable>Desactiver</button></section></main></div>`;
     document.body.dataset.controller = 'app';
     permissions = subscriptions = unsubscribes = updates = 0;
     registrations = [];
@@ -209,6 +209,53 @@ test('an active account without a local subscription shows an explicit reactivat
     assert.ok(updates > 0);
     assert.match(document.querySelector('[data-push-status]').textContent, /cet appareil doit être réactivé/);
     assert.match(enable().textContent, /Réactiver/);
+});
+
+test('a local subscription missing on the server is offered reactivation without requesting permission', async () => {
+    document.body.removeAttribute('data-controller');
+    await flush();
+    panel().dataset.pushEnabled = '1';
+    const registration = await navigator.serviceWorker.getRegistration();
+    registration.pushManager.getSubscription = async () => subscription;
+    globalThis.fetch = async (url, options) => {
+        posts.push({ url, options });
+        return { ok: true, json: async () => ({ registered: false }) };
+    };
+    document.body.dataset.controller = 'app';
+    await flush();
+    await flush();
+    assert.equal(permissions, 0);
+    assert.equal(posts.length, 1);
+    assert.match(posts[0].url, /etat$/);
+    const body = new URLSearchParams(posts[0].options.body);
+    assert.deepEqual(JSON.parse(body.get('subscription')), { endpoint: 'https://fcm.googleapis.com/fake' });
+    assert.match(document.querySelector('[data-push-status]').textContent, /cet appareil doit être réactivé/);
+});
+
+test('a late device status reply cannot undo a successful activation', async () => {
+    document.body.removeAttribute('data-controller');
+    await flush();
+    panel().dataset.pushEnabled = '1';
+    const registration = await navigator.serviceWorker.getRegistration();
+    registration.pushManager.getSubscription = async () => subscription;
+    let finishStatus;
+    globalThis.fetch = async (url) => {
+        if (url.endsWith('/etat')) {
+            return new Promise((resolve) => {
+                finishStatus = () => resolve({ ok: true, json: async () => ({ registered: false }) });
+            });
+        }
+        return { ok: true, json: async () => ({ enabled: true }) };
+    };
+    document.body.dataset.controller = 'app';
+    await flush();
+    await flush();
+    assert.ok(finishStatus);
+    enable().click();
+    await flush();
+    finishStatus();
+    await flush();
+    assert.match(document.querySelector('[data-push-status]').textContent, /activées sur cet appareil/);
 });
 
 test('failed account cleanup keeps the previous identity and can be retried explicitly', async () => {

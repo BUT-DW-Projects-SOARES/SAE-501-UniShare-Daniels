@@ -64,6 +64,9 @@ body[data-theme='sombre'] :is(.steps article, .search-panel, .footer-share-panel
     background: #2c313b;
     color: var(--ink);
 }
+body[data-theme='sombre'] .auth-error {
+    color: var(--orange-line);
+}
 body[data-theme='sombre'] .topbar-action {
     background: transparent;
     color: var(--blue);

@@ -3,6 +3,7 @@
 namespace App\Tests\Unit\Notification;
 
 use App\Service\Admin\AdminSettings;
+use App\Service\Notification\MailTransportConfigurationException;
 use App\Service\Notification\UniShareMailer;
 use App\Service\Persistence\OrmStore;
 use Doctrine\DBAL\Exception as DatabaseException;
@@ -12,6 +13,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\Exception\RuntimeException as MimeRuntimeException;
@@ -99,6 +101,9 @@ final class UniShareMailerTest extends TestCase
         $mail = $this->service($transport, $this->createStub(UrlGeneratorInterface::class));
         foreach (['admin@sae501.fr', 'florian.seitz@sae501.fr', 'daniels.soares@sae501.fr'] as $recipient) {
             self::assertTrue($mail->send($recipient, 'Notification', 'Message'));
+            self::assertFalse(
+                $mail->sendAccountLink($recipient, 'Lien', 'Message', 'https://example.invalid', 'Ouvrir'),
+            );
         }
     }
 
@@ -108,6 +113,41 @@ final class UniShareMailerTest extends TestCase
         $transport->method('send')->willThrowException(new TransportException('Fixture transport failure'));
         $mail = $this->service($transport, $this->createStub(UrlGeneratorInterface::class));
         self::assertFalse($mail->send('recipient@example.invalid', 'Test', 'Message'));
+    }
+
+    public function testAccountLinkDistinguishesAConfirmedRefusalFromALostReply(): void
+    {
+        foreach (
+            [
+                [null, true],
+                [new UnexpectedResponseException('Explicit SMTP rejection', 550), false],
+                [new MailTransportConfigurationException('Configuration unavailable'), false],
+                [new TransportException('Connection closed while waiting for the reply'), null],
+                [new UnexpectedResponseException('Empty SMTP reply'), null],
+            ]
+            as [$failure, $expected]
+        ) {
+            $transport = $this->createMock(MailerInterface::class);
+            $transport
+                ->expects(self::once())
+                ->method('send')
+                ->willReturnCallback(static function () use ($failure): void {
+                    if ($failure !== null) {
+                        throw $failure;
+                    }
+                });
+            $mail = $this->service($transport, $this->createStub(UrlGeneratorInterface::class));
+            self::assertSame(
+                $expected,
+                $mail->sendAccountLink(
+                    'recipient@example.invalid',
+                    'Lien',
+                    'Message',
+                    'https://example.invalid',
+                    'Ouvrir',
+                ),
+            );
+        }
     }
 
     public function testKnownPreparationErrorsAreLoggedWithoutCallingTheTransport(): void

@@ -1,8 +1,22 @@
 # Modèle de données UniShare
 
-- `schema.sql` contient le schéma complet MariaDB, sans données personnelles ni secrets. Il s’utilise sur une base vide, en alternative à l’exécution des migrations.
-- `mcd_unishare.png` et `mcd_unishare.svg` présentent les douze entités et leurs cardinalités. La source Graphviz est `mcd_unishare.dot`.
-- Les seize fichiers PHP dans `migrations/` sont l’historique à exécuter pour une installation ou une mise à jour avec Doctrine Migrations. Ne pas importer `schema.sql` dans une base déjà migrée.
+- `schema.sql` contient le schéma complet MariaDB, sans données personnelles ni secrets. Il est destiné à l’inspection et à l’import dans une base MariaDB vide.
+- `mcd_unishare.png` et `mcd_unishare.svg` présentent les treize entités et leurs cardinalités. La source Graphviz est `mcd_unishare.dot`.
+- Les dix-sept fichiers PHP dans `migrations/` sont l’historique à exécuter pour une installation ou une mise à jour avec Doctrine Migrations. Ne pas importer `schema.sql` dans une base déjà migrée.
+
+### Installation et historique Doctrine
+
+Pour une installation applicative neuve, appliquer directement les migrations sur la base vide. Un import de `schema.sql` crée les tables sans initialiser leur historique Doctrine.
+
+Pour reprendre une base qui a déjà importé **ce snapshot exact**, vérifier d’abord son équivalence avec le schéma de la version `20261118050000` et disposer d’une sauvegarde. Enregistrer uniquement les migrations déjà représentées par ce snapshot, puis appliquer les suivantes.
+
+```sh
+php bin/console doctrine:migrations:sync-metadata-storage
+php bin/console doctrine:migrations:version --add --range-from='DoctrineMigrations\Version20261117000000' --range-to='DoctrineMigrations\Version20261118050000' --no-interaction
+php bin/console doctrine:migrations:migrate --no-interaction
+```
+
+Les demandes de changement d’adresse préparées pour l’envoi conservent une empreinte de jeton et une expiration. Elles sont liées au compte et supprimées lors de leur consommation, de l’invalidation des liens ou de la purge des expirations.
 
 | Association | Cardinalités |
 |---|---|
@@ -13,6 +27,7 @@
 | Trajet concerne des réservations | Trajet 0,n ; réservation 1,1 |
 | Utilisateur reçoit des jetons de compte | Utilisateur 0,n ; jeton 1,1 |
 | Utilisateur demande un changement d’e-mail | Utilisateur 0,1 ; demande 1,1 |
+| Utilisateur prépare des envois pour changer d’e-mail | Utilisateur 0,n ; envoi 1,1 |
 | Utilisateur reçoit des notifications | Utilisateur 0,n ; notification 1,1 |
 | Utilisateur déclenche une notification | Utilisateur 0,n ; notification 0,1 |
 | Utilisateur active des abonnements Push | Utilisateur 0,n ; abonnement 1,1 |

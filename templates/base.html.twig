@@ -263,24 +263,26 @@
         </div>
     </div>
     <footer class="site-footer">
-        <div class="footer-toolbar">
-            <div class="wrap footer-tools">
-                <details id="share-page" class="footer-share">
-                    <summary>
-                        Partager
-                        <span class="footer-tool-icon interface-icon" aria-hidden="true"
-                            ><span class="us us-plus"></span
-                        ></span>
-                    </summary>
-                    <div class="footer-share-panel">
-                        <label for="share-url">Lien de la page</label>
-                        <input id="share-url" type="url" readonly>
-                        <button type="button" class="outline" id="copy-share-url">Copier le lien</button>
-                        <span id="share-status" role="status"></span>
-                    </div>
-                </details>
+        {% if not app.request.attributes.has('token') %}
+            <div class="footer-toolbar">
+                <div class="wrap footer-tools">
+                    <details id="share-page" class="footer-share">
+                        <summary>
+                            Partager
+                            <span class="footer-tool-icon interface-icon" aria-hidden="true"
+                                ><span class="us us-plus"></span
+                            ></span>
+                        </summary>
+                        <div class="footer-share-panel">
+                            <label for="share-url">Lien de la page</label>
+                            <input id="share-url" type="url" readonly>
+                            <button type="button" class="outline" id="copy-share-url">Copier le lien</button>
+                            <span id="share-status" role="status"></span>
+                        </div>
+                    </details>
+                </div>
             </div>
-        </div>
+        {% endif %}
         <div class="wrap footer-content">
             <div class="footer-emblem">
                 <img

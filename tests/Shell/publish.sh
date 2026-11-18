@@ -104,6 +104,20 @@ case "$*" in
     'bin/console cache:clear --no-warmup --no-interaction')
         printf '%s\n' cache >>"$PUBLISH_TEST_LOG"
         ;;
+    'bin/console importmap:install --no-interaction')
+        printf '%s\n' importmap >>"$PUBLISH_TEST_LOG"
+        ;;
+    'bin/console asset-map:compile --no-interaction')
+        printf '%s\n' assets >>"$PUBLISH_TEST_LOG"
+        test "${PUBLISH_TEST_FAIL:-}" != assets
+        ;;
+    'bin/console cache:warmup --no-interaction')
+        printf '%s\n' warmup >>"$PUBLISH_TEST_LOG"
+        ;;
+    'deploy/check-runtime.php')
+        printf '%s\n' runtime >>"$PUBLISH_TEST_LOG"
+        test "${PUBLISH_TEST_FAIL:-}" != runtime
+        ;;
     'deploy/check-database.php')
         printf '%s\n' base >>"$PUBLISH_TEST_LOG"
         test "${PUBLISH_TEST_FAIL:-}" != base
@@ -132,16 +146,16 @@ chmod +x "$sandbox/bin/fixture-ssh" "$sandbox/bin/rsync" "$shims/composer" "$shi
 cd "$sandbox/source"
 revision=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
-for failure in base migration; do
+for failure in assets base migration runtime; do
     : >"$PUBLISH_TEST_LOG"
     if PUBLISH_TEST_FAIL="$failure" bash deploy/publish.sh fixture "$live" "$revision"; then
         printf 'La publication a continué malgré un échec de préparation.\n' >&2
         exit 1
     fi
-    expected=(staging composer cache base)
-    if [ "$failure" = migration ]; then
-        expected+=(migration)
-    fi
+    expected=(staging composer cache importmap assets)
+    if [ "$failure" != assets ]; then expected+=(warmup base); fi
+    if [ "$failure" = migration ] || [ "$failure" = runtime ]; then expected+=(migration); fi
+    if [ "$failure" = runtime ]; then expected+=(runtime); fi
     test "$(cat "$PUBLISH_TEST_LOG")" = "$(printf '%s\n' "${expected[@]}")"
     test ! -e "$live/deploy/deploy.sh"
     test -z "$(find "$sandbox/vhost" -maxdepth 1 -name '.unishare-prepare.*' -print)"
@@ -149,7 +163,7 @@ done
 
 : >"$PUBLISH_TEST_LOG"
 bash deploy/publish.sh fixture "$live" "$revision"
-test "$(cat "$PUBLISH_TEST_LOG")" = "$(printf '%s\n' staging composer cache base migration publication activation)"
+test "$(cat "$PUBLISH_TEST_LOG")" = "$(printf '%s\n' staging composer cache importmap assets warmup base migration runtime publication activation)"
 test "$(cat "$live/.env.local")" = server-env
 test "$(cat "$live/.env")" = server-default
 for env_file in .env.prod .env.prod.local .env.local.php; do

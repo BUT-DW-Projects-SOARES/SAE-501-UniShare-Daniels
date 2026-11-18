@@ -116,6 +116,36 @@ final class AdminActionsTest extends TestCase
         self::assertSame(403, $browser->getResponse()->getStatusCode());
     }
 
+    public function testDemoAddressesReportNeitherDiagnosticNorResetAsSent(): void
+    {
+        $admin = $this->demoAccount('admin@sae501.fr', 'ROLE_ADMIN');
+        $teacher = $this->demoAccount('florian.seitz@sae501.fr', 'ROLE_ENSEIGNANT');
+        $browser = new KernelBrowser($this->kernel);
+        $browser->loginUser($admin);
+
+        $page = $browser->request('GET', '/admin/configuration');
+        $browser->submit($page->selectButton('Envoyer un courriel de test à mon adresse')->form());
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        self::assertStringContainsString(
+            'Cette adresse de démonstration ne reçoit pas',
+            $browser->followRedirect()->text(),
+        );
+
+        $tokenCount = fn(): int => (int) $this->connection->fetchOne(
+            "SELECT COUNT(*) FROM jeton_compte WHERE utilisateur_id = ? AND type = 'reinitialisation'",
+            [$teacher->getId()],
+        );
+        $before = $tokenCount();
+        $page = $browser->request(
+            'GET',
+            '/admin/utilisateurs?' . http_build_query(['q' => $teacher->getUserIdentifier()]),
+        );
+        $browser->submit($page->selectButton('Réinitialiser')->form());
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        self::assertStringContainsString('Envoi impossible', $browser->followRedirect()->text());
+        self::assertSame($before, $tokenCount());
+    }
+
     public function testNotificationCleanupRemovesAllAndRequiresAdminCsrf(): void
     {
         $admin = $this->account('ROLE_ADMIN', true);
@@ -194,9 +224,23 @@ final class AdminActionsTest extends TestCase
         self::assertStringContainsString('no-store', $browser->getResponse()->headers->get('Cache-Control'));
     }
 
-    private function account(string $role, bool $active): User
+    private function demoAccount(string $email, string $role): User
     {
-        $email = bin2hex(random_bytes(8)) . '@example.invalid';
+        $existing = $this->connection->fetchOne('SELECT id FROM utilisateur WHERE email = ?', [$email]);
+        if ($existing === false) {
+            return $this->account($role, true, $email);
+        }
+
+        return $this->kernel
+            ->getContainer()
+            ->get('test.service_container')
+            ->get(\App\Security\UserProvider::class)
+            ->loadUserByIdentifier($email);
+    }
+
+    private function account(string $role, bool $active, ?string $email = null): User
+    {
+        $email ??= bin2hex(random_bytes(8)) . '@example.invalid';
         $password = password_hash('test-fixture', PASSWORD_DEFAULT);
         $this->connection->insert('utilisateur', [
             'email' => $email,

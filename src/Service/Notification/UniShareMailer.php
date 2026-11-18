@@ -9,6 +9,7 @@ use Doctrine\DBAL\Exception as DatabaseException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
+use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\Exception\ExceptionInterface as MimeException;
@@ -73,9 +74,31 @@ final class UniShareMailer
         ?string $link = null,
         ?string $action = null,
     ): bool {
+        return $this->deliver($recipient, $subject, $message, $link, $action, accountLink: false) === true;
+    }
+
+    /** Retourne null si l'acceptation SMTP n'a pas pu être déterminée. */
+    public function sendAccountLink(
+        string $recipient,
+        string $subject,
+        string $message,
+        string $link,
+        string $action,
+    ): ?bool {
+        return $this->deliver($recipient, $subject, $message, $link, $action, accountLink: true);
+    }
+
+    private function deliver(
+        string $recipient,
+        string $subject,
+        string $message,
+        ?string $link,
+        ?string $action,
+        bool $accountLink,
+    ): ?bool {
         // Les trois adresses de démonstration ne correspondent pas à des boîtes réelles.
         if (User::isDemoAddress(mb_strtolower(trim($recipient)))) {
-            return true;
+            return !$accountLink;
         }
         try {
             if ($this->environment === 'prod' && !in_array($this->transport(), ['smtp', 'smtps'], true)) {
@@ -94,7 +117,18 @@ final class UniShareMailer
             $this->mailer->send($email);
 
             return true;
-        } catch (TransportExceptionInterface | AdminOperationException) {
+        } catch (MailTransportConfigurationException | AdminOperationException) {
+            $this->logger->warning('Le transport UniShare a refusé un courriel.');
+
+            return false;
+        } catch (TransportExceptionInterface $error) {
+            $code = (int) $error->getCode();
+            $refused = $error instanceof UnexpectedResponseException && $code >= 400 && $code < 600;
+            if ($accountLink && !$refused) {
+                $this->logger->warning('L’acceptation SMTP d’un lien de compte reste indéterminée.');
+
+                return null;
+            }
             $this->logger->warning('Le transport UniShare a refusé un courriel.');
 
             return false;

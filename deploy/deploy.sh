@@ -26,6 +26,12 @@ if [ "${1:-}" = --prepare ]; then
         echo "Le cache Symfony du code préparé a échoué." >&2
         exit 1
     fi
+    if ! php bin/console importmap:install --no-interaction >/dev/null 2>&1 ||
+        ! php bin/console asset-map:compile --no-interaction >/dev/null 2>&1 ||
+        ! php bin/console cache:warmup --no-interaction >/dev/null 2>&1; then
+        echo "La compilation des ressources du code préparé a échoué." >&2
+        exit 1
+    fi
     echo "Vérification de la base de production et application des migrations."
     if ! php deploy/check-database.php >/dev/null 2>&1; then
         echo "La vérification de la base de production UniShare a échoué." >&2
@@ -36,6 +42,10 @@ if [ "${1:-}" = --prepare ]; then
         exit 1
     fi
     echo "Migrations du code préparé vérifiées."
+    if ! php deploy/check-runtime.php; then
+        echo "Le rendu Symfony du code préparé a échoué." >&2
+        exit 1
+    fi
     exit 0
 fi
 

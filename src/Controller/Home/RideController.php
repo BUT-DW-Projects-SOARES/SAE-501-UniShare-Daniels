@@ -34,84 +34,30 @@ final class RideController
     public function calendar(Request $request): Response
     {
         $date = $request->query->getString('date');
+        $now = $this->rides->now();
         $selected = DateTimeImmutable::createFromFormat('!Y-m-d', $date, new DateTimeZone('Europe/Paris'));
         if (!$selected || $selected->format('Y-m-d') !== $date) {
-            $selected = new DateTimeImmutable('today', new DateTimeZone('Europe/Paris'));
+            $selected = $now->setTime(0, 0);
         }
         $date = $selected->format('Y-m-d');
         $id = $this->user()->getId();
         $currentPresence = $this->iutPresence->current();
-        $today = (new DateTimeImmutable('today', new DateTimeZone('Europe/Paris')))->format('Y-m-d');
-        $todayAde = $this->rides->presence($today, $id);
-        $withoutAde = array_diff_key($currentPresence, $todayAde);
         $monday = $selected->modify('-' . ((int) $selected->format('N') - 1) . ' days');
-        $sunday = $monday->modify('+6 days');
-        $days = [];
-        for ($index = 0; $index < 7; ++$index) {
+        $weekDays = [];
+        $weekDayNames = ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.'];
+        foreach ($weekDayNames as $index => $name) {
             $day = $monday->modify('+' . $index . ' days');
-            $dayKey = $day->format('Y-m-d');
-            $teachers = $this->rides->presence($dayKey, $id);
-            $firstMinute = $teachers ? min(array_column($teachers, 'first')) : 420;
-            $lastMinute = $teachers ? max(array_column($teachers, 'last')) : 1200;
-            $axisFirst = (int) floor($firstMinute / 60) * 60;
-            $axisLast = max($axisFirst + 60, (int) ceil($lastMinute / 60) * 60);
-            $span = $axisLast - $axisFirst;
-            $own = $teachers[$id] ?? null;
-            foreach ($teachers as &$teacher) {
-                foreach ($teacher['blocks'] as &$block) {
-                    $startMinute = (float) $block['left'] * 14.4;
-                    $widthMinute = (float) $block['width'] * 14.4;
-                    $block['track_left'] = round((($startMinute - $axisFirst) * 100) / $span, 3);
-                    $block['track_width'] = round(($widthMinute * 100) / $span, 3);
-                }
-                unset($block);
-                $teacher['first_label'] = sprintf('%02d h %02d', intdiv($teacher['first'], 60), $teacher['first'] % 60);
-                $teacher['last_label'] = sprintf('%02d h %02d', intdiv($teacher['last'], 60), $teacher['last'] % 60);
-                $teacher['track_left'] = (($teacher['first'] - $axisFirst) * 100) / $span;
-                $teacher['track_width'] = (($teacher['last'] - $teacher['first']) * 100) / $span;
-                $teacher['delays'] = [];
-                if ($own && $teacher['id'] !== $id) {
-                    foreach (['first', 'last'] as $edge) {
-                        $left = min($own[$edge], $teacher[$edge]);
-                        $width = abs($own[$edge] - $teacher[$edge]);
-                        if ($width > 0) {
-                            $teacher['delays'][] = [
-                                'left' => (($left - $axisFirst) * 100) / $span,
-                                'width' => ($width * 100) / $span,
-                            ];
-                        }
-                    }
-                }
-            }
-            unset($teacher);
-            $offers = $this->rides->offers($dayKey, $id, $teachers);
-            foreach ($offers as $offer) {
-                $driverId = (int) $offer['conducteur_id'];
-                if (isset($teachers[$driverId]) && $offer['booked']) {
-                    $teachers[$driverId]['joined_directions'][] = $offer['sens'];
-                }
-                if (isset($teachers[$driverId]) && $offer['recommended']) {
-                    $teachers[$driverId]['recommended_directions'][] = $offer['sens'];
-                }
-            }
-            $days[] = [
-                'date' => $dayKey,
+            $weekDays[] = [
+                'date' => $day->format('Y-m-d'),
                 'label' => self::dateLabel($day),
-                'weekday' => (int) $day->format('w'),
-                'teachers' => $teachers,
-                'own' => $teachers[$id] ?? null,
-                'offers' => $offers,
-                'axisFirst' => self::axisLabel($axisFirst),
-                'axisMiddle' => self::axisLabel(intdiv($axisFirst + $axisLast, 2)),
-                'axisLast' => self::axisLabel($axisLast),
+                'short' => $name . ' ' . $day->format('j'),
             ];
         }
-
         $weeks = [];
         for ($first = $selected->modify('first day of this month'); $first->format('m') === $selected->format('m'); ) {
             $weekStart = $first->modify('-' . ((int) $first->format('N') - 1) . ' days');
             $weeks[] = [
-                'date' => $weekStart->format('Y-m-d'),
+                'date' => $first->format('Y-m-d'),
                 'label' => $weekStart->format('d') . ' – ' . $weekStart->modify('+6 days')->format('d/m'),
                 'active' => $weekStart->format('Y-m-d') === $monday->format('Y-m-d'),
             ];
@@ -123,16 +69,77 @@ final class RideController
             'currentPresence' => $currentPresence,
             'currentSignals' => $currentPresence,
             'ownSignal' => $currentPresence[$id] ?? null,
-            'withoutAde' => $withoutAde,
             'presenceServerTime' => time(),
-            'days' => $days,
+            'day' => $this->selectedDay($selected, $id, $now),
             'weeks' => $weeks,
-            'weekLabel' => self::dateLabel($monday, false) . ' – ' . self::dateLabel($sunday, false),
-            'previousDate' => $monday->modify('-7 days')->format('Y-m-d'),
-            'nextDate' => $monday->modify('+7 days')->format('Y-m-d'),
-            'today' => $today,
-            'now' => (new DateTimeImmutable('now', new DateTimeZone('Europe/Paris')))->format('Y-m-d H:i:s'),
+            'weekDays' => $weekDays,
+            'previousDate' => $selected->modify('-7 days')->format('Y-m-d'),
+            'nextDate' => $selected->modify('+7 days')->format('Y-m-d'),
+            'today' => $now->format('Y-m-d'),
         ]);
+    }
+
+    private function selectedDay(DateTimeImmutable $selected, int $id, DateTimeImmutable $now): array
+    {
+        $date = $selected->format('Y-m-d');
+        $teachers = $this->rides->presence($date, $id);
+        $firstMinute = $teachers ? min(array_column($teachers, 'first')) : 420;
+        $lastMinute = $teachers ? max(array_column($teachers, 'last')) : 1200;
+        $axisFirst = (int) floor($firstMinute / 60) * 60;
+        $axisLast = max($axisFirst + 60, (int) ceil($lastMinute / 60) * 60);
+        $percentage = static fn(int $minutes): float => round(($minutes * 100) / ($axisLast - $axisFirst), 3);
+        $own = $teachers[$id] ?? null;
+        foreach ($teachers as &$teacher) {
+            foreach ($teacher['blocks'] as &$block) {
+                $block['track_left'] = $percentage($block['start_minute'] - $axisFirst);
+                $block['track_width'] = $percentage($block['end_minute'] - $block['start_minute']);
+            }
+            unset($block);
+            $teacher['first_label'] = sprintf('%02d h %02d', intdiv($teacher['first'], 60), $teacher['first'] % 60);
+            $teacher['last_label'] = sprintf('%02d h %02d', intdiv($teacher['last'], 60), $teacher['last'] % 60);
+            $teacher['track_left'] = $percentage($teacher['first'] - $axisFirst);
+            $teacher['track_width'] = $percentage($teacher['last'] - $teacher['first']);
+            $teacher['delays'] = [];
+            if ($own && $teacher['id'] !== $id) {
+                foreach (['first', 'last'] as $edge) {
+                    $width = abs($own[$edge] - $teacher[$edge]);
+                    if ($width > 0) {
+                        $teacher['delays'][] = [
+                            'left' => $percentage(min($own[$edge], $teacher[$edge]) - $axisFirst),
+                            'width' => $percentage($width),
+                        ];
+                    }
+                }
+            }
+        }
+        unset($teacher);
+        $offers = $this->rides->offers($date, $id, $teachers, $now);
+        foreach ($offers as $offer) {
+            $driverId = (int) $offer['conducteur_id'];
+            if (isset($teachers[$driverId]) && $offer['upcoming']) {
+                if ($offer['booked']) {
+                    $teachers[$driverId]['joined_directions'][] = $offer['sens'];
+                }
+                if ($offer['recommended']) {
+                    $teachers[$driverId]['recommended_directions'][] = $offer['sens'];
+                }
+            }
+        }
+
+        return [
+            'date' => $date,
+            'label' => self::dateLabel($selected),
+            'teachers' => $teachers,
+            'own' => $teachers[$id] ?? null,
+            'offers' => $offers,
+            'proposalDirections' =>
+                $own && $this->rides->isUpcoming($date, '23:59', $now)
+                    ? array_diff(['aller', 'retour'], $this->rides->engagedDirections($id, $date))
+                    : [],
+            'axisFirst' => self::axisLabel($axisFirst),
+            'axisMiddle' => self::axisLabel(intdiv($axisFirst + $axisLast, 2)),
+            'axisLast' => self::axisLabel($axisLast),
+        ];
     }
 
     private static function axisLabel(int $minutes): string
@@ -140,7 +147,7 @@ final class RideController
         return sprintf('%d h', intdiv($minutes, 60)) . ($minutes % 60 === 0 ? '' : sprintf(' %02d', $minutes % 60));
     }
 
-    private static function dateLabel(DateTimeImmutable $day, bool $weekday = true): string
+    private static function dateLabel(DateTimeImmutable $day): string
     {
         $months = [
             1 => 'janvier',
@@ -158,23 +165,20 @@ final class RideController
         ];
         $names = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
 
-        return ($weekday ? $names[(int) $day->format('w')] . ' ' : '') .
-            $day->format('j') .
-            ' ' .
-            $months[(int) $day->format('n')] .
-            ($weekday ? '' : ' ' . $day->format('Y'));
+        return $names[(int) $day->format('w')] . ' ' . $day->format('j') . ' ' . $months[(int) $day->format('n')];
     }
 
     #[Route('/trajets', name: 'unishare_trips', methods: ['GET'])]
     public function mine(Request $request): Response
     {
-        $now = (new DateTimeImmutable('now', new DateTimeZone('Europe/Paris')))->format('Y-m-d H:i:s');
+        $now = $this->rides->now();
+        $userId = $this->user()->getId();
         $active = $history = [];
-        foreach ($this->rides->myRides($this->user()->getId()) as $ride) {
+        foreach ($this->rides->myRides($userId) as $ride) {
             if (
                 $ride['statut'] === 'ouvert' &&
-                ($ride['conducteur_id'] == $this->user()->getId() || $ride['reservation_status'] === 'active') &&
-                $ride['date_locale'] . ' ' . $ride['heure_depart'] >= $now
+                ($ride['conducteur_id'] == $userId || $ride['reservation_status'] === 'active') &&
+                $this->rides->isUpcoming($ride['date_locale'], $ride['heure_depart'], $now)
             ) {
                 $active[] = $ride;
             } else {

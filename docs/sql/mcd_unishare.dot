@@ -1,5 +1,5 @@
 digraph MCD {
-graph [rankdir=LR, bgcolor="white", pad="0.5", nodesep="0.5", ranksep="0.9", splines=polyline, fontname="Arial", fontsize=24, labelloc=t, label="UniShare · Modèle conceptuel des données\n12 entités · Cardinalités minimum, maximum · 18 novembre 2026"];
+graph [rankdir=LR, bgcolor="white", pad="0.5", nodesep="0.5", ranksep="0.9", splines=polyline, fontname="Arial", fontsize=24, labelloc=t, label="UniShare · Modèle conceptuel des données\n13 entités · Cardinalités minimum, maximum · 18 novembre 2026"];
 node [fontname="Arial",fontsize=15,color="#22398E"];
 edge [dir=none,color="#66748B",fontname="Arial",fontsize=13,labeldistance=1.8];
 utilisateur [shape=plain,label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="9" COLOR="#22398E"><TR><TD BGCOLOR="#22398E"><FONT COLOR="white"><B>UTILISATEUR</B></FONT></TD></TR><TR><TD ALIGN="LEFT"><U>id</U><BR ALIGN="LEFT"/>email<BR ALIGN="LEFT"/>ade_identifiant<BR ALIGN="LEFT"/>prenom<BR ALIGN="LEFT"/>nom<BR ALIGN="LEFT"/>mot_de_passe_hash<BR ALIGN="LEFT"/>role<BR ALIGN="LEFT"/>email_verifie_le<BR ALIGN="LEFT"/>approuve_le<BR ALIGN="LEFT"/>suspendu_le<BR ALIGN="LEFT"/>cree_le<BR ALIGN="LEFT"/>avatar<BR ALIGN="LEFT"/>avatar_mime<BR ALIGN="LEFT"/>notifications_site<BR ALIGN="LEFT"/>notifications_email<BR ALIGN="LEFT"/>notifications_push<BR ALIGN="LEFT"/>anonymise_le<BR ALIGN="LEFT"/>theme_preference<BR ALIGN="LEFT"/>presence_iut_jusqua<BR ALIGN="LEFT"/>presence_lieu<BR ALIGN="LEFT"/>attente_max_aller<BR ALIGN="LEFT"/>attente_max_retour<BR ALIGN="LEFT"/></TD></TR></TABLE>>];
@@ -13,6 +13,7 @@ reservation [shape=plain,label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0"
 notification [shape=plain,label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="9" COLOR="#22398E"><TR><TD BGCOLOR="#22398E"><FONT COLOR="white"><B>NOTIFICATION</B></FONT></TD></TR><TR><TD ALIGN="LEFT"><U>id</U><BR ALIGN="LEFT"/>type<BR ALIGN="LEFT"/>contenu<BR ALIGN="LEFT"/>cree_le<BR ALIGN="LEFT"/>lue_le<BR ALIGN="LEFT"/>masquee_le<BR ALIGN="LEFT"/></TD></TR></TABLE>>];
 parametre [shape=plain,label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="9" COLOR="#22398E"><TR><TD BGCOLOR="#22398E"><FONT COLOR="white"><B>PARAMETRE</B></FONT></TD></TR><TR><TD ALIGN="LEFT"><U>cle</U><BR ALIGN="LEFT"/>valeur<BR ALIGN="LEFT"/></TD></TR></TABLE>>];
 changement_email [shape=plain,label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="9" COLOR="#22398E"><TR><TD BGCOLOR="#22398E"><FONT COLOR="white"><B>CHANGEMENT_EMAIL</B></FONT></TD></TR><TR><TD ALIGN="LEFT"><U>utilisateur_id</U><BR ALIGN="LEFT"/>nouvelle_adresse<BR ALIGN="LEFT"/>jeton_hash<BR ALIGN="LEFT"/>expire_le<BR ALIGN="LEFT"/></TD></TR></TABLE>>];
+changement_email_envoi [shape=plain,label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="9" COLOR="#22398E"><TR><TD BGCOLOR="#22398E"><FONT COLOR="white"><B>ENVOI_CHANGEMENT_EMAIL</B></FONT></TD></TR><TR><TD ALIGN="LEFT"><U>jeton_hash</U><BR ALIGN="LEFT"/>nouvelle_adresse<BR ALIGN="LEFT"/>expire_le</TD></TR></TABLE>>];
 relation1 [shape=ellipse,style=filled,fillcolor="#E7EDF9",label="possède"];
 utilisateur -> relation1 [taillabel="0,1"];
 relation1 -> calendrier_ade [headlabel="1,1"];
@@ -34,6 +35,9 @@ relation6 -> jeton_compte [headlabel="1,1"];
 relation7 [shape=ellipse,style=filled,fillcolor="#E7EDF9",label="demande"];
 utilisateur -> relation7 [taillabel="0,1"];
 relation7 -> changement_email [headlabel="1,1"];
+relation_email_envoi [shape=ellipse,style=filled,fillcolor="#E7EDF9",label="prépare un envoi"];
+utilisateur -> relation_email_envoi [taillabel="0,n"];
+relation_email_envoi -> changement_email_envoi [headlabel="1,1"];
 relation8 [shape=ellipse,style=filled,fillcolor="#E7EDF9",label="reçoit une alerte"];
 utilisateur -> relation8 [taillabel="0,n", labelangle=25, labeldistance=3];
 relation8 -> notification [headlabel="1,1"];

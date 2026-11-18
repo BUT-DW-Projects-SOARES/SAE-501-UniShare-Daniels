@@ -60,6 +60,21 @@
     color: var(--blue);
     font-weight: 700;
 }
+.calendar-week-days {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 0 15px 12px;
+}
+.calendar-week-days button {
+    flex: 1 0 64px;
+}
+.calendar-week-days button[aria-pressed='true'] {
+    border-color: var(--blue);
+    background: var(--pale);
+    color: var(--blue);
+    font-weight: 700;
+}
 
 .calendar-content {
     display: grid;
@@ -231,6 +246,7 @@
 .presence-card.presence-self {
     border: 2px solid var(--blue);
     border-inline-start-width: 5px;
+    padding-inline: 8px 11px;
     background: var(--pale);
 }
 .presence-self-label {
@@ -299,8 +315,12 @@
     margin: 8px 0;
     background: var(--presence-tint);
 }
-.presence-span {
+.presence-span,
+.presence-course {
     fill: var(--app-accent, #22398e);
+}
+.presence-course-key {
+    background: var(--app-accent, #22398e);
 }
 .presence-hatch-ground {
     fill: var(--orange-light);
@@ -316,6 +336,7 @@
 }
 .presence-key {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 7px;
     margin: 0;
@@ -593,17 +614,6 @@ label input {
 .presence-week-title h2 {
     font-size: var(--text-size);
 }
-.week-day-title {
-    text-transform: capitalize;
-    margin-bottom: 10px;
-}
-.ride-day + .ride-day,
-.presence-cards + .presence-cards {
-    border-top: 1px solid var(--line);
-    padding-top: 12px;
-    margin-top: 16px;
-}
-
 .weekday-1,
 .week-tone-1 {
     --day-ink: var(--blue);
@@ -637,11 +647,6 @@ label input {
 .weekday-0 {
     --day-ink: var(--orange);
     --day-bg: var(--orange-line);
-}
-.week-day-title {
-    padding: 5px 8px;
-    border-inline-start: 4px solid var(--day-ink);
-    background: var(--day-bg);
 }
 @media (min-width: 741px) {
     #date-options {

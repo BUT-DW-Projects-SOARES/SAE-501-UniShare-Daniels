@@ -22,7 +22,7 @@ final class PushController
     #[Route(
         '/compte/push/{action}',
         name: 'unishare_push',
-        requirements: ['action' => 'activer|desactiver'],
+        requirements: ['action' => 'activer|desactiver|etat'],
         methods: ['POST'],
     )]
     public function update(Request $request, string $action): JsonResponse
@@ -39,6 +39,19 @@ final class PushController
             return new JsonResponse(['message' => 'Abonnement Push invalide.'], 422, $headers);
         }
         try {
+            if ($action === 'etat') {
+                $input = json_decode($request->request->getString('subscription'), true, 8, JSON_THROW_ON_ERROR);
+                $endpoint = $input['endpoint'] ?? null;
+                if (!is_string($endpoint) || $endpoint === '' || strlen($endpoint) > 2048) {
+                    throw new \DomainException('Abonnement Push invalide.');
+                }
+                $hash = hash('sha256', $endpoint);
+                $registered = $this->push->isSubscribed($user->getId(), $hash);
+                if ($registered) {
+                    $request->getSession()->set('push_subscription_hash', $hash);
+                }
+                return new JsonResponse(['registered' => $registered], 200, $headers);
+            }
             if ($action === 'activer') {
                 $input = json_decode($request->request->getString('subscription'), true, 8, JSON_THROW_ON_ERROR);
                 if (!is_array($input)) {

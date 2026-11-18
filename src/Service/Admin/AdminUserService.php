@@ -141,6 +141,7 @@ final class AdminUserService
             if (in_array($action, ['anonymiser', 'suspendre'], true)) {
                 $this->orm->update('utilisateur', ['notifications_push' => 0], ['id' => $id]);
                 $this->orm->delete('push_subscription', ['utilisateur_id' => $id]);
+                $connection->delete('changement_email_envoi', ['utilisateur_id' => $id]);
             }
 
             if ($action === 'anonymiser') {

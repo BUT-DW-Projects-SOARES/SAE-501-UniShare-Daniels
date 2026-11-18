@@ -62,6 +62,8 @@ export function initWebPush(signal) {
     const lifetime = new AbortController();
     const alive = () => !lifetime.signal.aborted && panel.isConnected;
     let busy = false;
+    let deviceActive = false;
+    let revision = 0;
     const toast = (message, type = 'error') => {
         if (alive()) document.dispatchEvent(new window.CustomEvent('unishare:toast', { detail: { message, type } }));
     };
@@ -93,13 +95,14 @@ export function initWebPush(signal) {
             lifetime.signal.removeEventListener('abort', cancel);
         }
     };
-    const apply = (enabled) => {
+    const apply = (enabled, registered = enabled) => {
         panel.dataset.pushEnabled = enabled ? '1' : '0';
-        if (toggle) toggle.checked = enabled;
-        else enable.textContent = 'Activer sur cet appareil';
-        status.textContent = enabled
-            ? 'Notifications Push activées pour votre compte.'
-            : 'Notifications Push désactivées.';
+        deviceActive = enabled && registered;
+        if (toggle) toggle.checked = deviceActive;
+        else enable.textContent = enabled && !deviceActive ? 'Réactiver sur cet appareil' : 'Activer sur cet appareil';
+        if (!enabled) status.textContent = 'Notifications Push désactivées.';
+        else if (deviceActive) status.textContent = 'Notifications Push activées sur cet appareil.';
+        else status.textContent = 'Push est activé pour votre compte, mais cet appareil doit être réactivé.';
     };
     const perform = async (activate) => {
         if (!alive() || busy) return;
@@ -111,6 +114,7 @@ export function initWebPush(signal) {
             toast('Les notifications Push sont temporairement indisponibles.');
             return;
         }
+        ++revision;
         busy = true;
         enable.disabled = disable.disabled = true;
         preferenceButtons.forEach((button) => {
@@ -217,7 +221,7 @@ export function initWebPush(signal) {
             'change',
             () => {
                 void perform(toggle.checked).finally(() => {
-                    if (alive()) toggle.checked = panel.dataset.pushEnabled === '1';
+                    if (alive()) toggle.checked = deviceActive;
                 });
             },
             { signal: lifetime.signal },
@@ -233,20 +237,24 @@ export function initWebPush(signal) {
     };
     signal.addEventListener('abort', dispose, { once: true });
     document.addEventListener('turbo:before-cache', dispose, { once: true, signal: lifetime.signal });
-    apply(panel.dataset.pushEnabled === '1');
+    apply(panel.dataset.pushEnabled === '1', false);
+    const checkRevision = revision;
     void accountCleanup.then(async (cleaned) => {
         if (!cleaned || !alive() || !supported()) return;
         try {
             const registration = await navigator.serviceWorker.getRegistration(panel.dataset.pushScope);
             await registration?.update?.();
             const subscription = await registration?.pushManager.getSubscription();
-            if (alive() && !busy && panel.dataset.pushEnabled === '1' && !subscription) {
-                status.textContent = 'Push est activé pour votre compte, mais cet appareil doit être réactivé.';
-                if (toggle) toggle.checked = false;
-                else enable.textContent = 'Réactiver sur cet appareil';
-            }
+            if (!alive() || busy || panel.dataset.pushEnabled !== '1') return;
+            const result = subscription
+                ? await post(panel.dataset.pushStatusUrl, {
+                      endpoint: subscription.endpoint ?? subscription.toJSON().endpoint,
+                  })
+                : { registered: false };
+            if (alive() && !busy && revision === checkRevision && panel.dataset.pushEnabled === '1')
+                apply(true, result.registered === true);
         } catch {
-            if (alive() && !busy)
+            if (alive() && !busy && revision === checkRevision)
                 status.textContent = 'Vérification de cet appareil indisponible. Vous pouvez réessayer l’activation.';
         }
     });

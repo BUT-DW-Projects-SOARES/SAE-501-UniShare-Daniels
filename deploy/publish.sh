@@ -38,6 +38,6 @@ rsync -az --partial "${excludes[@]}" ./ "$target:$prepared/app/"
 $RSYNC_RSH "$target" "bash '$prepared/app/deploy/deploy.sh' --prepare '$app'"
 
 $RSYNC_RSH "$target" "mkdir -p '$app'"
-rsync -az --partial --delete-delay "${excludes[@]}" --exclude '/.env' ./ "$target:$app/"
+rsync -az --partial --delay-updates --delete-delay "${excludes[@]}" --exclude '/.env' ./ "$target:$app/"
 rsync -az --ignore-existing .env "$target:$app/"
 $RSYNC_RSH "$target" "cd '$app' && install -m 755 deploy/deploy.sh deploy.sh.new && mv deploy.sh.new deploy.sh && bash deploy.sh '$revision'"

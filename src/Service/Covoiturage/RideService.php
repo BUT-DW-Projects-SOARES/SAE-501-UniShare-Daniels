@@ -52,8 +52,8 @@ final class RideService
                 $teachers[$id]['blocks'][] = [
                     'start' => sprintf('%02d:%02d', intdiv($start, 60), $start % 60),
                     'end' => sprintf('%02d:%02d', intdiv($end, 60), $end % 60),
-                    'left' => round($start / 14.4, 3),
-                    'width' => round(($end - $start) / 14.4, 3),
+                    'start_minute' => $start,
+                    'end_minute' => $end,
                 ];
                 $teachers[$id]['first'] = min($teachers[$id]['first'] ?? $start, $start);
                 $teachers[$id]['last'] = max($teachers[$id]['last'] ?? $end, $end);
@@ -156,7 +156,7 @@ final class RideService
     }
 
     /** @return list<array<string, mixed>> Propositions triées par compatibilité pour le sens concerné. */
-    public function offers(string $date, int $viewer, ?array $presence = null): array
+    public function offers(string $date, int $viewer, ?array $presence = null, ?DateTimeImmutable $now = null): array
     {
         $offers = $this->database->fetchAllAssociative(
             "SELECT t.*, paired.id AS associated_id, paired.sens AS associated_direction, paired.heure_depart AS associated_time,
@@ -166,20 +166,29 @@ final class RideService
               EXISTS(SELECT 1 FROM reservation r WHERE r.trajet_id = t.id AND r.passager_id = ? AND r.statut = 'active') AS booked
              FROM trajet t JOIN utilisateur u ON u.id = t.conducteur_id
              LEFT JOIN trajet paired ON paired.groupe_aller_retour = t.groupe_aller_retour AND paired.id <> t.id
-             WHERE t.date_locale = ? AND t.statut = 'ouvert' AND u.suspendu_le IS NULL
+             WHERE t.date_locale = ? AND t.statut = 'ouvert' AND u.email_verifie_le IS NOT NULL
+               AND u.approuve_le IS NOT NULL AND u.suspendu_le IS NULL AND u.anonymise_le IS NULL
              ORDER BY t.sens, t.heure_depart, t.id",
             [$viewer, $date],
         );
         $presence ??= $this->presence($date, $viewer);
-        $joined = [];
+        $engaged = array_flip($this->engagedDirections($viewer, $date));
+        $now ??= $this->now();
         foreach ($offers as &$offer) {
-            $offer['comparison'] = $presence[(int) $offer['conducteur_id']]['comparison'] ?? null;
+            $driver = (int) $offer['conducteur_id'];
+            $offer['comparison'] = $presence[$driver]['comparison'] ?? null;
             $offer['score'] =
                 $offer['comparison'][$offer['sens'] === 'aller' ? 'morning_score' : 'evening_score'] ?? -1;
+            $offer['upcoming'] = $this->isUpcoming($offer['date_locale'], $offer['heure_depart'], $now);
+            $offer['driver_has_presence'] = isset($presence[$driver]);
+            $offer['direction_engaged'] = isset($engaged[$offer['sens']]);
+            $offer['can_join'] =
+                $offer['upcoming'] &&
+                $offer['available'] > 0 &&
+                !$offer['direction_engaged'] &&
+                $offer['driver_has_presence'] &&
+                isset($presence[$viewer]);
             $offer['recommended'] = false;
-            if ($offer['booked'] || (int) $offer['conducteur_id'] === $viewer) {
-                $joined[$offer['sens']] = true;
-            }
         }
         unset($offer);
         usort(
@@ -188,16 +197,11 @@ final class RideService
             strcmp($a['heure_depart'], $b['heure_depart']) ?:
             $a['id'] <=> $b['id'],
         );
-        $now = (new DateTimeImmutable('now', new DateTimeZone('Europe/Paris')))->format('Y-m-d H:i:s');
+        $recommended = [];
         foreach ($offers as &$offer) {
-            if (
-                !isset($joined[$offer['sens']]) &&
-                $offer['score'] > 0 &&
-                $offer['available'] > 0 &&
-                $offer['date_locale'] . ' ' . $offer['heure_depart'] >= $now
-            ) {
+            if ($offer['can_join'] && $offer['score'] > 0 && !isset($recommended[$offer['sens']])) {
                 $offer['recommended'] = true;
-                $joined[$offer['sens']] = true;
+                $recommended[$offer['sens']] = true;
             }
         }
         unset($offer);
@@ -286,8 +290,8 @@ final class RideService
     /** @return array{aller: int, retour: int} */
     public function proposeRoundTrip(int $userId, string $date, string $time, string $returnTime, int $capacity): array
     {
-        if ($capacity < 1 || $capacity > 8) {
-            throw new \DomainException('Vérifiez le nombre de places (1 à 8).');
+        if ($capacity < 1 || $capacity > 8 || strlen($time) !== 5 || strlen($returnTime) !== 5) {
+            throw new \DomainException('Vérifiez les heures et le nombre de places (1 à 8).');
         }
         $this->ensureFuture($date, $time);
         $this->ensureFuture($date, $returnTime);
@@ -332,12 +336,34 @@ final class RideService
 
     public function changeReservation(int $userId, int $tripId, bool $join): bool
     {
-        $result = $this->transactional(function (Connection $db) use ($userId, $tripId, $join): ?array {
-            $this->lockUser($userId);
+        $driver = $this->database->fetchOne('SELECT conducteur_id FROM trajet WHERE id = ?', [$tripId]);
+        if ($driver === false) {
+            throw new \DomainException('Ce trajet est introuvable.');
+        }
+        $driver = (int) $driver;
+        if ($driver === $userId) {
+            throw new \DomainException('Vous conduisez ce trajet.');
+        }
+        $participants = [$driver, $userId];
+        sort($participants);
+        $result = $this->transactional(function (Connection $db) use (
+            $userId,
+            $tripId,
+            $join,
+            $driver,
+            $participants,
+        ): ?array {
+            foreach ($participants as $participant) {
+                if ($participant === $userId) {
+                    $this->lockUser($userId);
+                } else {
+                    $db->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$driver]);
+                }
+            }
             $trip = $this->lockTrip($tripId);
-            $this->ensureFuture($trip['date_locale'], substr($trip['heure_depart'], 0, 5));
-            if ((int) $trip['conducteur_id'] === $userId) {
-                throw new \DomainException('Vous conduisez ce trajet.');
+            $this->ensureFuture($trip['date_locale'], $trip['heure_depart']);
+            if ((int) $trip['conducteur_id'] !== $driver) {
+                throw new \DomainException('Le conducteur a changé. Rechargez le trajet.');
             }
             if ($trip['statut'] !== 'ouvert') {
                 throw new \DomainException('Ce trajet a été annulé.');
@@ -350,11 +376,14 @@ final class RideService
                 if (
                     !$db->fetchOne(
                         'SELECT id FROM utilisateur WHERE id = ? AND email_verifie_le IS NOT NULL
-                     AND approuve_le IS NOT NULL AND suspendu_le IS NULL',
+                     AND approuve_le IS NOT NULL AND suspendu_le IS NULL AND anonymise_le IS NULL',
                         [$trip['conducteur_id']],
                     )
                 ) {
                     throw new \DomainException('Le compte du conducteur n’est plus actif.');
+                }
+                if (!$this->hasPresence((int) $trip['conducteur_id'], $trip['date_locale'])) {
+                    throw new \DomainException('Le conducteur n’a plus de créneau ADE à Haguenau à cette date.');
                 }
                 $this->requirePresence($userId, $trip['date_locale']);
                 $this->requireNoConflict($userId, $trip['date_locale'], $trip['sens']);
@@ -412,8 +441,22 @@ final class RideService
 
     public function cancel(int $userId, int $tripId): bool
     {
-        $result = $this->transactional(function (Connection $db) use ($userId, $tripId): ?array {
-            $this->lockUser($userId);
+        $driver = $this->database->fetchOne('SELECT conducteur_id FROM trajet WHERE id = ?', [$tripId]);
+        if ($driver === false) {
+            throw new \DomainException('Ce trajet est introuvable.');
+        }
+        if ((int) $driver !== $userId) {
+            throw new \DomainException('Seul le conducteur peut annuler ce trajet.');
+        }
+        $participants = self::participantIds($this->database, $tripId, $userId);
+        $result = $this->transactional(function (Connection $db) use ($userId, $tripId, $participants): ?array {
+            foreach ($participants as $participant) {
+                if ($participant === $userId) {
+                    $this->lockUser($userId);
+                } else {
+                    $db->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$participant]);
+                }
+            }
             $trip = $this->lockTrip($tripId);
             if ((int) $trip['conducteur_id'] !== $userId) {
                 throw new \DomainException('Seul le conducteur peut annuler ce trajet.');
@@ -421,14 +464,11 @@ final class RideService
             if ($trip['statut'] === 'annule') {
                 return null;
             }
-            $this->ensureFuture($trip['date_locale'], substr($trip['heure_depart'], 0, 5));
-            $recipients = array_map(
-                'intval',
-                $db->fetchFirstColumn("SELECT passager_id FROM reservation WHERE trajet_id = ? AND statut = 'active'", [
-                    $tripId,
-                ]),
-            );
-            $recipients[] = $userId;
+            $this->ensureFuture($trip['date_locale'], $trip['heure_depart']);
+            $recipients = self::participantIds($db, $tripId, $userId, true);
+            if ($recipients !== $participants) {
+                throw new \DomainException('Les participants ont changé. Rechargez le trajet avant de l’annuler.');
+            }
             $this->orm->update('trajet', ['statut' => 'annule'], ['id' => $tripId]);
             $this->orm->update(
                 'reservation',
@@ -456,6 +496,20 @@ final class RideService
         $this->send($result[0], $result[1]);
 
         return true;
+    }
+
+    /** @return list<int> */
+    public static function participantIds(Connection $db, int $id, int $driver, bool $lock = false): array
+    {
+        $passengers = $db->fetchFirstColumn(
+            "SELECT passager_id FROM reservation WHERE trajet_id = ? AND statut = 'active'" .
+                ($lock ? ' FOR UPDATE' : ''),
+            [$id],
+        );
+        $ids = array_values(array_unique([$driver, ...array_map('intval', $passengers)]));
+        sort($ids, SORT_NUMERIC);
+
+        return $ids;
     }
 
     /** @param callable(Connection): mixed $operation */
@@ -493,7 +547,7 @@ final class RideService
     {
         if (
             !$this->database->fetchOne(
-                'SELECT id FROM utilisateur WHERE id = ? AND email_verifie_le IS NOT NULL AND approuve_le IS NOT NULL AND suspendu_le IS NULL FOR UPDATE',
+                'SELECT id FROM utilisateur WHERE id = ? AND email_verifie_le IS NOT NULL AND approuve_le IS NOT NULL AND suspendu_le IS NULL AND anonymise_le IS NULL FOR UPDATE',
                 [$id],
             )
         ) {
@@ -513,45 +567,59 @@ final class RideService
 
     private function requirePresence(int $userId, string $date): void
     {
-        if (
-            !$this->database->fetchOne(
-                'SELECT c.id FROM creneau_cours c JOIN calendrier_ade a ON a.id = c.calendrier_id WHERE a.utilisateur_id = ? AND c.date_locale = ? LIMIT 1',
-                [$userId, $date],
-            )
-        ) {
+        if (!$this->hasPresence($userId, $date)) {
             throw new \DomainException('Un créneau ADE à Haguenau est nécessaire pour cette journée.');
         }
     }
 
+    private function hasPresence(int $userId, string $date): bool
+    {
+        return (bool) $this->database->fetchOne(
+            'SELECT c.id FROM creneau_cours c JOIN calendrier_ade a ON a.id = c.calendrier_id WHERE a.utilisateur_id = ? AND c.date_locale = ? LIMIT 1 FOR UPDATE',
+            [$userId, $date],
+        );
+    }
+
+    /** @return list<string> */
+    public function engagedDirections(int $userId, string $date): array
+    {
+        return $this->database->fetchFirstColumn(
+            "SELECT DISTINCT t.sens FROM trajet t
+             LEFT JOIN reservation r ON r.trajet_id = t.id AND r.passager_id = ? AND r.statut = 'active'
+             WHERE t.date_locale = ? AND t.statut = 'ouvert' AND (t.conducteur_id = ? OR r.id IS NOT NULL)",
+            [$userId, $date, $userId],
+        );
+    }
+
     private function requireNoConflict(int $userId, string $date, string $direction): void
     {
-        if (
-            $this->database->fetchOne(
-                "SELECT t.id FROM trajet t LEFT JOIN reservation r ON r.trajet_id = t.id AND r.passager_id = ? AND r.statut = 'active'
-             WHERE t.date_locale = ? AND t.sens = ? AND t.statut = 'ouvert'
-               AND (t.conducteur_id = ? OR r.id IS NOT NULL) LIMIT 1",
-                [$userId, $date, $direction, $userId],
-            )
-        ) {
+        if (in_array($direction, $this->engagedDirections($userId, $date), true)) {
             throw new \DomainException('Vous avez déjà un trajet actif dans ce sens pour cette journée.');
         }
     }
 
+    public function now(): DateTimeImmutable
+    {
+        $paris = new DateTimeZone('Europe/Paris');
+        return $this->clock !== null ? ($this->clock)()->setTimezone($paris) : new DateTimeImmutable('now', $paris);
+    }
+
+    public static function departure(string $date, string $time): ?DateTimeImmutable
+    {
+        $local = $date . ' ' . (strlen($time) === 5 ? $time . ':00' : $time);
+        $departure = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $local, new DateTimeZone('Europe/Paris'));
+        return $departure && $departure->format('Y-m-d H:i:s') === $local ? $departure : null;
+    }
+
+    public function isUpcoming(string $date, string $time, ?DateTimeImmutable $now = null): bool
+    {
+        $departure = self::departure($date, $time);
+        return $departure !== null && $departure > ($now ?? $this->now());
+    }
+
     private function ensureFuture(string $date, string $time): void
     {
-        $departure = DateTimeImmutable::createFromFormat(
-            '!Y-m-d H:i',
-            $date . ' ' . $time,
-            new DateTimeZone('Europe/Paris'),
-        );
-        if (
-            !$departure ||
-            $departure->format('Y-m-d H:i') !== $date . ' ' . $time ||
-            $departure <=
-                ($this->clock !== null
-                    ? ($this->clock)()
-                    : new DateTimeImmutable('now', new DateTimeZone('Europe/Paris')))
-        ) {
+        if (!$this->isUpcoming($date, $time)) {
             throw new \DomainException('Choisissez une date et une heure de départ à venir.');
         }
     }

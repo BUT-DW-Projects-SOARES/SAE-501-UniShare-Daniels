@@ -719,6 +719,7 @@ if ($mode === 'all') {
                     'creneau_cours',
                     'calendrier_ade',
                     'changement_email',
+                    'changement_email_envoi',
                     'jeton_finalisation',
                     'jeton_compte',
                 ]
@@ -754,6 +755,7 @@ if ($mode === 'all') {
                 'creneau_cours',
                 'calendrier_ade',
                 'changement_email',
+                'changement_email_envoi',
                 'jeton_finalisation',
                 'jeton_compte',
             ]

@@ -44,6 +44,13 @@ final class PurgeAccountsCommandTest extends TestCase
             $expired = $newUser();
             $token($expired);
             $token($expired);
+            $oldRequest = bin2hex(random_bytes(32));
+            $db->insert('changement_email_envoi', [
+                'utilisateur_id' => $expired,
+                'nouvelle_adresse' => 'expired@example.invalid',
+                'jeton_hash' => $oldRequest,
+                'expire_le' => '2020-01-01 00:00:00',
+            ]);
             $replaced = $orm->rows('jeton_compte', ['utilisateur_id' => $expired])[0];
             $orm->update('jeton_compte', ['utilise_le' => '2019-12-20 00:00:00'], ['id' => $replaced['id']]);
             $kept = [];
@@ -82,7 +89,15 @@ final class PurgeAccountsCommandTest extends TestCase
                 $kept[] = $id;
             }
             foreach (
-                ['calendrier_ade', 'trajet', 'reservation', 'notification', 'acteur', 'changement_email']
+                [
+                    'calendrier_ade',
+                    'trajet',
+                    'reservation',
+                    'notification',
+                    'acteur',
+                    'changement_email',
+                    'changement_email_envoi',
+                ]
                 as $link
             ) {
                 $id = $newUser();
@@ -112,12 +127,12 @@ final class PurgeAccountsCommandTest extends TestCase
                             'annule_le' => '2020-01-01 00:00:00',
                         ]);
                     }
-                } elseif ($link === 'changement_email') {
-                    $orm->insert($link, [
+                } elseif (in_array($link, ['changement_email', 'changement_email_envoi'], true)) {
+                    $db->insert($link, [
                         'utilisateur_id' => $id,
                         'nouvelle_adresse' => 'next@example.invalid',
                         'jeton_hash' => bin2hex(random_bytes(32)),
-                        'expire_le' => '2020-01-01 00:00:00',
+                        'expire_le' => $link === 'changement_email' ? '2020-01-01 00:00:00' : '2099-01-01 00:00:00',
                     ]);
                 } else {
                     $orm->insert('notification', [
@@ -140,6 +155,10 @@ final class PurgeAccountsCommandTest extends TestCase
             self::assertSame(0, $command->execute(['--dry-run' => true]));
             self::assertNotNull($orm->one('utilisateur', ['id' => $expired]));
             self::assertCount(2, $orm->rows('jeton_compte', ['utilisateur_id' => $expired]));
+            self::assertSame(
+                $oldRequest,
+                $db->fetchOne('SELECT jeton_hash FROM changement_email_envoi WHERE jeton_hash = ?', [$oldRequest]),
+            );
             foreach ($protectedTokens as $id => $tokens) {
                 self::assertSame($tokens, $orm->rows('jeton_compte', ['utilisateur_id' => $id], ['id' => 'ASC']));
             }
@@ -149,6 +168,9 @@ final class PurgeAccountsCommandTest extends TestCase
             self::assertSame($simulation, (int) $command->getDisplay());
             self::assertNull($orm->one('utilisateur', ['id' => $expired]));
             self::assertSame([], $orm->rows('jeton_compte', ['utilisateur_id' => $expired]));
+            self::assertFalse(
+                $db->fetchOne('SELECT jeton_hash FROM changement_email_envoi WHERE jeton_hash = ?', [$oldRequest]),
+            );
             foreach ($kept as $id) {
                 self::assertNotNull($orm->one('utilisateur', ['id' => $id]));
             }

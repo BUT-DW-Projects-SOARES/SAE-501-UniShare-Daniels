@@ -46,7 +46,11 @@ final class PasswordReset
                     'SELECT email FROM utilisateur WHERE id = ? AND email_verifie_le IS NOT NULL AND approuve_le IS NOT NULL AND suspendu_le IS NULL FOR UPDATE',
                     [$id],
                 );
-                if (!$user || $this->finalization->blocksPasswordReset($db, (int) $id)) {
+                if (
+                    !$user ||
+                    User::isDemoAddress(mb_strtolower($user['email'])) ||
+                    $this->finalization->blocksPasswordReset($db, (int) $id)
+                ) {
                     return null;
                 }
                 $token = bin2hex(random_bytes(32));
@@ -72,16 +76,18 @@ final class PasswordReset
                 $this->finalization->recordAndFinalize($jetonId, false);
                 throw $error;
             }
-            $sent = $this->mailer->send(
+            $sent = $this->mailer->sendAccountLink(
                 $email,
                 'Réinitialisez votre mot de passe UniShare',
                 'Vous avez une heure pour définir votre nouveau mot de passe.',
                 $url,
                 'Définir mon mot de passe',
             );
-            $this->finalization->recordAndFinalize($jetonId, $sent);
+            if ($sent !== null) {
+                $this->finalization->recordAndFinalize($jetonId, $sent);
+            }
 
-            return $sent;
+            return $sent === true;
         });
     }
 
@@ -118,6 +124,7 @@ final class PasswordReset
                 ['mot_de_passe_hash' => $this->hashers->getPasswordHasher(User::class)->hash($password)],
                 ['id' => $user],
             );
+            $db->delete('changement_email_envoi', ['utilisateur_id' => $user]);
 
             return true;
         });

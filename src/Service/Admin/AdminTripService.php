@@ -2,9 +2,11 @@
 
 namespace App\Service\Admin;
 
+use App\Service\Covoiturage\RideService;
 use App\Service\Notification\NotificationService;
 use App\Service\Notification\UniShareMailer;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\RetryableException;
 use App\Service\Persistence\OrmStore;
 
 /** Protège les participants lors des modifications administratives des trajets. */
@@ -88,49 +90,61 @@ final class AdminTripService
 
     public function cancelTrip(int $id): bool
     {
-        $result = $this->orm->transactional(function (Connection $connection) use ($id): ?array {
-            $trip = $connection->fetchAssociative(
-                'SELECT conducteur_id, date_locale, sens, heure_depart, statut FROM trajet WHERE id = ? FOR UPDATE',
-                [$id],
-            );
-            if ($trip === false) {
-                throw new AdminOperationException('Ce trajet est introuvable.');
-            }
-            if ($trip['statut'] === 'annule') {
-                return null;
-            }
-
-            $recipients = [(int) $trip['conducteur_id']];
-            foreach (
-                $connection->fetchFirstColumn(
-                    "SELECT passager_id FROM reservation WHERE trajet_id = ? AND statut = 'active' FOR UPDATE",
+        $driver = $this->connection->fetchOne('SELECT conducteur_id FROM trajet WHERE id = ?', [$id]);
+        if ($driver === false) {
+            throw new AdminOperationException('Ce trajet est introuvable.');
+        }
+        $participants = RideService::participantIds($this->connection, $id, (int) $driver);
+        try {
+            $result = $this->orm->transactionalWithRetry(function (Connection $connection) use (
+                $id,
+                $participants,
+            ): ?array {
+                // Les mutations de trajets prennent les verrous utilisateurs avant le trajet.
+                foreach ($participants as $participant) {
+                    $connection->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$participant]);
+                }
+                $trip = $connection->fetchAssociative(
+                    'SELECT conducteur_id, date_locale, sens, heure_depart, statut FROM trajet WHERE id = ? FOR UPDATE',
                     [$id],
-                )
-                as $passenger
-            ) {
-                $recipients[] = (int) $passenger;
-            }
+                );
+                if ($trip === false) {
+                    throw new AdminOperationException('Ce trajet est introuvable.');
+                }
+                if ($trip['statut'] === 'annule') {
+                    return null;
+                }
 
-            $this->orm->update('trajet', ['statut' => 'annule'], ['id' => $id]);
-            $this->orm->update(
-                'reservation',
-                ['statut' => 'annulee', 'annule_le' => gmdate('Y-m-d H:i:s')],
-                ['trajet_id' => $id, 'statut' => 'active'],
-            );
+                $recipients = RideService::participantIds($connection, $id, (int) $trip['conducteur_id'], true);
+                if ($participants !== $recipients) {
+                    throw new AdminOperationException(
+                        'Les participants ont changé. Rechargez le trajet avant de l’annuler.',
+                    );
+                }
 
-            $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $trip['date_locale']);
-            $message = sprintf(
-                'Le trajet %s du %s à %s a été annulé par l’administration.',
-                $trip['sens'],
-                $date->format('d/m/Y'),
-                substr($trip['heure_depart'], 0, 5),
-            );
-            foreach (array_unique($recipients) as $recipient) {
-                $this->notifications->publish($recipient, 'trajet_annule', $message);
-            }
+                $this->orm->update('trajet', ['statut' => 'annule'], ['id' => $id]);
+                $this->orm->update(
+                    'reservation',
+                    ['statut' => 'annulee', 'annule_le' => gmdate('Y-m-d H:i:s')],
+                    ['trajet_id' => $id, 'statut' => 'active'],
+                );
 
-            return [array_unique($recipients), $message];
-        });
+                $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $trip['date_locale']);
+                $message = sprintf(
+                    'Le trajet %s du %s à %s a été annulé par l’administration.',
+                    $trip['sens'],
+                    $date->format('d/m/Y'),
+                    substr($trip['heure_depart'], 0, 5),
+                );
+                foreach ($recipients as $recipient) {
+                    $this->notifications->publish($recipient, 'trajet_annule', $message);
+                }
+
+                return [$recipients, $message];
+            });
+        } catch (RetryableException $error) {
+            throw new AdminOperationException('Le trajet est momentanément occupé. Réessayez.', 0, $error);
+        }
         if ($result === null) {
             return false;
         }
@@ -154,25 +168,15 @@ final class AdminTripService
         ) {
             throw new AdminOperationException('Vérifiez la date, le sens, l’heure et le nombre de places (1 à 8).');
         }
-        $departure = \DateTimeImmutable::createFromFormat(
-            '!Y-m-d H:i',
-            $date . ' ' . $time,
-            new \DateTimeZone('Europe/Paris'),
-        );
-        if (!$departure || $departure->format('Y-m-d H:i') !== $date . ' ' . $time) {
+        $departure = RideService::departure($date, $time);
+        if ($departure === null) {
             throw new AdminOperationException('La date et l’heure de départ sont invalides.');
         }
         $snapshot = $this->orm->one('trajet', ['id' => $id]);
         if (!$snapshot) {
             throw new AdminOperationException('Ce trajet est introuvable.');
         }
-        $participantIds = $this->connection->fetchFirstColumn(
-            "SELECT passager_id FROM reservation WHERE trajet_id = ? AND statut = 'active' ORDER BY passager_id",
-            [$id],
-        );
-        $participantIds[] = $snapshot['conducteur_id'];
-        $participantIds = array_values(array_unique(array_map('intval', $participantIds)));
-        sort($participantIds);
+        $participantIds = RideService::participantIds($this->connection, $id, (int) $snapshot['conducteur_id']);
         $result = $this->orm->transactional(function (Connection $db) use (
             $id,
             $date,

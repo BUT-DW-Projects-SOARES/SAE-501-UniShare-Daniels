@@ -129,6 +129,17 @@ CREATE TABLE `changement_email` (
     CONSTRAINT `fk_changement_email_utilisateur` FOREIGN KEY (`utilisateur_id`) REFERENCES `utilisateur` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE `changement_email_envoi` (
+    `jeton_hash` char(64) NOT NULL,
+    `utilisateur_id` int(11) NOT NULL,
+    `nouvelle_adresse` varchar(180) NOT NULL,
+    `expire_le` datetime NOT NULL,
+    PRIMARY KEY (`jeton_hash`),
+    KEY `ix_changement_email_envoi_user` (`utilisateur_id`),
+    KEY `ix_changement_email_envoi_expire` (`expire_le`),
+    CONSTRAINT `fk_changement_email_envoi_user` FOREIGN KEY (`utilisateur_id`) REFERENCES `utilisateur` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE `jeton_compte` (
     `id` int(11) NOT NULL AUTO_INCREMENT,
     `utilisateur_id` int(11) NOT NULL,

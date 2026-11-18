@@ -5,7 +5,7 @@ namespace App\Service\Notification;
 use App\Service\Admin\AdminSettings;
 use Doctrine\DBAL\Exception as DatabaseException;
 use Symfony\Component\Mailer\Envelope;
-use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\Exception\ExceptionInterface as MailerException;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport;
 use Symfony\Component\Mailer\Transport\TransportInterface;
@@ -41,8 +41,12 @@ final class ConfigurableMailerTransport implements TransportInterface
     {
         try {
             $transport = $this->effectiveTransport();
-        } catch (DatabaseException $error) {
-            throw new TransportException('La configuration du transport de courriel est indisponible.', 0, $error);
+        } catch (DatabaseException | MailerException $error) {
+            throw new MailTransportConfigurationException(
+                'La configuration du transport de courriel est indisponible.',
+                0,
+                $error,
+            );
         }
 
         return $transport->send($message, $envelope);

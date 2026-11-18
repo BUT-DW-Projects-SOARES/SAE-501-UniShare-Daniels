@@ -9,6 +9,16 @@ use PHPUnit\Framework\TestCase;
 
 final class CalendarImportTest extends TestCase
 {
+    public function testTruncatedExportIsDifferentFromACompleteEmptyCalendar(): void
+    {
+        $start = new DateTimeImmutable('2026-11-01T00:00:00+01:00');
+        $end = new DateTimeImmutable('2026-12-01T00:00:00+01:00');
+        $header = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//UniShare//FR\r\n";
+        self::assertSame([], CalendarImport::parse($header . "END:VCALENDAR\r\n", $start, $end));
+        $this->expectException(\UnexpectedValueException::class);
+        CalendarImport::parse($header, $start, $end);
+    }
+
     public function testOverlappingCoursesAreClippedToAHalfOpenWindowWithStableIdentity(): void
     {
         $zone = new DateTimeZone('Europe/Paris');

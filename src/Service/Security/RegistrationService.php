@@ -78,7 +78,7 @@ final class RegistrationService
                     'SELECT email FROM utilisateur WHERE id = ? AND email_verifie_le IS NULL AND suspendu_le IS NULL FOR UPDATE',
                     [$id],
                 );
-                if (!$user) {
+                if (!$user || User::isDemoAddress(mb_strtolower($user['email']))) {
                     return null;
                 }
                 $tokens = $db->fetchAllAssociative(
@@ -122,7 +122,9 @@ final class RegistrationService
                 throw $error;
             }
             $sent = $this->sendToken($email, $url);
-            $this->finalization->recordAndFinalize($jetonId, $sent);
+            if ($sent !== null) {
+                $this->finalization->recordAndFinalize($jetonId, $sent);
+            }
         });
     }
 
@@ -179,9 +181,9 @@ final class RegistrationService
         return $token;
     }
 
-    private function sendToken(string $email, string $url): bool
+    private function sendToken(string $email, string $url): ?bool
     {
-        return $this->mailer->send(
+        return $this->mailer->sendAccountLink(
             $email,
             'Confirmez votre adresse e-mail UniShare',
             'Confirmez votre adresse avant la fin du délai fixé à votre inscription. Si vous n’avez pas demandé de compte, ignorez ce message.',
