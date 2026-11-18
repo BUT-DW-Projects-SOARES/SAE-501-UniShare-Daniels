@@ -97,13 +97,12 @@ final class AdminUserService
 
     public function changeUser(int $actorId, int $id, string $action): bool
     {
-        $emails = [];
-        $changed = $this->orm->transactional(function (Connection $connection) use (
+        [$changed, $emails] = $this->orm->transactionalWithRetry(function (Connection $connection) use (
             $actorId,
             $id,
             $action,
-            &$emails,
-        ): bool {
+        ): array {
+            $emails = [];
             // Toutes les modifications de rôle et de suspension verrouillent les mêmes lignes.
             $admins = $connection->fetchAllAssociative(
                 'SELECT id, email_verifie_le, approuve_le, suspendu_le FROM utilisateur WHERE role = ? ORDER BY id FOR UPDATE',
@@ -183,7 +182,7 @@ final class AdminUserService
                     [$id],
                 );
 
-                return true;
+                return [true, $emails];
             }
 
             if ($action === 'approuver' && ($target['email_verifie_le'] === null || $target['suspendu_le'] !== null)) {
@@ -208,7 +207,7 @@ final class AdminUserService
                 default => throw new AdminOperationException('Cette action est inconnue.'),
             };
 
-            return $change !== [] && $this->orm->update('utilisateur', $change, ['id' => $id]) > 0;
+            return [$change !== [] && $this->orm->update('utilisateur', $change, ['id' => $id]) > 0, $emails];
         });
         $this->rideMail?->deliverCommitted($emails);
 

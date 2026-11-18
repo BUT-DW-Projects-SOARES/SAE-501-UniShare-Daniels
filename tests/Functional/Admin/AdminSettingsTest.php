@@ -141,6 +141,22 @@ final class AdminSettingsTest extends TestCase
         self::assertSame('', $transport->getPassword());
     }
 
+    public function testAdeRoomAliasesAreValidatedAndCanBeCleared(): void
+    {
+        $this->settings->changeAdeRoomAliases(" A2TP99_GEII \r\n\nSalle Jean-Martin\r\nA2TP99_GEII");
+        self::assertSame("A2TP99_GEII\nSalle Jean-Martin", $this->settings->text(AdminSettings::ADE_ROOM_ALIASES));
+
+        try {
+            $this->settings->changeAdeRoomAliases('A2TP*');
+            self::fail('Room aliases must be exact, without wildcards.');
+        } catch (AdminOperationException) {
+            self::assertSame("A2TP99_GEII\nSalle Jean-Martin", $this->settings->text(AdminSettings::ADE_ROOM_ALIASES));
+        }
+
+        $this->settings->changeAdeRoomAliases('');
+        self::assertSame('', $this->settings->text(AdminSettings::ADE_ROOM_ALIASES));
+    }
+
     public function testThemeAndReadableMailColorAreValidated(): void
     {
         $this->settings->save(['mail_couleur' => '#273486', 'theme' => 'clair']);

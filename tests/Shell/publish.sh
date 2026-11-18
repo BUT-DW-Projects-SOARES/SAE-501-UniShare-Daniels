@@ -16,6 +16,7 @@ shims="$sandbox/vhost/.phpenv/shims"
 mkdir -p "$sandbox/source/deploy" "$sandbox/source/public" "$shims"
 export PATH="$shims:$PATH"
 cp "$root/deploy/publish.sh" "$root/deploy/deploy.sh" "$root/deploy/install-cron.sh" "$root/deploy/index.php" \
+    "$root/deploy/cron-activity.sh" \
     "$sandbox/source/deploy/"
 printf '%s\n' new-code >"$sandbox/source/code.txt"
 printf '%s\n' new-public >"$sandbox/source/public/new.txt"
@@ -83,6 +84,9 @@ case "$source:$target" in
         ;;
     */.unishare-prepare.*/app/:"$active")
         test -f "$PUBLISH_TEST_DIRECTORY/migration-done"
+        test -f "$PUBLISH_TEST_DIRECTORY/vhost/.unishare-maintenance"
+        if flock -n -s "$PUBLISH_TEST_DIRECTORY/vhost/.unishare-activity.lock" true; then exit 41; fi
+        grep -Fq '# Publication UniShare : ' "$PUBLISH_TEST_DIRECTORY/crontab"
         printf '%s\n' publication >>"$PUBLISH_TEST_LOG"
         case "${PUBLISH_TEST_FAIL:-}" in
             copy|rollback|signal|pipe)
@@ -116,7 +120,11 @@ set -euo pipefail
 test "$1" = install
 test "$APP_ENV" = prod
 test "$(cat .env.local)" = server-env
-test "$(cat .env)" = server-default
+if [ "${PUBLISH_TEST_FRESH:-}" = yes ]; then
+    test "$(cat .env)" = checkout-default
+else
+    test "$(cat .env)" = server-default
+fi
 for env_file in .env.prod .env.prod.local .env.local.php; do
     test "$(cat "$env_file")" = "server-$env_file"
 done
@@ -203,7 +211,6 @@ SH
 cat >"$shims/curl" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
-test "${PUBLISH_TEST_FAIL:-}" != http
 headers='' output='' url=''
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -213,10 +220,17 @@ while [ "$#" -gt 0 ]; do
     esac
     shift
 done
+web="$PUBLISH_TEST_DIRECTORY/vhost/httpdocs/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1"
+if [[ "$url" = *unishare_pause=* ]]; then
+    grep -Fq '[R=503,L]' "$web/.htaccess"
+    if [ "${PUBLISH_TEST_FAIL:-}" = maintenance ]; then printf '200'; else printf '503'; fi
+    exit
+fi
+test "${PUBLISH_TEST_FAIL:-}" != http
 probe="${url##*unishare_probe=}"
 [[ "$probe" =~ ^[0-9a-f]{40}-[a-zA-Z0-9]{8}$ ]]
 if [ -n "$headers" ]; then
-    web="$PUBLISH_TEST_DIRECTORY/vhost/httpdocs/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1"
+    grep -Fq "unishare_probe=$probe" "$web/.htaccess"
     grep -Fq "$probe" "$web/index.php"
     if [ "${PUBLISH_TEST_FAIL:-}" = stale ]; then probe=ancienne-version; fi
     printf '%s\r\n' 'HTTP/2 200' "x-unishare-publication: $probe" >"$headers"
@@ -268,7 +282,7 @@ cd "$sandbox/source"
 
 reset_active() {
     rm -rf -- "$live" "$web"
-    rm -f -- "$sandbox/migration-done" "$sandbox/cron-failed"
+    rm -f -- "$sandbox/migration-done" "$sandbox/cron-failed" "$sandbox/vhost/.unishare-maintenance"
     : >"$PUBLISH_TEST_LOG"
     mkdir -p "$live/deploy" "$live/vendor" "$live/public/assets" "$live/assets/vendor" "$live/var/cache/prod" \
         "$live/var/push" "$live/var/token-outcomes" "$web/.well-known" "$web/assets"
@@ -291,6 +305,7 @@ reset_active() {
         printf '%s\n' "checkout-$env_file" >"$sandbox/source/$env_file"
     done
     printf '%s\n' old-docroot >"$web/index.php"
+    printf '%s\n' old-htaccess >"$web/.htaccess"
     printf '%s\n' old-docroot-assets >"$web/assets/old.css"
     printf '%s\n' user-config >"$web/.user.ini"
     printf '%s\n' lets-encrypt >"$web/.well-known/proof"
@@ -323,6 +338,7 @@ assert_old_release() {
     test "$(cat "$live/deploy/deploy.sh")" = old-deploy-script
     grep -Fq 'exit 99' "$live/deploy.sh"
     test "$(cat "$web/index.php")" = old-docroot
+    test "$(cat "$web/.htaccess")" = old-htaccess
     test "$(cat "$web/assets/old.css")" = old-docroot-assets
     test ! -e "$live/partial.txt"
     test ! -e "$web/new.txt"
@@ -330,10 +346,11 @@ assert_old_release() {
 }
 
 assert_clean() {
+    test ! -e "$sandbox/vhost/.unishare-maintenance" &&
     test -z "$(find "$sandbox/vhost" -maxdepth 1 \( -name '.unishare-prepare.*' -o -name '.unishare-rollback.*' \) -print)"
 }
 
-for failure in snapshot assets base migration runtime; do
+for failure in snapshot assets base migration runtime maintenance; do
     reset_active
     if PUBLISH_TEST_FAIL="$failure" bash deploy/publish.sh fixture "$live" "$revision"; then
         printf 'La publication a continué malgré un échec de préparation.\n' >&2
@@ -342,8 +359,8 @@ for failure in snapshot assets base migration runtime; do
     expected=(staging)
     if [ "$failure" != snapshot ]; then expected+=(composer cache importmap assets); fi
     if [ "$failure" != snapshot ] && [ "$failure" != assets ]; then expected+=(warmup base); fi
-    if [ "$failure" = migration ] || [ "$failure" = runtime ]; then expected+=(migration); fi
-    if [ "$failure" = runtime ]; then expected+=(runtime); fi
+    if [ "$failure" = migration ] || [ "$failure" = runtime ] || [ "$failure" = maintenance ]; then expected+=(migration); fi
+    if [ "$failure" = runtime ] || [ "$failure" = maintenance ]; then expected+=(runtime); fi
     test "$(cat "$PUBLISH_TEST_LOG")" = "$(printf '%s\n' "${expected[@]}")"
     assert_old_release
     cmp -s "$sandbox/crontab-original" "$sandbox/crontab"
@@ -385,6 +402,8 @@ grep -Fq 'Restauration incomplète' "$live/deploy.log"
 backup="$(find "$sandbox/vhost" -maxdepth 1 -type d -name '.unishare-rollback.*')"
 test -n "$backup"
 test "$(stat -c '%a' "$backup")" = 700
+test -f "$sandbox/vhost/.unishare-maintenance"
+grep -Fq '[R=503,L]' "$web/.htaccess"
 test "$(cat "$backup/app/code.txt")" = old-code
 test ! -e "$backup/app/.env.local"
 test ! -e "$backup/app/var"
@@ -433,8 +452,46 @@ test "$(cat "$PUBLISH_TEST_LOG")" = "$(printf '%s\n' staging composer cache impo
 test "$(cat "$live/.deployed-sha")" = "$revision"
 test "$(cat "$live/code.txt")" = new-code
 test "$(cat "$web/new.txt")" = new-public
+test "$(cat "$web/.htaccess")" = new-htaccess
 test ! -e "$web/assets/old.css"
 test ! -e "$live/retired.txt"
 assert_state_kept
+assert_clean
+
+reset_active
+rm -- "$live/.env"
+if PUBLISH_TEST_FRESH=yes PUBLISH_TEST_FAIL=http bash deploy/publish.sh fixture "$live" "$revision"; then
+    exit 1
+fi
+test ! -e "$live/.env"
+test -z "$(find "$live" -maxdepth 1 -name '.deployment-env.*' -print)"
+assert_clean
+
+reset_active
+rm -- "$live/.env"
+PUBLISH_TEST_FRESH=yes bash deploy/publish.sh fixture "$live" "$revision"
+test "$(cat "$live/.env")" = checkout-default
+test -z "$(find "$live" -maxdepth 1 -name '.deployment-env.*' -print)"
+if bash "$live/deploy.sh" "$revision" "$revision-abcdefgh"; then exit 1; fi
+assert_clean
+
+reset_active
+exec 7<"$sandbox/vhost/.unishare-activity.lock"
+flock -s 7
+(
+    exec 7<&-
+    PUBLISH_TEST_FAIL=http bash deploy/publish.sh fixture "$live" "$revision"
+) &
+publication_pid="$!"
+for attempt in {1..100}; do
+    if [ -f "$sandbox/vhost/.unishare-maintenance" ]; then break; fi
+    /bin/sleep 0.05
+done
+test -f "$sandbox/vhost/.unishare-maintenance"
+printf '%s\n' last-web-cache-write >"$live/var/cache/prod/data"
+flock -u 7
+exec 7<&-
+if wait "$publication_pid"; then exit 1; fi
+test "$(cat "$live/var/cache/prod/data")" = last-web-cache-write
 assert_clean
 printf 'Publication : vérification préventive, restauration et nettoyage vérifiés.\n'

@@ -30,6 +30,61 @@ final class OrmPersistenceTest extends TestCase
         $this->kernel->shutdown();
     }
 
+    public function testNestedDeadlockPreservesTheOriginalErrorAndAllowsOuterRetry(): void
+    {
+        $db = $this->orm->connection();
+        $db->rollBack();
+        $attempts = 0;
+        $fixture = new \PDOException('Test deadlock');
+        $fixture->errorInfo = ['40001', 1213, 'Test deadlock'];
+        $error = new \Doctrine\DBAL\Exception\DeadlockException(
+            \Doctrine\DBAL\Driver\PDO\Exception::new($fixture),
+            null,
+        );
+        $value = $this->orm->transactionalWithRetry(function () use (&$attempts, $error): string {
+            if (++$attempts === 1) {
+                $this->orm->transactional(static function (\Doctrine\DBAL\Connection $db) use ($error): never {
+                    // Imite l'annulation SQL complète avant le nettoyage des savepoints DBAL.
+                    $db->executeStatement('ROLLBACK');
+                    throw $error;
+                });
+            }
+
+            return 'committed';
+        });
+        self::assertSame('committed', $value);
+        self::assertSame(2, $attempts);
+        self::assertFalse($db->isTransactionActive());
+    }
+
+    public function testNestedDeadlockStopsAWorkerThatWouldLoseItsAdvisoryLock(): void
+    {
+        $db = $this->orm->connection();
+        $db->rollBack();
+        $fixture = new \PDOException('Test deadlock');
+        $fixture->errorInfo = ['40001', 1213, 'Test deadlock'];
+        $error = new \Doctrine\DBAL\Exception\DeadlockException(
+            \Doctrine\DBAL\Driver\PDO\Exception::new($fixture),
+            null,
+        );
+        $attempts = 0;
+        try {
+            $this->orm->exclusive('deadlock-regression', function () use (&$attempts, $error): void {
+                $this->orm->transactionalWithRetry(function () use (&$attempts, $error): void {
+                    ++$attempts;
+                    $this->orm->transactional(static function (\Doctrine\DBAL\Connection $db) use ($error): never {
+                        $db->executeStatement('ROLLBACK');
+                        throw $error;
+                    });
+                });
+            });
+            self::fail('Le worker doit s’arrêter si sa session SQL a été fermée.');
+        } catch (\Doctrine\DBAL\Exception\ConnectionLost) {
+            self::assertSame(1, $attempts);
+            self::assertFalse($db->isConnected());
+        }
+    }
+
     public function testAllNineTablesRoundTripWithoutChangingCivilDatesOrUtcInstants(): void
     {
         $timezone = date_default_timezone_get();

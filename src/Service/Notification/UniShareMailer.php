@@ -180,6 +180,11 @@ final class UniShareMailer
             throw $error;
         }
         $code = (int) $error->getCode();
+        if ($error instanceof SmtpBeforeDataEndException) {
+            $this->logger->warning('La remise SMTP de ce courriel a échoué avant la fin de DATA.');
+
+            return $code < 500 ? MailDeliveryOutcome::Retryable : MailDeliveryOutcome::Rejected;
+        }
         if (
             !($error instanceof UnexpectedResponseException) ||
             $code < 400 ||

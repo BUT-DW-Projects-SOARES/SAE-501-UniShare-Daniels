@@ -9,6 +9,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 /** Valide les réglages en base et conserve le mot de passe SMTP chiffré et non relisible dans les formulaires. */
 final class AdminSettings
 {
+    public const ADE_ROOM_ALIASES = 'ade_haguenau_room_aliases';
+
     private const DEFAULTS = [
         'platform_name' => 'UniShare',
         'password_min_length' => '12',
@@ -155,6 +157,28 @@ final class AdminSettings
         }
 
         $this->orm->save('parametre', ['cle' => 'ade_project_id'], ['valeur' => $projectId]);
+    }
+
+    public function changeAdeRoomAliases(string $value): void
+    {
+        $aliases = array_filter(
+            array_map('trim', explode("\n", $value)),
+            static fn(string $alias): bool => $alias !== '',
+        );
+        $value = implode("\n", array_unique($aliases));
+        if ($value === '') {
+            $this->orm->delete('parametre', ['cle' => self::ADE_ROOM_ALIASES]);
+            return;
+        }
+        if (
+            mb_strlen($value) > 255 ||
+            preg_match('/\A[\p{L}\p{N}][\p{L}\p{N} _().\/-]*(?:\n[\p{L}\p{N}][\p{L}\p{N} _().\/-]*)*\z/u', $value) !== 1
+        ) {
+            throw new AdminOperationException(
+                'Saisissez un code de salle par ligne, avec 255 caractères au total maximum.',
+            );
+        }
+        $this->orm->save('parametre', ['cle' => self::ADE_ROOM_ALIASES], ['valeur' => $value]);
     }
 
     private function encrypt(string $value): string

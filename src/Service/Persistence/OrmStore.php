@@ -4,6 +4,7 @@ namespace App\Service\Persistence;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\ConnectionLost;
+use Doctrine\DBAL\Exception\DeadlockException;
 use Doctrine\DBAL\Exception\RetryableException;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
@@ -27,6 +28,8 @@ final class OrmStore
         'changement_email' => \App\Entity\ChangementEmail::class,
     ];
 
+    private int $exclusiveDepth = 0;
+
     public function __construct(private readonly ManagerRegistry $registry) {}
 
     public function manager(): EntityManagerInterface
@@ -41,11 +44,28 @@ final class OrmStore
 
     public function transactional(callable $operation): mixed
     {
+        $connection = $this->connection();
+        $outermost = !$connection->isTransactionActive();
+        $deadlock = null;
         try {
-            return $this->connection()->transactional($operation);
+            return $connection->transactional(static function (Connection $db) use ($operation, &$deadlock): mixed {
+                try {
+                    return $operation($db);
+                } catch (DeadlockException $error) {
+                    $deadlock = $error;
+                    throw $error;
+                }
+            });
         } catch (\Throwable $error) {
+            // MariaDB annule aussi les savepoints après un interblocage.
+            if ($deadlock !== null && $outermost && $connection->isTransactionActive()) {
+                $connection->close();
+                if ($this->exclusiveDepth > 0) {
+                    $deadlock = new ConnectionLost($deadlock->getPrevious(), $deadlock->getQuery());
+                }
+            }
             $this->recover();
-            throw $error;
+            throw $deadlock ?? $error;
         }
     }
 
@@ -202,9 +222,11 @@ final class OrmStore
         if ((int) $db->fetchOne('SELECT GET_LOCK(?, 0)', [$name]) !== 1) {
             return null;
         }
+        ++$this->exclusiveDepth;
         try {
             return $operation();
         } finally {
+            --$this->exclusiveDepth;
             if ($db->isConnected()) {
                 try {
                     $db->fetchOne('SELECT RELEASE_LOCK(?)', [$name]);

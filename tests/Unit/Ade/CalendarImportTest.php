@@ -15,6 +15,8 @@ final class CalendarImportTest extends TestCase
         $end = new DateTimeImmutable('2026-12-01T00:00:00+01:00');
         $header = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//UniShare//FR\r\n";
         self::assertSame([], CalendarImport::parse($header . "END:VCALENDAR\r\n", $start, $end));
+        self::assertSame([], CalendarImport::parse($header . "END:VCALE\r\n NDAR\r\n", $start, $end));
+        self::assertSame([], CalendarImport::parse($header . "EN\n\tD:VCALENDAR\n", $start, $end));
         $this->expectException(\UnexpectedValueException::class);
         CalendarImport::parse($header, $start, $end);
     }
@@ -263,6 +265,8 @@ final class CalendarImportTest extends TestCase
                 'Amphi Elsa Laugel-Erny (Amphi 2)',
                 'Strasbourg',
                 'Strasbourg - B1TD09',
+                'Campus Strasbourg\\, B1TD09',
+                'B1TD09\\, site de Strasbourg',
                 '',
                 'Salle inconnue',
                 null,
@@ -286,6 +290,26 @@ final class CalendarImportTest extends TestCase
         self::assertCount(5, $rows);
         self::assertCount(5, array_unique(array_column($rows, 'uid_ical')));
         self::assertSame(['2026-11-19'], array_values(array_unique(array_column($rows, 'date_locale'))));
+    }
+
+    public function testConfiguredRoomAliasesMatchOnlyExactRoomCodes(): void
+    {
+        $calendar = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//UniShare//FR\r\n";
+        foreach (
+            ['A2TP99_GEII', 'a2tp99_geii ', 'A2TP99_GEII_ANNEXE', 'Strasbourg - A2TP99_GEII', 'Amphi 8']
+            as $index => $location
+        ) {
+            $calendar .= "BEGIN:VEVENT\r\nUID:extra-$index\r\nDTSTART:20261119T070000Z\r\nDTEND:20261119T090000Z\r\nLOCATION:$location\r\nEND:VEVENT\r\n";
+        }
+        $calendar .= "END:VCALENDAR\r\n";
+
+        $start = new DateTimeImmutable('2026-11-19T00:00:00+01:00');
+        $end = new DateTimeImmutable('2026-11-20T00:00:00+01:00');
+        self::assertSame([], CalendarImport::parse($calendar, $start, $end));
+        self::assertSame(
+            [hash('sha256', 'extra-0'), hash('sha256', 'extra-1')],
+            array_column(CalendarImport::parse($calendar, $start, $end, [' A2TP99_GEII ']), 'uid_ical'),
+        );
     }
 
     public function testPresenceKeepsSeparateClassesAtHaguenau(): void

@@ -20,6 +20,9 @@ return static function (ContainerConfigurator $container): void {
     $services->set(App\Command\SyncCalendarsCommand::class);
     $services->set(App\Command\FinalizeAccountTokensCommand::class);
     $services
+        ->set(App\Service\Notification\UniShareSmtpTransportFactory::class)
+        ->tag('mailer.transport_factory', ['priority' => 100]);
+    $services
         ->set(App\Service\Notification\ConfigurableMailerTransport::class)
         ->decorate('mailer.transports')
         ->arg('$defaultTransport', service(App\Service\Notification\ConfigurableMailerTransport::class . '.inner'))

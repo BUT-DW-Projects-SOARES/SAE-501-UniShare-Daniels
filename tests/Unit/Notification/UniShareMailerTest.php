@@ -6,6 +6,7 @@ use App\Service\Admin\AdminSettings;
 use App\Service\Notification\MailTransportConfigurationException;
 use App\Service\Notification\MailDeliveryOutcome;
 use App\Service\Notification\UniShareMailer;
+use App\Service\Notification\UniShareSmtpTransport;
 use App\Service\Persistence\OrmStore;
 use Doctrine\DBAL\Exception as DatabaseException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -18,8 +19,10 @@ use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\Event\SentMessageEvent;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
+use Symfony\Component\Mailer\Mailer;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mailer\SentMessage;
+use Symfony\Component\Mailer\Transport\Smtp\Stream\AbstractStream;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\Exception\RuntimeException as MimeRuntimeException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
@@ -204,6 +207,121 @@ final class UniShareMailerTest extends TestCase
                 $mail->sendRideNotification('recipient@example.invalid', 'Message'),
             );
             self::assertFalse($dispatcher->hasListeners(SentMessageEvent::class));
+        }
+    }
+
+    public function testSmtpFailuresAreClassifiedByTheProtocolStage(): void
+    {
+        $greeting = ["220 Ready\r\n", "250-localhost\r\n", "250 AUTH PLAIN\r\n"];
+        $envelope = ["235 Authenticated\r\n", "250 Sender OK\r\n", "250 Recipient OK\r\n"];
+        foreach (
+            [
+                [[], MailDeliveryOutcome::Retryable, false, false],
+                [
+                    [...$greeting, "454 Temporary authentication failure\r\n", "250 Reset\r\n"],
+                    MailDeliveryOutcome::Retryable,
+                    true,
+                    false,
+                ],
+                [
+                    [...$greeting, "535 Authentication rejected\r\n", "250 Reset\r\n"],
+                    MailDeliveryOutcome::Rejected,
+                    true,
+                    false,
+                ],
+                [
+                    [...$greeting, ...$envelope, new TransportException('Connection closed before 354')],
+                    MailDeliveryOutcome::Retryable,
+                    true,
+                    false,
+                ],
+                [[...$greeting, ...$envelope, "354 Continue\r\n"], MailDeliveryOutcome::Retryable, true, false, true],
+                [
+                    [...$greeting, ...$envelope, "354 Continue\r\n", new TransportException('Lost final SMTP reply')],
+                    MailDeliveryOutcome::Uncertain,
+                    true,
+                    true,
+                ],
+                [
+                    [...$greeting, ...$envelope, "354 Continue\r\n", "451 Temporary refusal\r\n", "250 Reset\r\n"],
+                    MailDeliveryOutcome::Retryable,
+                    true,
+                    true,
+                ],
+            ]
+            as $case
+        ) {
+            [$responses, $expected, $authStarted, $terminatorAttempted] = $case;
+            $dispatcher = new EventDispatcher();
+            $stream = new class ($responses, $case[4] ?? false) extends AbstractStream {
+                public array $commands = [];
+
+                public function __construct(public array $responses, private readonly bool $failOnBody) {}
+
+                public function initialize(): void
+                {
+                    if ($this->responses === []) {
+                        throw new TransportException('Connection refused');
+                    }
+                }
+
+                public function readLine(): string
+                {
+                    $response = array_shift($this->responses);
+                    if ($response instanceof TransportException) {
+                        throw $response;
+                    }
+
+                    return $response ?? "221 Closing\r\n";
+                }
+
+                public function write(string $bytes, bool $debug = true): void
+                {
+                    if ($debug) {
+                        $this->commands[] = $bytes;
+                    } elseif ($this->failOnBody) {
+                        throw new TransportException('Connection closed while writing message body');
+                    }
+                }
+
+                public function flush(): void {}
+
+                public function disableTls(): void {}
+
+                public function setHost(string $host): void {}
+
+                public function setPort(int $port): void {}
+
+                public function isTLS(): bool
+                {
+                    return false;
+                }
+
+                protected function getReadConnectionDescription(): string
+                {
+                    return 'scripted SMTP';
+                }
+            };
+            $transport = new UniShareSmtpTransport('localhost', 25, false, $dispatcher, stream: $stream);
+            $transport->setUsername('fixture')->setPassword('fixture');
+            $mail = $this->service(
+                new Mailer($transport),
+                $this->createStub(UrlGeneratorInterface::class),
+                dispatcher: $dispatcher,
+            );
+            self::assertSame($expected, $mail->sendRideNotification('recipient@example.invalid', 'Message'));
+            self::assertSame(
+                $authStarted,
+                count(
+                    array_filter(
+                        $stream->commands,
+                        static fn(string $command): bool => str_starts_with($command, 'AUTH PLAIN'),
+                    ),
+                ) === 1,
+            );
+            self::assertSame($terminatorAttempted, in_array("\r\n.\r\n", $stream->commands, true));
+            self::assertSame([], $stream->responses);
+            $transport->stop();
         }
     }
 
