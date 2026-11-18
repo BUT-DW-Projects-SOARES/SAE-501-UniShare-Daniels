@@ -184,6 +184,10 @@ h3 {
 .panel {
     max-width: 670px;
 }
+.panel.panel-wide {
+    width: 100%;
+    max-width: none;
+}
 .panel h2:not(:first-child) {
     margin-top: 24px;
 }
