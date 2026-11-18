@@ -41,6 +41,49 @@ final class RideTest extends TestCase
         $this->kernel->shutdown();
     }
 
+    public function testPresenceNormalizesClockRollbackAndKeepsOrdinaryAndSummerCivilTimes(): void
+    {
+        $teacher = $this->teacher();
+        $calendar = $this->database->fetchOne('SELECT id FROM calendrier_ade WHERE utilisateur_id = ?', [$teacher]);
+        foreach (
+            [
+                ['2026-10-25', '00:45:00', '01:15:00', [['02:00', '02:15'], ['02:45', '03:00']], 120, 180],
+                ['2026-10-25', '00:15:00', '01:45:00', [['02:00', '03:00']], 120, 180],
+                ['2026-10-25', '00:45:00', '01:00:00', [['02:45', '03:00']], 165, 180],
+                ['2026-03-29', '00:30:00', '01:30:00', [['01:30', '03:30']], 90, 210],
+                ['2026-11-19', '07:00:00', '09:00:00', [['08:00', '10:00']], 480, 600],
+                ['2026-11-19', '07:00:10', '07:00:50', [['08:00', '08:00']], 480, 480],
+            ]
+            as [$date, $from, $until, $expected, $first, $last]
+        ) {
+            $this->database->delete('creneau_cours', ['calendrier_id' => $calendar]);
+            $this->database->insert('creneau_cours', [
+                'calendrier_id' => $calendar,
+                'uid_ical' => 'clock',
+                'identifiant_occurrence' => 'once',
+                'date_locale' => $date,
+                'debut_utc' => $date . ' ' . $from,
+                'fin_utc' => $date . ' ' . $until,
+            ]);
+            $presence = $this->rides->presence($date, $teacher)[$teacher];
+            self::assertSame(
+                $expected,
+                array_map(static fn(array $block): array => [$block['start'], $block['end']], $presence['blocks']),
+            );
+            self::assertSame($first, $presence['first']);
+            self::assertSame($last, $presence['last']);
+            foreach ($presence['blocks'] as $block) {
+                self::assertGreaterThanOrEqual(0, $block['width']);
+                self::assertGreaterThanOrEqual(0, $block['left']);
+                self::assertLessThanOrEqual(100, $block['left'] + $block['width']);
+            }
+            self::assertSame(
+                $date . ' ' . $until,
+                $this->database->fetchOne('SELECT fin_utc FROM creneau_cours WHERE calendrier_id = ?', [$calendar]),
+            );
+        }
+    }
+
     public function testNotificationChannelsControlRealRideMailIndependentlyFromTheSite(): void
     {
         $driver = $this->teacher();

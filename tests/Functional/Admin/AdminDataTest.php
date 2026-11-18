@@ -435,6 +435,114 @@ final class AdminDataTest extends TestCase
         }
     }
 
+    public function testAccountCancellationDetailsReachEnabledChannelsAndKeepRecipientPreferences(): void
+    {
+        $services = $this->kernel->getContainer()->get('test.service_container');
+        foreach (['suspendre' => 'suspension', 'anonymiser' => 'suppression'] as $action => $reason) {
+            foreach ([true, false] as $drives) {
+                foreach ([[1, 1, 1], [0, 0, 0], [0, 1, 1], [1, 0, 0]] as [$site, $email, $push]) {
+                    $actor = $this->insertUser('ROLE_ADMIN', true);
+                    $target = $this->insertUser('ROLE_ENSEIGNANT', true);
+                    $recipient = $this->insertUser('ROLE_ENSEIGNANT', true);
+                    $preferences = [
+                        'notifications_site' => $site,
+                        'notifications_email' => $email,
+                        'notifications_push' => $push,
+                    ];
+                    $this->connection->update('utilisateur', $preferences, ['id' => $recipient]);
+                    $endpoint = 'https://fcm.googleapis.com/fcm/send/' . bin2hex(random_bytes(12));
+                    $this->connection->insert('push_subscription', [
+                        'utilisateur_id' => $recipient,
+                        'endpoint' => $endpoint,
+                        'endpoint_hash' => hash('sha256', $endpoint),
+                        'p256dh' => 'fixture',
+                        'auth' => 'fixture',
+                        'cree_le' => gmdate('Y-m-d H:i:s'),
+                    ]);
+                    $date = $this->date('+2 days');
+                    $trip = $this->insertTrip($drives ? $target : $recipient, $date);
+                    $direction = $drives ? 'aller' : 'retour';
+                    $this->connection->update(
+                        'trajet',
+                        ['sens' => $direction, 'heure_depart' => '17:45:00'],
+                        ['id' => $trip],
+                    );
+                    $this->insertBooking($trip, $drives ? $recipient : $target);
+                    $messages = [];
+                    $transport = $this->createMock(\Symfony\Component\Mailer\MailerInterface::class);
+                    $transport
+                        ->method('send')
+                        ->willReturnCallback(function (\Symfony\Component\Mime\Email $mail) use (&$messages): void {
+                            self::assertSame(
+                                1,
+                                $this->connection->getTransactionNestingLevel(),
+                                'Mail follows the business transaction.',
+                            );
+                            $messages[] = $mail;
+                        });
+                    $mailer = new \App\Service\Notification\UniShareMailer(
+                        $transport,
+                        new \Psr\Log\NullLogger(),
+                        $services->get('router'),
+                        $services->get('twig'),
+                        'sender@example.invalid',
+                        'null://null',
+                        'https://example.invalid',
+                        'test',
+                    );
+                    $admin = new \App\Service\Admin\AdminUserService(
+                        new \App\Service\Persistence\OrmStore($this->kernel->getContainer()->get('doctrine')),
+                        $services->get(NotificationService::class),
+                        $mailer,
+                    );
+                    self::assertTrue($admin->changeUser($actor, $target, $action));
+                    $notification = $this->connection->fetchAssociative(
+                        'SELECT id, contenu, masquee_le FROM notification WHERE utilisateur_id = ?',
+                        [$recipient],
+                    );
+                    foreach (
+                        [
+                            $direction,
+                            (new \DateTimeImmutable($date))->format('d/m/Y'),
+                            '17:45',
+                            $reason,
+                            $drives ? 'annulé' : 'a quitté',
+                        ]
+                        as $detail
+                    ) {
+                        self::assertStringContainsString($detail, $notification['contenu']);
+                    }
+                    self::assertSame((bool) $site, $notification['masquee_le'] === null);
+                    self::assertCount($email, $messages);
+                    if ($email) {
+                        self::assertStringContainsString($notification['contenu'], $messages[0]->getTextBody());
+                        self::assertSame(
+                            $this->connection->fetchOne('SELECT email FROM utilisateur WHERE id = ?', [$recipient]),
+                            $messages[0]->getTo()[0]->getAddress(),
+                        );
+                    }
+                    self::assertSame(
+                        $push,
+                        (int) $this->connection->fetchOne(
+                            'SELECT COUNT(*) FROM push_outbox WHERE notification_id = ?',
+                            [$notification['id']],
+                        ),
+                    );
+                    self::assertSame(
+                        $preferences,
+                        array_map(
+                            'intval',
+                            $this->connection->fetchAssociative(
+                                'SELECT notifications_site, notifications_email, notifications_push FROM utilisateur WHERE id = ?',
+                                [$recipient],
+                            ),
+                        ),
+                    );
+                }
+            }
+        }
+    }
+
     private function assertRejectedEdit(int $id, string $date, string $time, string $message): void
     {
         $trip = $this->connection->fetchAssociative('SELECT * FROM trajet WHERE id = ?', [$id]);

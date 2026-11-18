@@ -48,16 +48,16 @@ final class RideService
             ];
             $from = (new DateTimeImmutable($row['debut_utc'], new DateTimeZone('UTC')))->setTimezone($local);
             $until = (new DateTimeImmutable($row['fin_utc'], new DateTimeZone('UTC')))->setTimezone($local);
-            $start = (int) $from->format('H') * 60 + (int) $from->format('i');
-            $end = $until->format('Y-m-d') > $date ? 1440 : (int) $until->format('H') * 60 + (int) $until->format('i');
-            $teachers[$id]['blocks'][] = [
-                'start' => $from->format('H:i'),
-                'end' => $end === 1440 ? '24:00' : $until->format('H:i'),
-                'left' => round($start / 14.4, 3),
-                'width' => round(($end - $start) / 14.4, 3),
-            ];
-            $teachers[$id]['first'] = min($teachers[$id]['first'] ?? $start, $start);
-            $teachers[$id]['last'] = max($teachers[$id]['last'] ?? $end, $end);
+            foreach (self::civilSegments($from, $until, $date) as [$start, $end]) {
+                $teachers[$id]['blocks'][] = [
+                    'start' => sprintf('%02d:%02d', intdiv($start, 60), $start % 60),
+                    'end' => sprintf('%02d:%02d', intdiv($end, 60), $end % 60),
+                    'left' => round($start / 14.4, 3),
+                    'width' => round(($end - $start) / 14.4, 3),
+                ];
+                $teachers[$id]['first'] = min($teachers[$id]['first'] ?? $start, $start);
+                $teachers[$id]['last'] = max($teachers[$id]['last'] ?? $end, $end);
+            }
         }
         $preferences = $this->database->fetchAssociative(
             'SELECT attente_max_aller, attente_max_retour FROM utilisateur WHERE id = ?',
@@ -89,6 +89,50 @@ final class RideService
         );
 
         return $teachers;
+    }
+
+    /** @return list<array{int, int}> */
+    private static function civilSegments(DateTimeImmutable $from, DateTimeImmutable $until, string $date): array
+    {
+        $minute = static fn(DateTimeImmutable $time): int => $time->format('Y-m-d') > $date
+            ? 1440
+            : (int) $time->format('H') * 60 + (int) $time->format('i');
+        $segments = [];
+        $start = $minute($from);
+        $cursor = $from->getTimestamp();
+        $offset = $from->getOffset();
+        foreach (
+            $from->getTimezone()->getTransitions($from->getTimestamp(), $until->getTimestamp() + 1)
+            as $transition
+        ) {
+            if ($transition['ts'] > $from->getTimestamp() && $transition['offset'] < $offset) {
+                // Avant le recul, la borne appartient encore à l'ancien décalage civil.
+                $boundary = (new DateTimeImmutable('@' . ($transition['ts'] + $offset)))->setTimezone(
+                    new DateTimeZone('UTC'),
+                );
+                $segments[] = [$start, $minute($boundary)];
+                $cursor = $transition['ts'];
+                $start = $minute((new DateTimeImmutable('@' . $transition['ts']))->setTimezone($from->getTimezone()));
+            }
+            $offset = $transition['offset'];
+        }
+        if ($cursor < $until->getTimestamp()) {
+            $segments[] = [$start, $minute($until)];
+        }
+        sort($segments);
+        $merged = [];
+        foreach ($segments as [$start, $end]) {
+            if ($end < $start) {
+                continue;
+            }
+            $last = count($merged) - 1;
+            if ($last >= 0 && $start <= $merged[$last][1]) {
+                $merged[$last][1] = max($merged[$last][1], $end);
+            } else {
+                $merged[] = [$start, $end];
+            }
+        }
+        return $merged;
     }
 
     /** @return array{morning_gap: int, evening_gap: int, morning_score: int, evening_score: int} */

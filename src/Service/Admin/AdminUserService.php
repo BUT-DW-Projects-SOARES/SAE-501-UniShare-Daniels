@@ -215,7 +215,7 @@ final class AdminUserService
     {
         $now = (new \DateTimeImmutable('now', new \DateTimeZone('Europe/Paris')))->format('Y-m-d H:i:s');
         $trips = $this->connection->fetchAllAssociative(
-            "SELECT t.id, t.conducteur_id, t.date_locale, t.sens
+            "SELECT t.id, t.conducteur_id, t.date_locale, t.sens, t.heure_depart
              FROM trajet t
              WHERE t.statut = 'ouvert' AND CONCAT(t.date_locale, ' ', t.heure_depart) >= ?
                AND (t.conducteur_id = ? OR EXISTS (
@@ -245,7 +245,9 @@ final class AdminUserService
                     'Le trajet ' .
                     $trip['sens'] .
                     ' du ' .
-                    $trip['date_locale'] .
+                    (new \DateTimeImmutable($trip['date_locale']))->format('d/m/Y') .
+                    ' à ' .
+                    substr($trip['heure_depart'], 0, 5) .
                     ' a été annulé après la ' .
                     $reason .
                     ' du compte du conducteur.';
@@ -261,7 +263,9 @@ final class AdminUserService
                     'Un passager a quitté le trajet ' .
                     $trip['sens'] .
                     ' du ' .
-                    $trip['date_locale'] .
+                    (new \DateTimeImmutable($trip['date_locale']))->format('d/m/Y') .
+                    ' à ' .
+                    substr($trip['heure_depart'], 0, 5) .
                     ' après la ' .
                     $reason .
                     ' de son compte.';

@@ -202,6 +202,9 @@ final class CalendarImport
     {
         $timezone = new DateTimeZone('Europe/Paris');
         $utc = new DateTimeZone('UTC');
+        $start = $start->setTimezone($timezone);
+        $end = $end->setTimezone($timezone);
+        $expansionStart = $start;
         $calendar = Reader::read($contents);
         if (!($calendar instanceof VCalendar)) {
             throw new \UnexpectedValueException();
@@ -214,11 +217,16 @@ final class CalendarImport
                     ->getDateTime($timezone)
                     ->getTimezone()
                     ->getName();
+                $duration = $event->DURATION->getDateInterval();
+                if (!$duration->invert && $duration->d > 0) {
+                    // Sabre préfiltre les récurrences avec la durée réelle du premier cours.
+                    $expansionStart = min($expansionStart, $start->sub($duration)->modify('-1 day'));
+                }
             }
         }
 
         $rows = [];
-        foreach ($calendar->expand($start, $end, $timezone)->select('VEVENT') as $event) {
+        foreach ($calendar->expand($expansionStart, $end, $timezone)->select('VEVENT') as $event) {
             if (
                 !isset($event->UID, $event->DTSTART) ||
                 (!isset($event->DTEND) && !isset($event->DURATION)) ||
@@ -235,15 +243,19 @@ final class CalendarImport
                     ->setTimezone(new DateTimeZone((string) $event->{'X-UNISHARE-DURATION-TIMEZONE'}))
                     ->add($event->DURATION->getDateInterval())
                     ->setTimezone($timezone);
-            if ($until <= $from || $from < $start || $from >= $end) {
+            if ($until <= $from || $until <= $start || $from >= $end) {
                 continue;
             }
             $uid = hash('sha256', (string) $event->UID);
             $occurrence = isset($event->{'RECURRENCE-ID'}) ? (string) $event->{'RECURRENCE-ID'} : $from->format('c');
             // Une nuit peut couvrir deux jours de présence, même lors du changement d'heure.
-            for ($blockStart = $from; $blockStart < $until && $blockStart < $end; $blockStart = $blockEnd) {
+            for (
+                $blockStart = max($from, $start);
+                $blockStart < $until && $blockStart < $end;
+                $blockStart = $blockEnd
+            ) {
                 $midnight = $blockStart->modify('tomorrow')->setTime(0, 0);
-                $blockEnd = min($midnight, $until);
+                $blockEnd = min($midnight, $until, $end);
                 $date = $blockStart->format('Y-m-d');
                 $identity = hash('sha256', $occurrence . '|' . $date);
                 $rows[$uid . $identity] = [

@@ -142,13 +142,29 @@ final class AdminTripTest extends TestCase
         $trip = $this->rides->propose($driver, $this->date, 'aller', '08:00', 2);
         $this->rides->changeReservation($passenger, $trip, true);
         $this->db->update('utilisateur', ['notifications_email' => 1], ['id' => $driver]);
-        $this->admin->editTrip($trip, $this->date, 'aller', '09:00', 3);
+        $newDate = (new \DateTimeImmutable($this->date))->modify('+1 day')->format('Y-m-d');
+        foreach ([$driver, $passenger] as $participant) {
+            $this->db->insert('creneau_cours', [
+                'calendrier_id' => $this->db->fetchOne('SELECT id FROM calendrier_ade WHERE utilisateur_id = ?', [
+                    $participant,
+                ]),
+                'uid_ical' => 'new-date',
+                'identifiant_occurrence' => 'once',
+                'date_locale' => $newDate,
+                'debut_utc' => $newDate . ' 07:00:00',
+                'fin_utc' => $newDate . ' 16:00:00',
+            ]);
+        }
+        $this->admin->editTrip($trip, $newDate, 'retour', '09:00', 3);
         $message = $this->db->fetchOne(
             "SELECT contenu FROM notification WHERE utilisateur_id = ? AND type = 'trajet_modifie'",
             [$driver],
         );
         foreach (
-            ['aller', (new \DateTimeImmutable($this->date))->format('d/m/Y'), '08:00', '09:00', '2 places', '3 places']
+            [
+                'trajet aller du ' . (new \DateTimeImmutable($this->date))->format('d/m/Y') . ' à 08:00 (2 places)',
+                'trajet retour du ' . (new \DateTimeImmutable($newDate))->format('d/m/Y') . ' à 09:00 (3 places)',
+            ]
             as $detail
         ) {
             self::assertStringContainsString($detail, $message);
@@ -164,7 +180,7 @@ final class AdminTripTest extends TestCase
             "SELECT contenu FROM notification WHERE utilisateur_id = ? AND type = 'trajet_annule'",
             [$driver],
         );
-        foreach (['aller', (new \DateTimeImmutable($this->date))->format('d/m/Y'), '09:00'] as $detail) {
+        foreach (['retour', (new \DateTimeImmutable($newDate))->format('d/m/Y'), '09:00'] as $detail) {
             self::assertStringContainsString($detail, $cancellation);
         }
         self::assertCount(2, $this->messages);

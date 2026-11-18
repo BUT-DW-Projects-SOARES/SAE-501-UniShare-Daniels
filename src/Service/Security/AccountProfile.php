@@ -105,38 +105,72 @@ final class AccountProfile
             throw new \DomainException('Saisissez une adresse e-mail valide et disponible.');
         }
 
-        $this->requirePassword($id, $password);
+        $hash = $this->requirePassword($id, $password);
         if ($this->orm->one('utilisateur', ['email' => $email])) {
             throw new \DomainException('Cette adresse est déjà utilisée.');
         }
+        [$address, $pending] = $this->orm->transactional(function (Connection $db) use ($id, $hash): array {
+            $user = $db->fetchAssociative('SELECT email, mot_de_passe_hash FROM utilisateur WHERE id = ? FOR UPDATE', [
+                $id,
+            ]);
+            if (!$user || $user['mot_de_passe_hash'] !== $hash) {
+                throw new \DomainException('Le compte a changé. Réessayez.');
+            }
+            return [
+                $user['email'],
+                $db->fetchAssociative('SELECT * FROM changement_email WHERE utilisateur_id = ? FOR UPDATE', [$id]),
+            ];
+        });
 
         $token = bin2hex(random_bytes(32));
-        $this->orm->save(
-            'changement_email',
-            ['utilisateur_id' => $id],
-            [
-                'nouvelle_adresse' => $email,
-                'jeton_hash' => hash('sha256', $token),
-                'expire_le' => gmdate('Y-m-d H:i:s', time() + 3600),
-            ],
-        );
-        if (
-            !$this->mailer->send(
+        try {
+            $sent = $this->mailer->send(
                 $email,
                 'Confirmez votre nouvelle adresse UniShare',
                 'Votre ancienne adresse reste active jusqu’à cette confirmation.',
                 $this->mailer->link('unishare_account_email', ['token' => $token]),
                 'Confirmer ma nouvelle adresse',
-            )
-        ) {
+            );
+        } catch (\Throwable $error) {
+            throw new \DomainException('L’e-mail n’a pas pu être envoyé. Réessayez.', 0, $error);
+        }
+        if (!$sent) {
             throw new \DomainException('L’e-mail n’a pas pu être envoyé. Réessayez.');
         }
+
+        // L'envoi ne remplace qu'une demande encore inchangée, jamais un lien déjà consommé.
+        $this->orm->transactional(function (Connection $db) use ($id, $hash, $address, $pending, $email, $token): void {
+            $user = $db->fetchAssociative('SELECT email, mot_de_passe_hash FROM utilisateur WHERE id = ? FOR UPDATE', [
+                $id,
+            ]);
+            $current = $db->fetchAssociative('SELECT * FROM changement_email WHERE utilisateur_id = ? FOR UPDATE', [
+                $id,
+            ]);
+            if (
+                !$user ||
+                $user['email'] !== $address ||
+                $user['mot_de_passe_hash'] !== $hash ||
+                $current !== $pending
+            ) {
+                throw new \DomainException('Le compte ou la demande a changé. Réessayez.');
+            }
+            $this->orm->save(
+                'changement_email',
+                ['utilisateur_id' => $id],
+                [
+                    'nouvelle_adresse' => $email,
+                    'jeton_hash' => hash('sha256', $token),
+                    'expire_le' => gmdate('Y-m-d H:i:s', time() + 3600),
+                ],
+            );
+        });
     }
 
     public function confirmEmail(int $id, string $token): bool
     {
         try {
             return $this->orm->transactional(function (Connection $db) use ($id, $token): bool {
+                $db->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$id]);
                 $new = $db->fetchOne(
                     'SELECT nouvelle_adresse FROM changement_email WHERE utilisateur_id = ? AND jeton_hash = ?
                     AND expire_le > UTC_TIMESTAMP() FOR UPDATE',

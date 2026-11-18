@@ -373,6 +373,193 @@ final class AccountTest extends WebTestCase
         }
     }
 
+    public function testEmailDeliveryFailuresPreserveThePreviousRequestAndLeaveNoNewToken(): void
+    {
+        self::createClient();
+        $user = $this->account();
+        $token = '';
+        $working = $this->emailProfile(function (Email $mail) use (&$token): void {
+            preg_match('~/compte/confirmer-email/([a-f0-9]{64})~', $mail->getTextBody(), $match);
+            $token = $match[1];
+        });
+        foreach ([false, true] as $existing) {
+            if ($existing) {
+                $working->requestEmail($user->getId(), 'profil-secret-12345', 'first@example.invalid');
+            }
+            $before = $this->database->fetchAssociative('SELECT * FROM changement_email WHERE utilisateur_id = ?', [
+                $user->getId(),
+            ]);
+            foreach (
+                [\Symfony\Component\Mailer\Exception\TransportException::class, \RuntimeException::class]
+                as $exception
+            ) {
+                $failing = $this->emailProfile(static function () use ($exception): void {
+                    throw new $exception('Delivery failure');
+                });
+                try {
+                    $failing->requestEmail($user->getId(), 'profil-secret-12345', 'failed@example.invalid');
+                    self::fail('A failed delivery must be reported.');
+                } catch (\DomainException $error) {
+                    self::assertStringContainsString('n’a pas pu être envoyé', $error->getMessage());
+                }
+                self::assertSame(
+                    $before,
+                    $this->database->fetchAssociative('SELECT * FROM changement_email WHERE utilisateur_id = ?', [
+                        $user->getId(),
+                    ]),
+                );
+            }
+        }
+        self::assertTrue($working->confirmEmail($user->getId(), $token));
+        self::assertSame(
+            'first@example.invalid',
+            $this->database->fetchOne('SELECT email FROM utilisateur WHERE id = ?', [$user->getId()]),
+        );
+    }
+
+    public function testSuccessfulEmailDeliveryReplacesOnlyThePreviousLink(): void
+    {
+        self::createClient();
+        $user = $this->account();
+        $tokens = [];
+        $profile = $this->emailProfile(function (Email $mail) use (&$tokens): void {
+            preg_match('~/compte/confirmer-email/([a-f0-9]{64})~', $mail->getTextBody(), $match);
+            $tokens[] = $match[1];
+        });
+        $profile->requestEmail($user->getId(), 'profil-secret-12345', 'old@example.invalid');
+        $profile->requestEmail($user->getId(), 'profil-secret-12345', 'new@example.invalid');
+        self::assertFalse($profile->confirmEmail($user->getId(), $tokens[0]));
+        self::assertTrue($profile->confirmEmail($user->getId(), $tokens[1]));
+        self::assertFalse($profile->confirmEmail($user->getId(), $tokens[1]));
+        self::assertSame(
+            'new@example.invalid',
+            $this->database->fetchOne('SELECT email FROM utilisateur WHERE id = ?', [$user->getId()]),
+        );
+    }
+
+    public function testEmailDeliveryCannotOverwriteAConcurrentRequestOrResurrectAConsumedLink(): void
+    {
+        self::createClient();
+        foreach (['replace', 'consume'] as $action) {
+            foreach ([false, true] as $failure) {
+                $user = $this->account();
+                $token = '';
+                $working = $this->emailProfile(function (Email $mail) use (&$token): void {
+                    preg_match('~/compte/confirmer-email/([a-f0-9]{64})~', $mail->getTextBody(), $match);
+                    $token = $match[1];
+                });
+                $working->requestEmail($user->getId(), 'profil-secret-12345', 'initial@example.invalid');
+                $oldToken = $token;
+                $concurrent = $this->emailProfile(function () use (
+                    $user,
+                    $working,
+                    $oldToken,
+                    $action,
+                    $failure,
+                ): void {
+                    if ($action === 'replace') {
+                        $working->requestEmail($user->getId(), 'profil-secret-12345', 'latest@example.invalid');
+                    } else {
+                        self::assertTrue($working->confirmEmail($user->getId(), $oldToken));
+                    }
+                    if ($failure) {
+                        throw new \RuntimeException('Delivery failure after concurrent action');
+                    }
+                });
+                try {
+                    $concurrent->requestEmail($user->getId(), 'profil-secret-12345', 'stale@example.invalid');
+                    self::fail('An obsolete or failed delivery must be rejected.');
+                } catch (\DomainException $error) {
+                    self::assertStringContainsString(
+                        $failure ? 'n’a pas pu être envoyé' : 'a changé',
+                        $error->getMessage(),
+                    );
+                }
+                self::assertFalse($working->confirmEmail($user->getId(), $oldToken));
+                if ($action === 'replace') {
+                    self::assertTrue($working->confirmEmail($user->getId(), $token));
+                } else {
+                    self::assertFalse(
+                        $this->database->fetchOne(
+                            'SELECT utilisateur_id FROM changement_email WHERE utilisateur_id = ?',
+                            [$user->getId()],
+                        ),
+                    );
+                }
+                // Chaque scénario libère l'adresse pour le suivant.
+                $this->database->delete('utilisateur', ['id' => $user->getId()]);
+            }
+        }
+    }
+
+    public function testEmailDeliveryCannotReplacePendingRequestAfterAPasswordChange(): void
+    {
+        self::createClient();
+        $user = $this->account();
+        $previousToken = '';
+        $working = $this->emailProfile(function (Email $mail) use (&$previousToken): void {
+            preg_match('~/compte/confirmer-email/([a-f0-9]{64})~', $mail->getTextBody(), $match);
+            $previousToken = $match[1];
+        });
+        $working->requestEmail($user->getId(), 'profil-secret-12345', 'previous@example.invalid');
+        $pending = $this->database->fetchAssociative('SELECT * FROM changement_email WHERE utilisateur_id = ?', [
+            $user->getId(),
+        ]);
+        $deliveredToken = '';
+        $concurrent = $this->emailProfile(function (Email $mail) use ($working, $user, &$deliveredToken): void {
+            preg_match('~/compte/confirmer-email/([a-f0-9]{64})~', $mail->getTextBody(), $match);
+            $deliveredToken = $match[1];
+            $working->changePassword($user->getId(), 'profil-secret-12345', 'new-secret-password-12345');
+        });
+        try {
+            $concurrent->requestEmail($user->getId(), 'profil-secret-12345', 'stale@example.invalid');
+            self::fail('A password change during delivery must reject the obsolete request.');
+        } catch (\DomainException $error) {
+            self::assertStringContainsString('a changé', $error->getMessage());
+        }
+        self::assertSame(
+            $pending,
+            $this->database->fetchAssociative('SELECT * FROM changement_email WHERE utilisateur_id = ?', [
+                $user->getId(),
+            ]),
+        );
+        self::assertNotSame('', $deliveredToken);
+        self::assertFalse($working->confirmEmail($user->getId(), $deliveredToken));
+        self::assertTrue($working->confirmEmail($user->getId(), $previousToken));
+        self::assertSame(
+            'previous@example.invalid',
+            $this->database->fetchOne('SELECT email FROM utilisateur WHERE id = ?', [$user->getId()]),
+        );
+    }
+
+    private function emailProfile(callable $send): \App\Service\Security\AccountProfile
+    {
+        $services = self::getContainer();
+        $transport = $this->createMock(\Symfony\Component\Mailer\MailerInterface::class);
+        $transport->method('send')->willReturnCallback(function (Email $mail) use ($send): void {
+            self::assertFalse($this->database->isTransactionActive(), 'SMTP must run outside a SQL transaction.');
+            $send($mail);
+        });
+        $mailer = new \App\Service\Notification\UniShareMailer(
+            $transport,
+            new \Psr\Log\NullLogger(),
+            $services->get('router'),
+            $services->get('twig'),
+            'sender@example.invalid',
+            'null://null',
+            'https://example.invalid',
+            'test',
+        );
+        return new \App\Service\Security\AccountProfile(
+            new \App\Service\Persistence\OrmStore($services->get('doctrine')),
+            new \Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactory([
+                User::class => ['algorithm' => 'bcrypt', 'cost' => 4],
+            ]),
+            $mailer,
+            $services->get(\App\Service\Admin\AdminSettings::class),
+        );
+    }
+
     private function account(): User
     {
         $this->database = self::getContainer()->get('doctrine')->getConnection();
