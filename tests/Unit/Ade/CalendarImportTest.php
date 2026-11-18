@@ -267,6 +267,7 @@ final class CalendarImportTest extends TestCase
         yield 'recurrence ID' => [$validTimes . "RECURRENCE-ID;TZID=Europe/Paris:20261131T080000\r\n"];
         yield 'rule until' => [$validTimes . "RRULE:FREQ=DAILY;UNTIL=20261131T080000Z\r\n"];
         yield 'exclusion' => [$validTimes . "EXDATE:20261120T080000Z,20261131T080000Z\r\n"];
+        yield 'date-only exclusion of timed course' => [$validTimes . "EXDATE;VALUE=DATE:20261119\r\n"];
         yield 'explicit start' => [$validTimes . "RDATE:20261131T080000Z\r\n"];
         yield 'date-only recurrence of timed course' => [$validTimes . "RDATE;VALUE=DATE:20261120\r\n"];
         yield 'period start' => [$validTimes . "RDATE;VALUE=PERIOD:20261131T080000Z/PT1H\r\n"];
@@ -307,12 +308,33 @@ final class CalendarImportTest extends TestCase
         );
     }
 
+    #[DataProvider('singleCourseAcrossClockChanges')]
+    public function testUnrelatedExclusionDoesNotChangeTheCourseDuration(string $date, string $uid, string $end): void
+    {
+        $calendar =
+            "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//UniShare//FR\nBEGIN:VEVENT\nUID:{$uid}\n" .
+            "DTSTART;TZID=Europe/Paris:{$date}T010000\nDTEND;TZID=Europe/Paris:{$date}T040000\n" .
+            "EXDATE;TZID=Europe/Paris:{$date}T120000\nLOCATION:Haguenau\nEND:VEVENT\nEND:VCALENDAR\n";
+        $day = new DateTimeImmutable($date, new \DateTimeZone('Europe/Paris'));
+        $rows = CalendarImport::parse($calendar, $day, $day->modify('+1 day'));
+
+        self::assertCount(1, $rows);
+        self::assertSame($end, $rows[0]['fin_utc']);
+    }
+
+    public static function singleCourseAcrossClockChanges(): iterable
+    {
+        yield 'spring' => ['20260329', 'spring-course', '2026-03-29 02:00:00'];
+        yield 'autumn' => ['20261025', 'autumn-course', '2026-10-25 03:00:00'];
+        yield 'zero identifier' => ['20261119', '0', '2026-11-19 03:00:00'];
+    }
+
     public function testDuplicateMastersWithTheSameUidAreRejected(): void
     {
         $calendar = "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//UniShare//FR\n";
         foreach (['20261119', '20261120'] as $date) {
             $calendar .=
-                "BEGIN:VEVENT\nUID:duplicated-master\nDTSTART:${date}T080000Z\nDTEND:${date}T090000Z\n" .
+                "BEGIN:VEVENT\nUID:duplicated-master\nDTSTART:{$date}T080000Z\nDTEND:{$date}T090000Z\n" .
                 "RRULE:FREQ=DAILY;COUNT=2\nLOCATION:Haguenau\nEND:VEVENT\n";
         }
         $this->expectException(InvalidDataException::class);

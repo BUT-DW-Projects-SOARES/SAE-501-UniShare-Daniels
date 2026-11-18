@@ -351,8 +351,11 @@ final class AdminDataTest extends TestCase
         $teacher = $this->insertUser('ROLE_ENSEIGNANT', true);
         $driver = $this->insertUser('ROLE_ENSEIGNANT', true);
         $trip = $this->insertTrip($driver, '2026-10-25');
+        $past = $this->insertTrip($driver, '2026-10-25');
         $this->connection->update('trajet', ['heure_depart' => '02:30:00'], ['id' => $trip]);
+        $this->connection->update('trajet', ['heure_depart' => '01:30:00'], ['id' => $past]);
         $this->insertBooking($trip, $teacher);
+        $this->insertBooking($past, $teacher);
         $services = $this->kernel->getContainer()->get('test.service_container');
         $orm = $services->get(OrmStore::class);
         $notifications = $services->get(NotificationService::class);
@@ -361,6 +364,7 @@ final class AdminDataTest extends TestCase
 
         self::assertTrue($users->changeUser($admin, $teacher, 'suspendre'));
         self::assertSame('annulee', $this->booking($trip, $teacher)['statut']);
+        self::assertSame('active', $this->booking($past, $teacher)['statut']);
         self::assertSame('ouvert', $this->admin->crew($trip)['trip']['statut']);
         self::assertSame(
             'reservation_annulee',
