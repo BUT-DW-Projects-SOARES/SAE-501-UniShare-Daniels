@@ -3,6 +3,7 @@
 namespace App\Command;
 
 use App\Service\Ade\ScheduledCalendarSync;
+use Doctrine\DBAL\Exception\ConnectionLost;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -30,7 +31,12 @@ final class SyncCalendarsCommand extends Command
             $output->writeln('<error>La limite doit être comprise entre 1 et 100.</error>');
             return Command::INVALID;
         }
-        $result = $this->sync->run((int) $limit, (bool) $input->getOption('dry-run'));
+        try {
+            $result = $this->sync->run((int) $limit, (bool) $input->getOption('dry-run'));
+        } catch (ConnectionLost) {
+            $output->writeln('<error>Connexion SQL perdue pendant la synchronisation ADE.</error>');
+            return Command::FAILURE;
+        }
         $output->writeln(
             sprintf(
                 '%s : %d calendrier(s) sélectionné(s), %d réussi(s), %d échec(s), %d ignoré(s).',

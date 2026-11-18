@@ -5,8 +5,6 @@ namespace App\Service\Security;
 use App\Service\Persistence\OrmStore;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception;
-use Doctrine\DBAL\Exception\ConnectionLost;
-use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Exception\RetryableException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -179,17 +177,13 @@ final class AccountTokenFinalization
     private function confirm(int $id, bool $sent): void
     {
         // Sans clé étrangère, l'écriture reste indépendante du verrou sur le jeton.
-        $this->orm->transactionalWithRetry(function (Connection $db) use ($id, $sent): int {
-            try {
-                return $db->executeStatement(
-                    'UPDATE jeton_finalisation SET envoye = ?, disponible_le = UTC_TIMESTAMP()
-                     WHERE jeton_id = ? AND envoye IS NULL',
-                    [(int) $sent, $id],
-                );
-            } catch (DriverException $error) {
-                throw $this->normalizeConnectionLoss($db, $error);
-            }
-        });
+        $this->orm->transactionalWithRetry(
+            static fn(Connection $db): int => $db->executeStatement(
+                'UPDATE jeton_finalisation SET envoye = ?, disponible_le = UTC_TIMESTAMP()
+                 WHERE jeton_id = ? AND envoye IS NULL',
+                [(int) $sent, $id],
+            ),
+        );
     }
 
     /** @return array{processed: int, deferred: int} */
@@ -269,9 +263,6 @@ final class AccountTokenFinalization
                 $this->confirm($id, $sent);
                 $filesystem->remove($file->getPathname());
             } catch (Exception | RetryableException | IOExceptionInterface $error) {
-                if ($error instanceof DriverException) {
-                    $error = $this->normalizeConnectionLoss($db, $error);
-                }
                 // Le verrou du lot appartenait à la session perdue.
                 if (!$db->isConnected()) {
                     throw $error;
@@ -288,27 +279,12 @@ final class AccountTokenFinalization
         $db->executeStatement('SET SESSION innodb_lock_wait_timeout = 1');
         try {
             return $operation();
-        } catch (DriverException $error) {
-            throw $this->normalizeConnectionLoss($db, $error);
         } finally {
             // Restaurer le délai sur une autre session provoquerait une reconnexion.
             if ($db->isConnected()) {
                 $db->executeStatement('SET SESSION innodb_lock_wait_timeout = ' . $originalTimeout);
             }
         }
-    }
-
-    private function normalizeConnectionLoss(Connection $db, DriverException $error): DriverException
-    {
-        if (!OrmStore::isConnectionLoss($error)) {
-            return $error;
-        }
-
-        $db->close();
-        // DBAL doit sauter le rollback lorsque la session de la transaction a disparu.
-        return $error instanceof ConnectionLost
-            ? $error
-            : new ConnectionLost($error->getPrevious(), $error->getQuery());
     }
 
     private function finalize(int $jetonId): bool

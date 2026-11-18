@@ -4,7 +4,6 @@ namespace App\Service\Persistence;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\ConnectionLost;
-use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Exception\RetryableException;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
@@ -209,20 +208,11 @@ final class OrmStore
             if ($db->isConnected()) {
                 try {
                     $db->fetchOne('SELECT RELEASE_LOCK(?)', [$name]);
-                } catch (DriverException $error) {
-                    if (!self::isConnectionLoss($error)) {
-                        throw $error;
-                    }
-                    $db->close();
+                } catch (ConnectionLost) {
+                    // La fermeture de la session libère le verrou.
                 }
             }
         }
-    }
-
-    public static function isConnectionLoss(DriverException $error): bool
-    {
-        // DBAL ne typifie pas toutes les coupures signalées par MySQL et MariaDB.
-        return $error instanceof ConnectionLost || in_array((string) $error->getCode(), ['1927', '2013'], true);
     }
 
     public function delete(string $table, array $criteria = []): int

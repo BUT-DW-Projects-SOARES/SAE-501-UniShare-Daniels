@@ -29,7 +29,10 @@ final class ScheduledCalendarSyncTest extends KernelTestCase
 
     protected function tearDown(): void
     {
-        $this->orm->connection()->rollBack();
+        $db = $this->orm->connection();
+        if ($db->isTransactionActive()) {
+            $db->rollBack();
+        }
         parent::tearDown();
     }
 
@@ -95,6 +98,38 @@ final class ScheduledCalendarSyncTest extends KernelTestCase
             $this->orm->one('calendrier_ade', ['id' => $first['id']])['derniere_reussite_le'],
         );
         self::assertSame('reussi', $this->orm->one('calendrier_ade', ['id' => $third['id']])['statut_sync']);
+    }
+
+    public function testSqlSessionLossStopsTheBatchBeforeTheNextDownload(): void
+    {
+        $this->calendar();
+        $this->calendar();
+        $db = $this->orm->connection();
+        $observer = DriverManager::getConnection($db->getParams());
+        self::assertStringEndsWith('_test', (string) $observer->fetchOne('SELECT DATABASE()'));
+        $session = (int) $db->fetchOne('SELECT CONNECTION_ID()');
+        self::assertNotSame((int) $observer->fetchOne('SELECT CONNECTION_ID()'), $session);
+        $lock = hash('sha256', $db->getDatabase() . ':ade-scheduled-sync');
+        $sync = $this->worker(function () use ($observer, $lock, $session): MockResponse {
+            self::assertSame($session, (int) $observer->fetchOne('SELECT IS_USED_LOCK(?)', [$lock]));
+            $observer->executeStatement('KILL CONNECTION ' . $session);
+            return new MockResponse($this->ical());
+        });
+
+        try {
+            $tester = new CommandTester(new SyncCalendarsCommand($sync));
+            self::assertSame(1, $tester->execute([]));
+            self::assertStringContainsString(
+                'Connexion SQL perdue pendant la synchronisation ADE.',
+                $tester->getDisplay(),
+            );
+            self::assertFalse($db->isConnected());
+            self::assertSame(1, $this->calls);
+            self::assertSame(1, (int) $observer->fetchOne('SELECT GET_LOCK(?, 5)', [$lock]));
+            self::assertSame(1, (int) $observer->fetchOne('SELECT RELEASE_LOCK(?)', [$lock]));
+        } finally {
+            $observer->close();
+        }
     }
 
     public function testDryRunAndInvalidOptionsNeverDownloadOrWrite(): void
