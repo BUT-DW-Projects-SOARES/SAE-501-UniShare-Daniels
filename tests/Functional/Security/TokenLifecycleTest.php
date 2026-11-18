@@ -2,6 +2,7 @@
 
 namespace App\Tests\Functional\Security;
 
+use App\Command\FinalizeAccountTokensCommand;
 use App\Kernel;
 use App\Security\User;
 use App\Service\Admin\AdminSettings;
@@ -27,6 +28,7 @@ use Doctrine\ORM\EntityRepository;
 use Doctrine\ORM\Repository\RepositoryFactory;
 use Doctrine\Persistence\ManagerRegistry;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -360,6 +362,71 @@ final class TokenLifecycleTest extends TestCase
         } finally {
             $writer->close();
             (new Filesystem())->remove($receiptDirectory);
+        }
+    }
+
+    #[TestWith([null])]
+    #[TestWith([1927])]
+    #[TestWith([2013])]
+    public function testWorkerStopsWhenItLosesTheSqlSessionHoldingItsLock(?int $errorCode): void
+    {
+        [, $id] = $this->createUser(true);
+        [, $old] = $this->createToken($id, 'reinitialisation');
+        [, $replacement] = $this->createToken($id, 'reinitialisation');
+        [, $otherId] = $this->createUser(true);
+        [, $otherToken] = $this->createToken($otherId, 'reinitialisation');
+        $db = $this->orm->connection();
+        $store = $this->storeWithFinalizationFailure();
+        $writer = $store->connection();
+        $directory = sys_get_temp_dir() . '/unishare-receipt-' . bin2hex(random_bytes(8));
+        $receipt = $directory . '/' . $replacement . '.result';
+        $filesystem = new Filesystem();
+        $worker = new AccountTokenFinalization($store, receiptDirectory: $directory);
+
+        try {
+            $worker->enqueue($db, $replacement, $db->fetchOne('SELECT UTC_TIMESTAMP() + INTERVAL 30 MINUTE'));
+            $worker->enqueue($db, $otherToken, $db->fetchOne('SELECT UTC_TIMESTAMP() - INTERVAL 1 MINUTE'));
+            $db->update('jeton_finalisation', ['envoye' => 1], ['jeton_id' => $otherToken]);
+            $filesystem->dumpFile($receipt, '1');
+            $receiptTime = filemtime($receipt);
+            $session = (int) $writer->fetchOne('SELECT CONNECTION_ID()');
+            self::assertNotSame((int) $db->fetchOne('SELECT CONNECTION_ID()'), $session);
+            $lock = hash('sha256', $db->getDatabase() . ':account-token-finalization');
+            $writer->confirmationErrorCode = $errorCode;
+            $writer->beforeConfirmation = static function () use ($db, $lock, $session, $errorCode): void {
+                self::assertSame($session, (int) $db->fetchOne('SELECT IS_USED_LOCK(?)', [$lock]));
+                if ($errorCode === null) {
+                    $db->executeStatement('KILL CONNECTION ' . $session);
+                }
+            };
+
+            $command = new CommandTester(new FinalizeAccountTokensCommand($worker));
+            self::assertSame(1, $command->execute([]));
+            self::assertStringContainsString('Échec SQL pendant la finalisation', $command->getDisplay());
+            self::assertFalse($writer->isConnected());
+            self::assertFalse($writer->isTransactionActive());
+            self::assertSame(1, $writer->lockTimeoutWrites);
+            self::assertSame(0, $writer->rollbackAttempts);
+            // MariaDB peut encore terminer la session après KILL CONNECTION.
+            self::assertSame(1, (int) $db->fetchOne('SELECT GET_LOCK(?, 5)', [$lock]));
+            self::assertSame(1, (int) $db->fetchOne('SELECT RELEASE_LOCK(?)', [$lock]));
+            clearstatcache(true, $receipt);
+            self::assertSame($receiptTime, filemtime($receipt));
+            self::assertSame('1', file_get_contents($receipt));
+            self::assertNull($db->fetchOne('SELECT envoye FROM jeton_finalisation WHERE jeton_id = ?', [$replacement]));
+            self::assertSame(
+                1,
+                (int) $db->fetchOne('SELECT envoye FROM jeton_finalisation WHERE jeton_id = ?', [$otherToken]),
+            );
+
+            $recovery = new AccountTokenFinalization($this->orm, receiptDirectory: $directory);
+            self::assertSame(['processed' => 2, 'deferred' => 0], $recovery->run());
+            self::assertFileDoesNotExist($receipt);
+            self::assertNotNull($db->fetchOne('SELECT utilise_le FROM jeton_compte WHERE id = ?', [$old]));
+            self::assertSame([], $this->messages);
+        } finally {
+            $writer->close();
+            $filesystem->remove($directory);
         }
     }
 
@@ -1380,6 +1447,9 @@ final class FinalizationFailureConnection extends Connection
     public bool $failIntent = false;
     public ?\Closure $beforeSmtpSettings = null;
     public ?\Closure $afterResetSnapshot = null;
+    public ?\Closure $beforeConfirmation = null;
+    public ?int $confirmationErrorCode = null;
+    public int $rollbackAttempts = 0;
 
     public function fetchAllAssociative(string $query, array $params = [], array $types = []): array
     {
@@ -1430,6 +1500,12 @@ final class FinalizationFailureConnection extends Connection
         return parent::fetchOne($query, $params, $types);
     }
 
+    public function rollBack(): void
+    {
+        ++$this->rollbackAttempts;
+        parent::rollBack();
+    }
+
     public function executeStatement(string $sql, array $params = [], array $types = []): int|string
     {
         if (str_starts_with($sql, 'SET SESSION innodb_lock_wait_timeout = ')) {
@@ -1438,8 +1514,14 @@ final class FinalizationFailureConnection extends Connection
         if ($this->failIntent && str_starts_with($sql, 'INSERT INTO jeton_finalisation')) {
             throw new class extends \RuntimeException implements RetryableException {};
         }
-        if ($this->armed && str_starts_with($sql, 'UPDATE jeton_finalisation SET envoye')) {
-            if (++$this->confirmationAttempts <= $this->confirmationFailures) {
+        if (str_starts_with($sql, 'UPDATE jeton_finalisation SET envoye')) {
+            $this->beforeConfirmation?->__invoke();
+            if ($this->confirmationErrorCode !== null) {
+                $error = new class ('Fixture confirmation error', 'HY000', $this->confirmationErrorCode) extends
+                    AbstractException {};
+                throw $this->convertExceptionDuringQuery($error, $sql, $params, $types);
+            }
+            if ($this->armed && ++$this->confirmationAttempts <= $this->confirmationFailures) {
                 if ($this->nonRetryableConfirmation) {
                     throw new class extends \RuntimeException implements \Doctrine\DBAL\Exception {};
                 }

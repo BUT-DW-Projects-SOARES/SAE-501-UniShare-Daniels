@@ -179,13 +179,17 @@ final class AccountTokenFinalization
     private function confirm(int $id, bool $sent): void
     {
         // Sans clé étrangère, l'écriture reste indépendante du verrou sur le jeton.
-        $this->orm->transactionalWithRetry(
-            static fn(Connection $db): int => $db->executeStatement(
-                'UPDATE jeton_finalisation SET envoye = ?, disponible_le = UTC_TIMESTAMP()
-                 WHERE jeton_id = ? AND envoye IS NULL',
-                [(int) $sent, $id],
-            ),
-        );
+        $this->orm->transactionalWithRetry(function (Connection $db) use ($id, $sent): int {
+            try {
+                return $db->executeStatement(
+                    'UPDATE jeton_finalisation SET envoye = ?, disponible_le = UTC_TIMESTAMP()
+                     WHERE jeton_id = ? AND envoye IS NULL',
+                    [(int) $sent, $id],
+                );
+            } catch (DriverException $error) {
+                throw $this->normalizeConnectionLoss($db, $error);
+            }
+        });
     }
 
     /** @return array{processed: int, deferred: int} */
@@ -200,7 +204,7 @@ final class AccountTokenFinalization
             $stats = ['processed' => 0, 'deferred' => 0];
             return $this->withShortLockTimeout($db, function () use ($db, $stats): array {
                 $deadline = hrtime(true) + 30_000_000_000;
-                $this->restoreReceipts($deadline);
+                $this->restoreReceipts($db, $deadline);
                 $jobs = $db->fetchAllAssociative(
                     'SELECT jeton_id, envoye FROM jeton_finalisation
                      WHERE disponible_le <= UTC_TIMESTAMP() ORDER BY disponible_le, jeton_id LIMIT 20',
@@ -235,7 +239,7 @@ final class AccountTokenFinalization
         }) ?? ['processed' => 0, 'deferred' => 0];
     }
 
-    private function restoreReceipts(int|float $deadline): void
+    private function restoreReceipts(Connection $db, int|float $deadline): void
     {
         if ($this->receiptDirectory === null || !is_dir($this->receiptDirectory)) {
             return;
@@ -264,7 +268,14 @@ final class AccountTokenFinalization
             try {
                 $this->confirm($id, $sent);
                 $filesystem->remove($file->getPathname());
-            } catch (Exception | RetryableException | IOExceptionInterface) {
+            } catch (Exception | RetryableException | IOExceptionInterface $error) {
+                if ($error instanceof DriverException) {
+                    $error = $this->normalizeConnectionLoss($db, $error);
+                }
+                // Le verrou du lot appartenait à la session perdue.
+                if (!$db->isConnected()) {
+                    throw $error;
+                }
                 @touch($file->getPathname(), time() + 120);
                 $this->logger?->warning('Un résultat SMTP de secours reste à traiter.');
             }
@@ -278,20 +289,26 @@ final class AccountTokenFinalization
         try {
             return $operation();
         } catch (DriverException $error) {
-            if (!OrmStore::isConnectionLoss($error)) {
-                throw $error;
-            }
-            $db->close();
-            // DBAL doit sauter le rollback lorsque la session de la transaction a disparu.
-            throw $error instanceof ConnectionLost
-                ? $error
-                : new ConnectionLost($error->getPrevious(), $error->getQuery());
+            throw $this->normalizeConnectionLoss($db, $error);
         } finally {
             // Restaurer le délai sur une autre session provoquerait une reconnexion.
             if ($db->isConnected()) {
                 $db->executeStatement('SET SESSION innodb_lock_wait_timeout = ' . $originalTimeout);
             }
         }
+    }
+
+    private function normalizeConnectionLoss(Connection $db, DriverException $error): DriverException
+    {
+        if (!OrmStore::isConnectionLoss($error)) {
+            return $error;
+        }
+
+        $db->close();
+        // DBAL doit sauter le rollback lorsque la session de la transaction a disparu.
+        return $error instanceof ConnectionLost
+            ? $error
+            : new ConnectionLost($error->getPrevious(), $error->getQuery());
     }
 
     private function finalize(int $jetonId): bool
