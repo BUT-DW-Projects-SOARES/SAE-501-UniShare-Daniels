@@ -162,6 +162,8 @@ final class AccountController
                 $error = true;
             } catch (RetryableException) {
                 $request->getSession()->getFlashBag()->add('account_error', 'Le compte est occupé. Réessayez.');
+            } catch (\DomainException $exception) {
+                $request->getSession()->getFlashBag()->add('account_error', $exception->getMessage());
             }
         }
 

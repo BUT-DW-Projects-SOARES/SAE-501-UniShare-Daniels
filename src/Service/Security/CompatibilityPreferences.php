@@ -3,11 +3,10 @@
 namespace App\Service\Security;
 
 use App\Service\Covoiturage\CompatibilityScorer;
-use App\Service\Persistence\OrmStore;
 
 final class CompatibilityPreferences
 {
-    public function __construct(private readonly OrmStore $orm) {}
+    public function __construct(private readonly AccountProfile $profile) {}
 
     public function update(int $userId, mixed $morning, mixed $evening): void
     {
@@ -21,14 +20,6 @@ final class CompatibilityPreferences
             CompatibilityScorer::validateTolerance((int) $value);
             $values[] = (int) $value;
         }
-        if (
-            $this->orm->update(
-                'utilisateur',
-                ['attente_max_aller' => $values[0], 'attente_max_retour' => $values[1]],
-                ['id' => $userId],
-            ) !== 1
-        ) {
-            throw new \DomainException('Votre compte est introuvable. Reconnectez-vous.');
-        }
+        $this->profile->changeCompatibility($userId, $values[0], $values[1]);
     }
 }

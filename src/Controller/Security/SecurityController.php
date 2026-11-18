@@ -6,6 +6,7 @@ use App\Service\Common\PageView;
 use App\Service\Admin\AdminSettings;
 use App\Service\Security\RegistrationService;
 use App\Service\Security\PasswordReset;
+use Doctrine\DBAL\Exception\RetryableException;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -94,7 +95,11 @@ final class SecurityController
             if (!$this->isValidEmail($email)) {
                 $error = 'Saisissez une adresse e-mail valide.';
             } else {
-                $registration->resend($email);
+                try {
+                    $registration->resend($email);
+                } catch (RetryableException) {
+                    // La réponse publique reste identique quelle que soit l'adresse.
+                }
                 $request->getSession()->getFlashBag()->add('registration_submitted', true);
 
                 return $this->redirect('unishare_registration_pending', Response::HTTP_SEE_OTHER);
@@ -120,11 +125,15 @@ final class SecurityController
             $this->checkCsrf($request, 'verify_email_' . $token);
             $password = $request->request->getString('password');
             $confirmation = $request->request->getString('password_confirmation');
-            $verified =
-                $password === $confirmation &&
-                $this->isValidPassword($password) &&
-                $registration->verify($token, $password);
-            $error = !$verified;
+            try {
+                $verified =
+                    $password === $confirmation &&
+                    $this->isValidPassword($password) &&
+                    $registration->verify($token, $password);
+                $error = !$verified;
+            } catch (RetryableException) {
+                $request->getSession()->getFlashBag()->add('error', 'Réessayez dans un instant.');
+            }
         }
 
         $response = $this->render($request, 'security/verify_email', compact('verified', 'error', 'token'));
@@ -141,7 +150,11 @@ final class SecurityController
             $this->checkCsrf($request, 'forgotten_password');
             $email = $this->email($request);
             if ($this->isValidEmail($email)) {
-                $reset->requestForEmail($email);
+                try {
+                    $reset->requestForEmail($email);
+                } catch (RetryableException) {
+                    // La réponse publique reste identique quelle que soit l'adresse.
+                }
             }
         }
 
@@ -165,10 +178,15 @@ final class SecurityController
         if ($submitted) {
             $this->checkCsrf($request, 'reset_password_' . $token);
             $password = $request->request->getString('password');
-            $changed =
-                $password === $request->request->getString('password_confirmation') &&
-                $this->isValidPassword($password) &&
-                $reset->reset($token, $password);
+            try {
+                $changed =
+                    $password === $request->request->getString('password_confirmation') &&
+                    $this->isValidPassword($password) &&
+                    $reset->reset($token, $password);
+            } catch (RetryableException) {
+                $submitted = false;
+                $request->getSession()->getFlashBag()->add('error', 'Réessayez dans un instant.');
+            }
         }
 
         $response = $this->render($request, 'security/reset_password', compact('token', 'submitted', 'changed'));
