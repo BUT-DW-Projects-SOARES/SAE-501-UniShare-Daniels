@@ -131,7 +131,21 @@ final class AccountTokenFinalization
             [$userId],
         );
         foreach ($tokens as $token) {
-            if ($token['jeton_id'] === null || $this->outcome($token['id'], $token['envoye']) !== false) {
+            if ($token['jeton_id'] === null) {
+                return true;
+            }
+            $sent = $token['envoye'];
+            if ($sent === null) {
+                // Le cron peut confirmer le résultat puis retirer le reçu après le snapshot.
+                $job = $db->fetchAssociative('SELECT envoye FROM jeton_finalisation WHERE jeton_id = ? FOR UPDATE', [
+                    $token['jeton_id'],
+                ]);
+                if ($job === false) {
+                    return true;
+                }
+                $sent = $job['envoye'];
+            }
+            if ($this->outcome($token['id'], $sent) !== false) {
                 return true;
             }
         }

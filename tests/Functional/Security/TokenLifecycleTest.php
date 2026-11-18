@@ -5,14 +5,18 @@ namespace App\Tests\Functional\Security;
 use App\Kernel;
 use App\Security\User;
 use App\Service\Admin\AdminSettings;
+use App\Service\Notification\ConfigurableMailerTransport;
 use App\Service\Notification\UniShareMailer;
 use App\Service\Persistence\OrmStore;
 use App\Service\Security\AccountTokenFinalization;
 use App\Service\Security\PasswordReset;
 use App\Service\Security\RegistrationService;
+use Doctrine\DBAL\Cache\QueryCacheProfile;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception;
 use Doctrine\DBAL\Exception\RetryableException;
+use Doctrine\DBAL\Result;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
@@ -25,7 +29,10 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\Mailer;
 use Symfony\Component\Mailer\MailerInterface;
+use Symfony\Component\Mailer\Transport;
+use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactory;
 use Twig\Environment;
@@ -478,6 +485,102 @@ final class TokenLifecycleTest extends TestCase
             self::assertCount((int) $canRetry, $this->messages);
         } finally {
             $filesystem->remove($directory);
+        }
+    }
+
+    public function testResetSeesFailedReceiptTransferredAfterCooldownSnapshot(): void
+    {
+        [$email, $id] = $this->createUser(true);
+        [, $tokenId] = $this->createToken($id, 'reinitialisation');
+        $db = $this->orm->connection();
+        $expiry = $db->fetchOne('SELECT UTC_TIMESTAMP() + INTERVAL 1 HOUR');
+        $db->update('jeton_compte', ['expire_le' => $expiry], ['id' => $tokenId]);
+        $directory = sys_get_temp_dir() . '/unishare-cooldown-' . bin2hex(random_bytes(8));
+        $receipt = $directory . '/' . $tokenId . '.result';
+        $filesystem = new Filesystem();
+        $worker = new AccountTokenFinalization($this->orm, receiptDirectory: $directory);
+        $worker->enqueue($db, $tokenId, $expiry);
+        $store = $this->storeWithFinalizationFailure();
+        $reader = $store->connection();
+        try {
+            $filesystem->dumpFile($receipt, '0');
+            $reader->executeStatement('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+            $reader->afterResetSnapshot = static function (array $tokens) use ($db, $receipt, $tokenId, $worker): void {
+                self::assertSame([['id' => $tokenId, 'jeton_id' => $tokenId, 'envoye' => null]], $tokens);
+                $worker->run();
+                self::assertSame(
+                    0,
+                    $db->fetchOne('SELECT envoye FROM jeton_finalisation WHERE jeton_id = ?', [$tokenId]),
+                );
+                self::assertFileDoesNotExist($receipt);
+            };
+            $reset = new PasswordReset(
+                $store,
+                $this->mailer,
+                $this->hashers,
+                $this->settings,
+                new AccountTokenFinalization($store, receiptDirectory: $directory),
+            );
+
+            self::assertTrue($reset->requestForEmail($email));
+            self::assertCount(1, $this->messages);
+        } finally {
+            $reader->close();
+            $filesystem->remove($directory);
+        }
+    }
+
+    public function testLateMailConfigurationFailureFinalizesPasswordResetWithoutSending(): void
+    {
+        [$email, $id] = $this->createUser(true);
+        [$old, $oldId] = $this->createToken($id, 'reinitialisation');
+        $store = $this->storeWithFinalizationFailure();
+        $db = $store->connection();
+        $replacement = null;
+        $db->beforeSmtpSettings = static function () use ($db, $id, &$replacement): void {
+            self::assertFalse($db->isTransactionActive());
+            $replacement = $db->fetchOne(
+                'SELECT f.jeton_id FROM jeton_finalisation f JOIN jeton_compte j ON j.id = f.jeton_id
+                 WHERE j.utilisateur_id = ? AND f.envoye IS NULL',
+                [$id],
+            );
+            self::assertIsInt($replacement);
+        };
+        try {
+            $settings = new AdminSettings($store, 'null://null', 'sender@example.invalid', 'fixture-secret');
+            $smtp = $this->createMock(TransportInterface::class);
+            $smtp->expects(self::never())->method('send');
+            $mailer = new UniShareMailer(
+                new Mailer(new ConfigurableMailerTransport($smtp, $settings, new Transport([]))),
+                new NullLogger(),
+                $this->kernel->getContainer()->get('router'),
+                new Environment(new FilesystemLoader(dirname(__DIR__, 3) . '/templates')),
+                'sender@example.invalid',
+                'null://null',
+                'https://example.invalid',
+                'test',
+                $settings,
+            );
+            $reset = new PasswordReset(
+                $store,
+                $mailer,
+                $this->hashers,
+                $settings,
+                new AccountTokenFinalization($store),
+            );
+
+            self::assertFalse($reset->requestForEmail($email));
+            self::assertNotNull($replacement);
+            self::assertSame(
+                [$oldId],
+                $db->fetchFirstColumn('SELECT id FROM jeton_compte WHERE utilisateur_id = ?', [$id]),
+            );
+            self::assertFalse(
+                $db->fetchOne('SELECT jeton_id FROM jeton_finalisation WHERE jeton_id = ?', [$replacement]),
+            );
+            self::assertTrue($this->consume(true, $old));
+        } finally {
+            $db->close();
         }
     }
 
@@ -1066,6 +1169,32 @@ final class FinalizationFailureConnection extends Connection
     public int $confirmationFailures = 0;
     public bool $nonRetryableConfirmation = false;
     public bool $failIntent = false;
+    public ?\Closure $beforeSmtpSettings = null;
+    public ?\Closure $afterResetSnapshot = null;
+
+    public function fetchAllAssociative(string $query, array $params = [], array $types = []): array
+    {
+        $rows = parent::fetchAllAssociative($query, $params, $types);
+        if (str_contains($query, 'INTERVAL 59 MINUTE')) {
+            $this->afterResetSnapshot?->__invoke($rows);
+        }
+
+        return $rows;
+    }
+
+    public function executeQuery(
+        string $sql,
+        array $params = [],
+        array $types = [],
+        ?QueryCacheProfile $qcp = null,
+    ): Result {
+        if ($this->beforeSmtpSettings !== null && $params === ['mail_host']) {
+            ($this->beforeSmtpSettings)();
+            throw new class extends \RuntimeException implements Exception {};
+        }
+
+        return parent::executeQuery($sql, $params, $types, $qcp);
+    }
 
     public function fetchOne(string $query, array $params = [], array $types = []): mixed
     {
