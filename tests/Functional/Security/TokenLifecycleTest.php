@@ -16,6 +16,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Driver\AbstractException;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception;
+use Doctrine\DBAL\Exception\ConnectionLost;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Exception\LockWaitTimeoutException;
 use Doctrine\DBAL\Exception\RetryableException;
@@ -436,7 +437,8 @@ final class TokenLifecycleTest extends TestCase
         }
     }
 
-    public function testResetPreservesDeliveryAndReceiptWhenReleasingTheLockLosesTheConnection(): void
+    #[DataProvider('connectionLossCodes')]
+    public function testResetPreservesDeliveryAndReceiptWhenReleasingTheLockLosesTheConnection(int $code): void
     {
         [$email, $id] = $this->createUser(true);
         [, $old] = $this->createToken($id, 'reinitialisation');
@@ -445,7 +447,7 @@ final class TokenLifecycleTest extends TestCase
         $writer = $store->connection();
         $writer->confirmationFailures = 1;
         $writer->nonRetryableConfirmation = true;
-        $writer->releaseLockErrorCode = 2013;
+        $writer->releaseLockErrorCode = $code;
         $writer->armed = true;
         $db = $this->orm->connection();
         $reset = new PasswordReset(
@@ -624,6 +626,51 @@ final class TokenLifecycleTest extends TestCase
         } finally {
             $locker->close();
             $db->executeStatement('SET SESSION innodb_lock_wait_timeout = ' . $originalTimeout);
+        }
+    }
+
+    #[DataProvider('connectionLossCodes')]
+    public function testResetDoesNotRestoreTheTimeoutOnALostSession(int $code): void
+    {
+        [$email, $id] = $this->createUser(true);
+        [, $tokenId] = $this->createToken($id, 'reinitialisation');
+        $db = $this->orm->connection();
+        $expiry = $db->fetchOne('SELECT UTC_TIMESTAMP() + INTERVAL 1 HOUR');
+        $db->update('jeton_compte', ['expire_le' => $expiry], ['id' => $tokenId]);
+        (new AccountTokenFinalization($this->orm))->enqueue($db, $tokenId, $expiry);
+
+        $store = $this->storeWithFinalizationFailure();
+        $writer = $store->connection();
+        $writer->lockedReadErrorCode = $code;
+        $reset = new PasswordReset(
+            $store,
+            $this->mailer,
+            $this->hashers,
+            $this->settings,
+            new AccountTokenFinalization($store),
+        );
+        try {
+            try {
+                $reset->requestForEmail($email);
+                self::fail('La coupure doit interrompre la demande.');
+            } catch (ConnectionLost $error) {
+                self::assertSame($code, $error->getCode());
+                self::assertSame('Fixture locked read error', $error->getPrevious()?->getMessage());
+            }
+            self::assertSame(1, $writer->lockTimeoutWrites);
+            self::assertFalse($writer->isConnected());
+            self::assertFalse($writer->isTransactionActive());
+            self::assertSame([], $this->messages);
+            self::assertCount(1, $this->orm->rows('jeton_compte', ['utilisateur_id' => $id]));
+            $lock = hash('sha256', $db->getDatabase() . ':reset:' . $id);
+            self::assertSame(1, (int) $db->fetchOne('SELECT IS_FREE_LOCK(?)', [$lock]));
+
+            $writer->lockedReadErrorCode = null;
+            $db->update('jeton_finalisation', ['envoye' => 0], ['jeton_id' => $tokenId]);
+            self::assertTrue($reset->requestForUser($id));
+            self::assertCount(1, $this->messages);
+        } finally {
+            $writer->close();
         }
     }
 
@@ -988,6 +1035,7 @@ final class TokenLifecycleTest extends TestCase
     public static function connectionLossCodes(): iterable
     {
         yield 'serveur parti' => [2006];
+        yield 'session interrompue par MariaDB' => [1927];
         yield 'connexion perdue pendant la requête' => [2013];
         yield 'session déconnectée' => [4031];
     }
@@ -1327,6 +1375,8 @@ final class FinalizationFailureConnection extends Connection
     public int $confirmationFailures = 0;
     public bool $nonRetryableConfirmation = false;
     public ?int $releaseLockErrorCode = null;
+    public ?int $lockedReadErrorCode = null;
+    public int $lockTimeoutWrites = 0;
     public bool $failIntent = false;
     public ?\Closure $beforeSmtpSettings = null;
     public ?\Closure $afterResetSnapshot = null;
@@ -1347,6 +1397,14 @@ final class FinalizationFailureConnection extends Connection
         array $types = [],
         ?QueryCacheProfile $qcp = null,
     ): Result {
+        if (
+            $this->lockedReadErrorCode !== null &&
+            $sql === 'SELECT envoye FROM jeton_finalisation WHERE jeton_id = ? FOR UPDATE'
+        ) {
+            $error = new class ('Fixture locked read error', 'HY000', $this->lockedReadErrorCode) extends
+                AbstractException {};
+            throw $this->convertExceptionDuringQuery($error, $sql, $params, $types);
+        }
         if ($this->beforeSmtpSettings !== null && $params === ['mail_host']) {
             ($this->beforeSmtpSettings)();
             throw new class extends \RuntimeException implements Exception {};
@@ -1374,6 +1432,9 @@ final class FinalizationFailureConnection extends Connection
 
     public function executeStatement(string $sql, array $params = [], array $types = []): int|string
     {
+        if (str_starts_with($sql, 'SET SESSION innodb_lock_wait_timeout = ')) {
+            ++$this->lockTimeoutWrites;
+        }
         if ($this->failIntent && str_starts_with($sql, 'INSERT INTO jeton_finalisation')) {
             throw new class extends \RuntimeException implements RetryableException {};
         }

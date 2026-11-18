@@ -5,6 +5,8 @@ namespace App\Service\Security;
 use App\Service\Persistence\OrmStore;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception;
+use Doctrine\DBAL\Exception\ConnectionLost;
+use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Exception\RetryableException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -275,8 +277,20 @@ final class AccountTokenFinalization
         $db->executeStatement('SET SESSION innodb_lock_wait_timeout = 1');
         try {
             return $operation();
+        } catch (DriverException $error) {
+            if (!OrmStore::isConnectionLoss($error)) {
+                throw $error;
+            }
+            $db->close();
+            // DBAL doit sauter le rollback lorsque la session de la transaction a disparu.
+            throw $error instanceof ConnectionLost
+                ? $error
+                : new ConnectionLost($error->getPrevious(), $error->getQuery());
         } finally {
-            $db->executeStatement('SET SESSION innodb_lock_wait_timeout = ' . $originalTimeout);
+            // Restaurer le délai sur une autre session provoquerait une reconnexion.
+            if ($db->isConnected()) {
+                $db->executeStatement('SET SESSION innodb_lock_wait_timeout = ' . $originalTimeout);
+            }
         }
     }
 

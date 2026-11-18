@@ -210,14 +210,19 @@ final class OrmStore
                 try {
                     $db->fetchOne('SELECT RELEASE_LOCK(?)', [$name]);
                 } catch (DriverException $error) {
-                    // DBAL peut laisser l'erreur MySQL 2013 sous la forme DriverException.
-                    if (!($error instanceof ConnectionLost) && (string) $error->getCode() !== '2013') {
+                    if (!self::isConnectionLoss($error)) {
                         throw $error;
                     }
                     $db->close();
                 }
             }
         }
+    }
+
+    public static function isConnectionLoss(DriverException $error): bool
+    {
+        // DBAL ne typifie pas toutes les coupures signalées par MySQL et MariaDB.
+        return $error instanceof ConnectionLost || in_array((string) $error->getCode(), ['1927', '2013'], true);
     }
 
     public function delete(string $table, array $criteria = []): int
