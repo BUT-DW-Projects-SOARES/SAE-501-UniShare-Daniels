@@ -63,7 +63,7 @@ final class RegistrationService
             return;
         }
 
-        $this->sendToken($email, $token);
+        $this->sendToken($email, $this->mailer->link('unishare_verify_email', ['token' => $token]));
     }
 
     public function resend(string $email): void
@@ -86,49 +86,43 @@ final class RegistrationService
                     [$id],
                 );
                 $now = (string) $db->fetchOne('SELECT UTC_TIMESTAMP()');
+                $cooldown = $this->settings->integer('validation_renvoi_cooldown', 60);
                 $valid = array_filter(
                     $tokens,
                     static fn(array $token): bool => $token['utilise_le'] === null && $token['expire_le'] > $now,
                 );
-                if (
-                    !$valid ||
-                    $db->fetchOne(
-                        "SELECT 1 FROM jeton_finalisation f JOIN jeton_compte j ON j.id = f.jeton_id
-                         WHERE f.envoye = 1 AND j.utilisateur_id = ? AND j.type = 'validation_email'
-                           AND j.utilise_le IS NULL AND j.expire_le > ? LIMIT 1",
-                        [$id, $now],
-                    )
-                ) {
+                if (!$valid || $this->finalization->blocksValidationResend($db, (int) $id, $now, $cooldown)) {
                     return null;
                 }
                 $last = max(array_column($tokens, 'utilise_le'));
-                if (
-                    $last !== null &&
-                    strtotime($now . ' UTC') - strtotime($last . ' UTC') <
-                        $this->settings->integer('validation_renvoi_cooldown', 60)
-                ) {
+                if ($last !== null && strtotime($now . ' UTC') - strtotime($last . ' UTC') < $cooldown) {
                     return null;
                 }
                 $token = bin2hex(random_bytes(32));
+                $expiry = min(array_column($valid, 'expire_le'));
                 $entity = $this->orm->insert('jeton_compte', [
                     'utilisateur_id' => $id,
                     'type' => 'validation_email',
                     'jeton_hash' => hash('sha256', $token),
-                    'expire_le' => min(array_column($valid, 'expire_le')),
+                    'expire_le' => $expiry,
                 ]);
-                return [$user['email'], $token, $entity->getId()];
+                $jetonId = $entity->getId();
+                $this->finalization->enqueue($db, $jetonId, $expiry);
+
+                return [$user['email'], $token, $jetonId];
             });
             if ($pending === null) {
                 return;
             }
             [$email, $token, $jetonId] = $pending;
-            // Le remplacement est utilisable avant l'envoi, sans verrou de ligne pendant SMTP.
-            $sent = false;
             try {
-                $sent = $this->sendToken($email, $token);
-            } finally {
-                $this->finalization->recordAndFinalize($jetonId, $sent);
+                $url = $this->mailer->link('unishare_verify_email', ['token' => $token]);
+            } catch (\Throwable $error) {
+                $this->finalization->recordAndFinalize($jetonId, false);
+                throw $error;
             }
+            $sent = $this->sendToken($email, $url);
+            $this->finalization->recordAndFinalize($jetonId, $sent);
         });
     }
 
@@ -150,24 +144,9 @@ final class RegistrationService
                  FOR UPDATE',
                 [$userId],
             );
-            if ($user === false) {
+            if ($user === false || !$this->finalization->consume($connection, $userId, 'validation_email', $hash)) {
                 return false;
             }
-            $consumed = $connection->executeStatement(
-                "UPDATE jeton_compte SET utilise_le = UTC_TIMESTAMP()
-                 WHERE utilisateur_id = ? AND jeton_hash = ? AND type = 'validation_email'
-                   AND utilise_le IS NULL AND expire_le > UTC_TIMESTAMP()",
-                [$userId, $hash],
-            );
-            if ($consumed !== 1) {
-                return false;
-            }
-
-            $connection->executeStatement(
-                "UPDATE jeton_compte SET utilise_le = UTC_TIMESTAMP()
-                 WHERE utilisateur_id = ? AND type = 'validation_email' AND utilise_le IS NULL",
-                [$userId],
-            );
             $this->orm->update(
                 'utilisateur',
                 [
@@ -200,9 +179,8 @@ final class RegistrationService
         return $token;
     }
 
-    private function sendToken(string $email, string $token): bool
+    private function sendToken(string $email, string $url): bool
     {
-        $url = $this->mailer->link('unishare_verify_email', ['token' => $token]);
         return $this->mailer->send(
             $email,
             'Confirmez votre adresse e-mail UniShare',

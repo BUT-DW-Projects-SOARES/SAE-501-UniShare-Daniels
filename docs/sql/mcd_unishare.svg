@@ -151,12 +151,13 @@
 <!-- jeton_finalisation -->
 <g id="node3" class="node">
 <title>jeton_finalisation</title>
-<polygon fill="none" stroke="#22398e" points="1330.43,-531.5 1330.43,-632.5 1511.68,-632.5 1511.68,-531.5 1330.43,-531.5"/>
-<polygon fill="#22398e" stroke="none" points="1331.43,-595.5 1331.43,-631.5 1510.68,-631.5 1510.68,-595.5 1331.43,-595.5"/>
-<text xml:space="preserve" text-anchor="start" x="1340.43" y="-609.25" font-family="Arial" font-weight="bold" font-size="15.00" fill="white">JETON_FINALISATION</text>
-<text xml:space="preserve" text-anchor="start" x="1340.43" y="-573.25" font-family="Arial" text-decoration="underline" font-size="15.00">jeton_id</text>
-<text xml:space="preserve" text-anchor="start" x="1340.43" y="-558.25" font-family="Arial" font-size="15.00">envoye</text>
-<text xml:space="preserve" text-anchor="start" x="1340.43" y="-543.25" font-family="Arial" font-size="15.00">disponible_le</text>
+<polygon fill="none" stroke="#22398e" points="1330.43,-524 1330.43,-640 1511.68,-640 1511.68,-524 1330.43,-524"/>
+<polygon fill="#22398e" stroke="none" points="1331.43,-603 1331.43,-639 1510.68,-639 1510.68,-603 1331.43,-603"/>
+<text xml:space="preserve" text-anchor="start" x="1340.43" y="-616.75" font-family="Arial" font-weight="bold" font-size="15.00" fill="white">JETON_FINALISATION</text>
+<text xml:space="preserve" text-anchor="start" x="1340.43" y="-580.75" font-family="Arial" text-decoration="underline" font-size="15.00">jeton_id</text>
+<text xml:space="preserve" text-anchor="start" x="1340.43" y="-565.75" font-family="Arial" font-size="15.00">envoye (nullable)</text>
+<text xml:space="preserve" text-anchor="start" x="1340.43" y="-550.75" font-family="Arial" font-size="15.00">disponible_le</text>
+<text xml:space="preserve" text-anchor="start" x="1372.68" y="-535.75" font-family="Arial" font-size="15.00">cree_le</text>
 </g>
 <!-- jeton_compte&#45;&gt;jeton_finalisation -->
 <g id="edge1" class="edge">

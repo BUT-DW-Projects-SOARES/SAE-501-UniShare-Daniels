@@ -42,6 +42,7 @@ test:
     - php tests/environment.php
     - bash tests/Shell/install-cron.sh
     - bash tests/Shell/cron-log.sh
+    - bash tests/Shell/publish.sh
     - php bin/console importmap:install
     - php bin/console cache:warmup
     - php bin/console lint:twig templates
@@ -101,20 +102,7 @@ deploy:
       set -eu
       export RSYNC_RSH='ssh -i ~/.ssh/unishare -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20'
       target="$PLESK_USER@$PLESK_HOST"
-      $RSYNC_RSH "$target" "mkdir -p '$REMOTE_APP'"
-      runtime_modules="$($RSYNC_RSH "$target" "export PATH='/var/www/vhosts/soares.etu.mmi-unistra.fr/.phpenv/shims:/usr/local/bin:/usr/bin:/bin'; php -m")"
-      for extension in curl mbstring openssl; do
-        printf '%s\n' "$runtime_modules" | grep -Fxq "$extension"
-      done
-      printf '%s\n' "$runtime_modules" | grep -Eq '^(bcmath|gmp)$'
-      rsync -az --partial --delete-delay \
-        --exclude '/.git/' --exclude '/vendor/' --exclude '/var/' \
-        --exclude '/assets/vendor/' --exclude '/public/assets/' \
-        --exclude '/.env' --exclude '/.env*.local' --exclude '/.env.local.php' \
-        --exclude '/deploy.sh' --exclude '/deploy.log' --exclude '/.deployed-sha' \
-        ./ "$target:$REMOTE_APP/"
-      rsync -az --ignore-existing .env "$target:$REMOTE_APP/"
-      $RSYNC_RSH "$target" "cd '$REMOTE_APP' && install -m 755 deploy/deploy.sh deploy.sh.new && mv deploy.sh.new deploy.sh && bash deploy.sh '$CI_COMMIT_SHA'"
+      bash deploy/publish.sh "$target" "$REMOTE_APP" "$CI_COMMIT_SHA"
       if [ "${UNISHARE_PROD_QA:-}" = "1" ]; then
         test "${UNISHARE_PROD_QA_RESET:-}" = "keep-demo"
         qa_email="$(printf '%s' "${UNISHARE_PROD_QA_EMAIL:?Adresse de test requise}" | base64 -w0)"

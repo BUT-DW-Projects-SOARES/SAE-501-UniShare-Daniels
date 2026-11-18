@@ -4,11 +4,30 @@ namespace App\Service\Security;
 
 use App\Service\Persistence\OrmStore;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception;
 use Doctrine\DBAL\Exception\RetryableException;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\Filesystem\Exception\IOExceptionInterface;
+use Symfony\Component\Filesystem\Filesystem;
 
 final class AccountTokenFinalization
 {
-    public function __construct(private readonly OrmStore $orm) {}
+    public function __construct(
+        private readonly OrmStore $orm,
+        private readonly ?LoggerInterface $logger = null,
+        #[Autowire('%kernel.project_dir%/var/token-outcomes/%kernel.environment%')]
+        private readonly ?string $receiptDirectory = null,
+    ) {}
+
+    public function enqueue(Connection $db, int $jetonId, string $expiry): void
+    {
+        $db->executeStatement(
+            'INSERT INTO jeton_finalisation (jeton_id, envoye, disponible_le, cree_le)
+             VALUES (?, NULL, ?, UTC_TIMESTAMP())',
+            [$jetonId, $expiry],
+        );
+    }
 
     public function recordAndFinalize(int $jetonId, bool $sent): void
     {
@@ -17,21 +36,119 @@ final class AccountTokenFinalization
             throw new \LogicException('La finalisation SMTP doit être enregistrée après commit.');
         }
 
-        $this->withShortLockTimeout($db, function () use ($jetonId, $sent): void {
-            // Sans clé étrangère, l'écriture reste indépendante du verrou sur le jeton.
-            $this->orm->transactionalWithRetry(
-                static fn(Connection $db): int => $db->executeStatement(
-                    'INSERT INTO jeton_finalisation (jeton_id, envoye, disponible_le) VALUES (?, ?, UTC_TIMESTAMP())
-                     ON DUPLICATE KEY UPDATE jeton_id = jeton_id',
-                    [$jetonId, (int) $sent],
-                ),
-            );
-            try {
+        $confirmed = false;
+        try {
+            $this->withShortLockTimeout($db, function () use ($jetonId, $sent, &$confirmed): void {
+                $this->confirm($jetonId, $sent);
+                $confirmed = true;
                 $this->finalize($jetonId);
-            } catch (RetryableException) {
-                // Le résultat SMTP est déjà durable et sera repris par la tâche planifiée.
+            });
+        } catch (Exception | RetryableException) {
+            if (!$confirmed && $this->receiptDirectory !== null) {
+                try {
+                    $filesystem = new Filesystem();
+                    $filesystem->mkdir($this->receiptDirectory, 0o700);
+                    $filesystem->dumpFile($this->receiptDirectory . '/' . $jetonId . '.result', (string) (int) $sent);
+                } catch (IOExceptionInterface) {
+                    $this->logger?->error('Le résultat SMTP d’un lien de compte reste indéterminé.');
+                }
             }
-        });
+            $this->logger?->warning('La confirmation ou la finalisation SMTP d’un lien de compte a échoué.');
+        }
+    }
+
+    public function consume(Connection $db, int $userId, string $type, string $hash): bool
+    {
+        $token = $db->fetchAssociative(
+            'SELECT j.id, f.jeton_id, f.envoye FROM jeton_compte j LEFT JOIN jeton_finalisation f ON f.jeton_id = j.id
+             WHERE j.utilisateur_id = ? AND j.type = ? AND j.jeton_hash = ?
+               AND j.utilise_le IS NULL AND j.expire_le > UTC_TIMESTAMP() FOR UPDATE',
+            [$userId, $type, $hash],
+        );
+        if (
+            $token === false ||
+            ($token['jeton_id'] !== null && $this->outcome($token['id'], $token['envoye']) === false)
+        ) {
+            return false;
+        }
+        $jetonId = (int) $token['id'];
+        // Une lecture verrouillée voit un résultat SMTP confirmé après le début de la transaction.
+        $replacements = $db->fetchAllAssociative(
+            'SELECT j.id, f.envoye FROM jeton_compte j JOIN jeton_finalisation f ON f.jeton_id = j.id
+             WHERE j.utilisateur_id = ? AND j.type = ? AND j.id > ? AND j.utilise_le IS NULL
+               AND j.expire_le > UTC_TIMESTAMP() AND (f.envoye IS NULL OR f.envoye = 1) FOR UPDATE',
+            [$userId, $type, $jetonId],
+        );
+        foreach ($replacements as $replacement) {
+            if ($this->outcome($replacement['id'], $replacement['envoye']) === true) {
+                return false;
+            }
+        }
+
+        if (
+            $db->executeStatement(
+                'UPDATE jeton_compte SET utilise_le = UTC_TIMESTAMP() WHERE id = ? AND expire_le > UTC_TIMESTAMP()',
+                [$jetonId],
+            ) !== 1
+        ) {
+            return false;
+        }
+
+        $db->executeStatement(
+            'UPDATE jeton_compte SET utilise_le = UTC_TIMESTAMP()
+             WHERE utilisateur_id = ? AND type = ? AND utilise_le IS NULL',
+            [$userId, $type],
+        );
+
+        return true;
+    }
+
+    public function blocksValidationResend(Connection $db, int $userId, string $now, int $cooldown): bool
+    {
+        $jobs = $db->fetchAllAssociative(
+            "SELECT j.id, f.envoye, TIMESTAMPDIFF(SECOND, f.cree_le, ?) < ? AS recent
+             FROM jeton_compte j JOIN jeton_finalisation f ON f.jeton_id = j.id
+             WHERE j.utilisateur_id = ? AND j.type = 'validation_email' AND j.utilise_le IS NULL
+               AND j.expire_le > ? AND (f.envoye IS NULL OR f.envoye = 1) FOR UPDATE",
+            [$now, $cooldown, $userId, $now],
+        );
+        foreach ($jobs as $job) {
+            $sent = $this->outcome($job['id'], $job['envoye']);
+            if ($sent === true || ($sent === null && (bool) $job['recent'])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function outcome(int $id, bool|int|string|null $sent): ?bool
+    {
+        if ($sent !== null) {
+            return (bool) $sent;
+        }
+        if ($this->receiptDirectory === null) {
+            return null;
+        }
+        $path = $this->receiptDirectory . '/' . $id . '.result';
+
+        return match (is_file($path) ? @file_get_contents($path) : false) {
+            '1' => true,
+            '0' => false,
+            default => null,
+        };
+    }
+
+    private function confirm(int $id, bool $sent): void
+    {
+        // Sans clé étrangère, l'écriture reste indépendante du verrou sur le jeton.
+        $this->orm->transactionalWithRetry(
+            static fn(Connection $db): int => $db->executeStatement(
+                'UPDATE jeton_finalisation SET envoye = ?, disponible_le = UTC_TIMESTAMP()
+                 WHERE jeton_id = ? AND envoye IS NULL',
+                [(int) $sent, $id],
+            ),
+        );
     }
 
     /** @return array{processed: int, deferred: int} */
@@ -44,23 +161,34 @@ final class AccountTokenFinalization
 
         return $this->orm->exclusive('account-token-finalization', function () use ($db): array {
             $stats = ['processed' => 0, 'deferred' => 0];
-            $ids = $db->fetchFirstColumn(
-                'SELECT jeton_id FROM jeton_finalisation
-                 WHERE disponible_le <= UTC_TIMESTAMP() ORDER BY disponible_le, jeton_id LIMIT 20',
-            );
-            if ($ids === []) {
-                return $stats;
-            }
-            return $this->withShortLockTimeout($db, function () use ($db, $ids, $stats): array {
+            return $this->withShortLockTimeout($db, function () use ($db, $stats): array {
                 $deadline = hrtime(true) + 30_000_000_000;
-                foreach ($ids as $id) {
+                $this->restoreReceipts($deadline);
+                $jobs = $db->fetchAllAssociative(
+                    'SELECT jeton_id, envoye FROM jeton_finalisation
+                     WHERE disponible_le <= UTC_TIMESTAMP() ORDER BY disponible_le, jeton_id LIMIT 20',
+                );
+                foreach ($jobs as $job) {
                     if (hrtime(true) >= $deadline) {
                         break;
                     }
+                    $id = (int) $job['jeton_id'];
                     try {
-                        $stats['processed'] += (int) $this->finalize((int) $id);
+                        if ($job['envoye'] === null) {
+                            // Le retrait conditionnel laisse passer une confirmation concurrente.
+                            $removed = $this->orm->transactionalWithRetry(
+                                static fn(Connection $db): int => $db->executeStatement(
+                                    'DELETE FROM jeton_finalisation
+                                     WHERE jeton_id = ? AND envoye IS NULL AND disponible_le <= UTC_TIMESTAMP()',
+                                    [$id],
+                                ),
+                            );
+                            $stats['processed'] += $removed;
+                            continue;
+                        }
+                        $stats['processed'] += (int) $this->finalize($id);
                     } catch (RetryableException) {
-                        $this->defer($db, (int) $id);
+                        $this->defer($db, $id);
                         ++$stats['deferred'];
                     }
                 }
@@ -68,6 +196,42 @@ final class AccountTokenFinalization
                 return $stats;
             });
         }) ?? ['processed' => 0, 'deferred' => 0];
+    }
+
+    private function restoreReceipts(int|float $deadline): void
+    {
+        if ($this->receiptDirectory === null || !is_dir($this->receiptDirectory)) {
+            return;
+        }
+        $filesystem = new Filesystem();
+        $restored = 0;
+        try {
+            $entries = new \DirectoryIterator($this->receiptDirectory);
+        } catch (\UnexpectedValueException) {
+            $this->logger?->warning('Les résultats SMTP de secours sont inaccessibles.');
+            return;
+        }
+        foreach ($entries as $file) {
+            if ($restored >= 20 || hrtime(true) >= $deadline) {
+                break;
+            }
+            if (!preg_match('/^([1-9][0-9]*)\.result$/D', $file->getFilename(), $matches)) {
+                continue;
+            }
+            $id = (int) $matches[1];
+            $sent = $this->outcome($id, null);
+            if ($sent === null || @filemtime($file->getPathname()) > time()) {
+                continue;
+            }
+            ++$restored;
+            try {
+                $this->confirm($id, $sent);
+                $filesystem->remove($file->getPathname());
+            } catch (Exception | RetryableException | IOExceptionInterface) {
+                @touch($file->getPathname(), time() + 120);
+                $this->logger?->warning('Un résultat SMTP de secours reste à traiter.');
+            }
+        }
     }
 
     private function withShortLockTimeout(Connection $db, callable $operation): mixed
@@ -88,8 +252,10 @@ final class AccountTokenFinalization
             $userExists =
                 $userId !== false &&
                 $db->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$userId]) !== false;
-            $sent = $db->fetchOne('SELECT envoye FROM jeton_finalisation WHERE jeton_id = ? FOR UPDATE', [$jetonId]);
-            if ($sent === false) {
+            $job = $db->fetchAssociative('SELECT envoye FROM jeton_finalisation WHERE jeton_id = ? FOR UPDATE', [
+                $jetonId,
+            ]);
+            if ($job === false || $job['envoye'] === null) {
                 return false;
             }
 
@@ -100,7 +266,7 @@ final class AccountTokenFinalization
                     [$jetonId, $userId],
                 );
                 if ($token && $token['utilise_le'] === null) {
-                    if (!(bool) $sent) {
+                    if (!(bool) $job['envoye']) {
                         $db->delete('jeton_compte', ['id' => $jetonId]);
                     } elseif ((bool) $token['valide']) {
                         $db->executeStatement(

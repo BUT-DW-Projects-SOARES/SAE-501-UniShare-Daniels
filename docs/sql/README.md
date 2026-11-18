@@ -2,7 +2,7 @@
 
 - `schema.sql` contient le schéma complet MariaDB, sans données personnelles ni secrets. Il s’utilise sur une base vide, en alternative à l’exécution des migrations.
 - `mcd_unishare.png` et `mcd_unishare.svg` présentent les douze entités et leurs cardinalités. La source Graphviz est `mcd_unishare.dot`.
-- Les quinze fichiers PHP dans `migrations/` sont l’historique à exécuter pour une installation ou une mise à jour avec Doctrine Migrations. Ne pas importer `schema.sql` dans une base déjà migrée.
+- Les seize fichiers PHP dans `migrations/` sont l’historique à exécuter pour une installation ou une mise à jour avec Doctrine Migrations. Ne pas importer `schema.sql` dans une base déjà migrée.
 
 | Association | Cardinalités |
 |---|---|
@@ -35,4 +35,4 @@ Les migrations 200000 à 230000 ajoutent les options du CC : `notifications_push
 
 `calendrier_ade.derniere_tentative_le` est préenregistré avant HTTP, pour répartir les imports malgré une erreur d'écriture ultérieure. `trajet.groupe_aller_retour` associe deux propositions sans coupler leurs réservations ni leurs annulations. `utilisateur.attente_max_aller` et `attente_max_retour` sont bornés de 15 à 240 minutes et valent 120 par défaut ; les contraintes SQL et la validation PHP concordent. Ces préférences modifient les conseils, jamais les droits de réservation.
 
-La file `jeton_finalisation` enregistre l'identifiant d'un jeton, le résultat de l'envoi et la date UTC de reprise. Elle ne duplique ni l'adresse ni le jeton. Elle n'a pas de clé étrangère afin de pouvoir enregistrer le résultat SMTP pendant un verrou sur le jeton. Le traitement retire une tâche dont le jeton a disparu.
+La file `jeton_finalisation` enregistre l’identifiant du jeton et l’heure UTC `cree_le` avant SMTP. Une intention a `envoye = NULL` et `disponible_le` prend l’échéance du jeton. La migration 040000 conserve les résultats historiques, avec `cree_le = NULL` pour ces lignes. Les migrations 030000 et 040000 peuvent être rejouées si Doctrine échoue après le DDL MariaDB et avant l’écriture de la version. La confirmation change `envoye` une fois en booléen et rend la tâche immédiatement due. La file ne contient ni adresse ni jeton. L’absence de clé étrangère permet de confirmer SMTP pendant un verrou sur le jeton. Après une erreur de confirmation en base, le worker reprend le résultat depuis le fichier privé `var/token-outcomes/<env>` avant le nettoyage. Il retire les tâches indéterminées à leur échéance et les tâches confirmées dont le jeton a disparu.

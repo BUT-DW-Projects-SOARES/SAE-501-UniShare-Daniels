@@ -145,8 +145,9 @@ CREATE TABLE `jeton_compte` (
 
 CREATE TABLE `jeton_finalisation` (
     `jeton_id` int(11) NOT NULL,
-    `envoye` tinyint(1) NOT NULL,
+    `envoye` tinyint(1) DEFAULT NULL,
     `disponible_le` datetime NOT NULL,
+    `cree_le` datetime DEFAULT NULL,
     PRIMARY KEY (`jeton_id`),
     KEY `idx_jeton_finalisation_disponible` (`disponible_le`,`jeton_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

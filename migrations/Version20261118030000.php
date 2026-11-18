@@ -23,7 +23,7 @@ final class Version20261118030000 extends AbstractMigration
     {
         $this->addSql(
             <<<'SQL'
-            CREATE TABLE jeton_finalisation (
+            CREATE TABLE IF NOT EXISTS jeton_finalisation (
                 jeton_id INT NOT NULL,
                 envoye TINYINT(1) NOT NULL,
                 disponible_le DATETIME NOT NULL,
