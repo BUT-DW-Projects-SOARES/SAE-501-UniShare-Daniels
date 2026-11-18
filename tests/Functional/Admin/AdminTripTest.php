@@ -1,0 +1,210 @@
+<?php
+
+namespace App\Tests\Functional\Admin;
+
+use App\Kernel;
+use App\Service\Admin\AdminOperationException;
+use App\Service\Admin\AdminTripService;
+use App\Service\Covoiturage\RideService;
+use App\Service\Notification\NotificationService;
+use App\Service\Notification\UniShareMailer;
+use App\Service\Persistence\OrmStore;
+use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\TestCase;
+
+final class AdminTripTest extends TestCase
+{
+    private Kernel $kernel;
+    private Connection $db;
+    private AdminTripService $admin;
+    private RideService $rides;
+    private string $date;
+    private array $messages = [];
+
+    protected function setUp(): void
+    {
+        $this->kernel = new Kernel('test', false);
+        $this->kernel->boot();
+        $container = $this->kernel->getContainer();
+        $this->db = $container->get('doctrine')->getConnection();
+        self::assertStringEndsWith('_test', (string) $this->db->fetchOne('SELECT DATABASE()'));
+        $this->db->beginTransaction();
+        $services = $container->get('test.service_container');
+        $transport = $this->createMock(\Symfony\Component\Mailer\MailerInterface::class);
+        $transport->method('send')->willReturnCallback(function (\Symfony\Component\Mime\Email $mail): void {
+            $this->messages[] = [$mail->getTo()[0]->getAddress(), $mail->getTextBody()];
+        });
+        $mailer = new UniShareMailer(
+            $transport,
+            new \Psr\Log\NullLogger(),
+            $this->createStub(\Symfony\Component\Routing\Generator\UrlGeneratorInterface::class),
+            $services->get('twig'),
+            'sender@example.invalid',
+            'null://null',
+            'https://example.invalid',
+            'test',
+        );
+        $orm = new OrmStore($container->get('doctrine'));
+        $notifications = $services->get(NotificationService::class);
+        $this->admin = new AdminTripService($orm, $notifications, $mailer);
+        $this->rides = new RideService($orm, $notifications, $mailer);
+        $this->date = (new \DateTimeImmutable('tomorrow', new \DateTimeZone('Europe/Paris')))->format('Y-m-d');
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->db->isTransactionActive()) {
+            $this->db->rollBack();
+        }
+        $this->kernel->shutdown();
+    }
+
+    public function testInvalidPairEditsAreAtomicAndSilent(): void
+    {
+        $driver = $this->teacher();
+        $pair = $this->rides->proposeRoundTrip($driver, $this->date, '08:00', '17:00', 2);
+        $before = $this->db->fetchAllAssociative('SELECT * FROM trajet WHERE conducteur_id = ? ORDER BY id', [$driver]);
+        foreach (
+            [
+                ['retour', $this->date, 'retour', '07:00'],
+                ['retour', (new \DateTimeImmutable($this->date))->modify('+1 day')->format('Y-m-d'), 'retour', '17:00'],
+                ['retour', $this->date, 'aller', '17:00'],
+                ['retour', $this->date, 'retour', '08:00'],
+                ['aller', $this->date, 'aller', '17:00'],
+                ['aller', $this->date, 'aller', '18:00'],
+            ]
+            as [$member, $date, $direction, $time]
+        ) {
+            try {
+                $this->admin->editTrip($pair[$member], $date, $direction, $time, 2);
+                self::fail('An inconsistent linked pair must be rejected.');
+            } catch (AdminOperationException $error) {
+                self::assertStringContainsString('trajets liés', $error->getMessage());
+            }
+            self::assertSame(
+                $before,
+                $this->db->fetchAllAssociative('SELECT * FROM trajet WHERE conducteur_id = ? ORDER BY id', [$driver]),
+            );
+            self::assertSame(
+                0,
+                (int) $this->db->fetchOne('SELECT COUNT(*) FROM notification WHERE utilisateur_id = ?', [$driver]),
+            );
+            self::assertSame([], $this->messages);
+        }
+    }
+
+    public function testValidPairEditionPreservesIndependentReservationsAndOrphanWorks(): void
+    {
+        $driver = $this->teacher();
+        $passenger = $this->teacher();
+        $pair = $this->rides->proposeRoundTrip($driver, $this->date, '08:00', '17:00', 2);
+        $this->rides->changeReservation($passenger, $pair['aller'], true);
+        $this->admin->editTrip($pair['retour'], $this->date, 'retour', '18:00', 3);
+        self::assertSame(
+            '08:00:00',
+            $this->db->fetchOne('SELECT heure_depart FROM trajet WHERE id = ?', [$pair['aller']]),
+        );
+        self::assertSame(
+            'active',
+            $this->db->fetchOne('SELECT statut FROM reservation WHERE trajet_id = ?', [$pair['aller']]),
+        );
+        self::assertSame(
+            0,
+            (int) $this->db->fetchOne('SELECT COUNT(*) FROM reservation WHERE trajet_id = ?', [$pair['retour']]),
+        );
+        $this->admin->cancelTrip($pair['retour']);
+        self::assertSame('ouvert', $this->db->fetchOne('SELECT statut FROM trajet WHERE id = ?', [$pair['aller']]));
+        $this->admin->deleteTrip($pair['retour']);
+        $this->admin->editTrip($pair['aller'], $this->date, 'aller', '09:00', 1);
+        self::assertSame(
+            '09:00:00',
+            $this->db->fetchOne('SELECT heure_depart FROM trajet WHERE id = ?', [$pair['aller']]),
+        );
+        self::assertSame(
+            1,
+            (int) $this->db->fetchOne('SELECT COUNT(*) FROM trajet WHERE conducteur_id = ?', [$driver]),
+        );
+        try {
+            $this->admin->editTrip($pair['aller'], $this->date, 'aller', '09:30', 0);
+            self::fail('Capacity must remain valid.');
+        } catch (AdminOperationException) {
+            self::assertSame(
+                1,
+                (int) $this->db->fetchOne('SELECT capacite FROM trajet WHERE id = ?', [$pair['aller']]),
+            );
+        }
+    }
+
+    public function testAdminMessagesIncludeOldAndNewDetailsAndRespectMailPreference(): void
+    {
+        $driver = $this->teacher();
+        $passenger = $this->teacher();
+        $trip = $this->rides->propose($driver, $this->date, 'aller', '08:00', 2);
+        $this->rides->changeReservation($passenger, $trip, true);
+        $this->db->update('utilisateur', ['notifications_email' => 1], ['id' => $driver]);
+        $this->admin->editTrip($trip, $this->date, 'aller', '09:00', 3);
+        $message = $this->db->fetchOne(
+            "SELECT contenu FROM notification WHERE utilisateur_id = ? AND type = 'trajet_modifie'",
+            [$driver],
+        );
+        foreach (
+            ['aller', (new \DateTimeImmutable($this->date))->format('d/m/Y'), '08:00', '09:00', '2 places', '3 places']
+            as $detail
+        ) {
+            self::assertStringContainsString($detail, $message);
+        }
+        self::assertCount(1, $this->messages);
+        self::assertStringContainsString($message, $this->messages[0][1]);
+        self::assertSame(
+            $this->db->fetchOne('SELECT email FROM utilisateur WHERE id = ?', [$driver]),
+            $this->messages[0][0],
+        );
+        $this->admin->cancelTrip($trip);
+        $cancellation = $this->db->fetchOne(
+            "SELECT contenu FROM notification WHERE utilisateur_id = ? AND type = 'trajet_annule'",
+            [$driver],
+        );
+        foreach (['aller', (new \DateTimeImmutable($this->date))->format('d/m/Y'), '09:00'] as $detail) {
+            self::assertStringContainsString($detail, $cancellation);
+        }
+        self::assertCount(2, $this->messages);
+        self::assertStringContainsString($cancellation, $this->messages[1][1]);
+        self::assertSame(
+            $message,
+            $this->db->fetchOne(
+                "SELECT contenu FROM notification WHERE utilisateur_id = ? AND type = 'trajet_modifie'",
+                [$passenger],
+            ),
+        );
+    }
+
+    private function teacher(): int
+    {
+        $this->db->insert('utilisateur', [
+            'email' => bin2hex(random_bytes(8)) . '@example.invalid',
+            'prenom' => 'Camille',
+            'nom' => 'Test',
+            'mot_de_passe_hash' => 'fixture',
+            'role' => 'ROLE_ENSEIGNANT',
+            'cree_le' => '2026-11-17 12:00:00',
+            'email_verifie_le' => '2026-11-17 12:00:00',
+            'approuve_le' => '2026-11-17 12:00:00',
+            'notifications_email' => 0,
+        ]);
+        $id = (int) $this->db->lastInsertId();
+        $this->db->insert('calendrier_ade', [
+            'utilisateur_id' => $id,
+            'url_ical_chiffree' => 'fixture',
+            'statut_sync' => 'reussi',
+        ]);
+        $this->db->insert('creneau_cours', [
+            'calendrier_id' => (int) $this->db->lastInsertId(),
+            'uid_ical' => 'fixture',
+            'identifiant_occurrence' => 'once',
+            'date_locale' => $this->date,
+            'debut_utc' => $this->date . ' 07:00:00',
+            'fin_utc' => $this->date . ' 16:00:00',
+        ]);
+        return $id;
+    }
+}

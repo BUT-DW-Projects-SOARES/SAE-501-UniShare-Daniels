@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, test } from 'node:test';
+import { registerHooks } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
+import { Application } from '@hotwired/stimulus';
+
+registerHooks({
+    resolve(specifier, context, next) {
+        return next(specifier === 'bootstrap' ? 'bootstrap/dist/js/bootstrap.esm.js' : specifier, context);
+    },
+    load(url, context, next) {
+        if (url.includes('/assets/js/') || url.endsWith('/bootstrap.esm.js'))
+            return { format: 'module', source: readFileSync(new URL(url), 'utf8'), shortCircuit: true };
+        return next(url, context);
+    },
+});
+const dom = new JSDOM('<!doctype html><body></body>', { url: 'https://example.invalid/calendrier' });
+for (const name of [
+    'window',
+    'document',
+    'Element',
+    'HTMLElement',
+    'Node',
+    'Event',
+    'CustomEvent',
+    'KeyboardEvent',
+    'MouseEvent',
+    'MutationObserver',
+    'DOMParser',
+    'AbortController',
+    'DOMException',
+])
+    globalThis[name] = dom.window[name];
+Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true });
+globalThis.location = window.location;
+globalThis.getComputedStyle = window.getComputedStyle.bind(window);
+globalThis.matchMedia = () => Object.assign(new window.EventTarget(), { matches: true });
+Object.defineProperty(window, 'isSecureContext', { value: true });
+const { default: AppController } = await import('../../assets/js/controllers/app_controller.js');
+const fixture = () =>
+    `<div id="app-shell"><header class="topbar" tabindex="-1"></header><button id="menu-toggle">Menu</button><div class="sidebar"><button id="close-menu">Fermer</button><nav id="main-nav"><a href="/compte">Compte</a><a href="/trajets">Trajets</a></nav></div><button id="menu-backdrop"></button><details id="share-page"></details><input id="share-url"><p id="share-status"></p><button id="copy-share-url"></button><button id="back-to-top"></button><main id="app"></main></div>`;
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+const find = (id) => document.getElementById(id);
+let app, errors, media;
+beforeEach(async () => {
+    document.body.innerHTML = fixture();
+    document.body.dataset.controller = 'app';
+    media = Object.assign(new window.EventTarget(), { matches: false });
+    globalThis.matchMedia = () => media;
+    errors = [];
+    app = Application.start();
+    app.handleError = (error) => errors.push(error);
+    app.register('app', AppController);
+    await flush();
+    await flush();
+});
+afterEach(async () => {
+    document.body.removeAttribute('data-controller');
+    await flush();
+    app.stop();
+    document.body.replaceChildren();
+    assert.deepEqual(errors, []);
+});
+function assertMenu(open) {
+    assert.equal(find('app-shell').classList.contains('sidebar-collapsed'), !open);
+    assert.equal(document.querySelector('.sidebar').inert, !open);
+    assert.equal(document.querySelector('.sidebar').getAttribute('aria-hidden'), String(!open));
+    assert.equal(find('menu-toggle').getAttribute('aria-expanded'), String(open));
+    assert.equal(find('close-menu').inert, !open);
+}
+function key(value, shiftKey = false) {
+    const event = new KeyboardEvent('keydown', { key: value, shiftKey, bubbles: true, cancelable: true });
+    document.activeElement.dispatchEvent(event);
+    return event;
+}
+test('mobile menu initializes closed and every closing action restores focus and ARIA', () => {
+    assertMenu(false);
+    const closures = [
+        () => find('close-menu').click(),
+        () => find('menu-backdrop').click(),
+        () => key('Escape'),
+        () => media.dispatchEvent(new Event('change')),
+    ];
+    for (const close of closures) {
+        find('menu-toggle').click();
+        assertMenu(true);
+        assert.equal(document.activeElement, find('close-menu'));
+        close();
+        assertMenu(false);
+        if (close !== closures.at(-1)) assert.equal(document.activeElement, find('menu-toggle'));
+    }
+});
+test('Tab loops between the close control and the last navigation link only while open', () => {
+    const last = document.querySelector('#main-nav a:last-child');
+    find('menu-toggle').click();
+    assert.equal(key('Tab', true).defaultPrevented, true);
+    assert.equal(document.activeElement, last);
+    assert.equal(key('Tab').defaultPrevented, true);
+    assert.equal(document.activeElement, find('close-menu'));
+    assert.equal(key('Tab').defaultPrevented, false);
+    key('Escape');
+    assert.equal(key('Tab').defaultPrevented, false);
+});
+test('Stimulus disconnect removes listeners and reconnect installs exactly one handler', async () => {
+    const old = app.getControllerForElementAndIdentifier(document.body, 'app');
+    document.body.removeAttribute('data-controller');
+    await flush();
+    assert.equal(old.listeners.signal.aborted, true);
+    find('menu-toggle').click();
+    assertMenu(false);
+    document.body.dataset.controller = 'app';
+    await flush();
+    await flush();
+    let focusCalls = 0;
+    const close = find('close-menu');
+    const focus = close.focus.bind(close);
+    close.focus = (...args) => {
+        focusCalls++;
+        focus(...args);
+    };
+    find('menu-toggle').click();
+    assert.equal(focusCalls, 1);
+    assertMenu(true);
+    key('Escape');
+    assertMenu(false);
+    document.dispatchEvent(new Event('turbo:before-cache'));
+    find('menu-toggle').click();
+    assertMenu(true);
+    assert.equal(focusCalls, 2);
+});

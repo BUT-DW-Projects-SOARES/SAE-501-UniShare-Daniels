@@ -670,6 +670,60 @@ final class RideTest extends TestCase
         self::assertFalse($offers[0]['recommended']);
     }
 
+    public function testElapsedDepartureRejectsSingleAndPairedInsertionsAtomically(): void
+    {
+        foreach ([false, true] as $paired) {
+            foreach ($paired ? [3, 4, 6, 8] : [2, 3] as $expireOnCall) {
+                $driver = $this->teacher();
+                $calls = 0;
+                $services = $this->kernel->getContainer()->get('test.service_container');
+                $rides = new RideService(
+                    new \App\Service\Persistence\OrmStore($this->kernel->getContainer()->get('doctrine')),
+                    $services->get(NotificationService::class),
+                    $services->get(UniShareMailer::class),
+                    function () use (&$calls, $expireOnCall): \DateTimeImmutable {
+                        return new \DateTimeImmutable(
+                            $this->date . (++$calls >= $expireOnCall ? ' 08:00' : ' 07:59'),
+                            new \DateTimeZone('Europe/Paris'),
+                        );
+                    },
+                );
+                try {
+                    if ($paired) {
+                        $rides->proposeRoundTrip($driver, $this->date, '08:00', '17:00', 2);
+                    } else {
+                        $rides->propose($driver, $this->date, 'aller', '08:00', 2);
+                    }
+                    self::fail('A departure elapsed while acquiring locks must be rejected.');
+                } catch (\DomainException $error) {
+                    self::assertStringContainsString('à venir', $error->getMessage());
+                }
+                self::assertSame(
+                    0,
+                    (int) $this->database->fetchOne('SELECT COUNT(*) FROM trajet WHERE conducteur_id = ?', [$driver]),
+                );
+            }
+        }
+    }
+
+    public function testCalendarAxisKeepsHalfHourMidpointAndWholeHourFormat(): void
+    {
+        $driver = $this->teacher();
+        $this->database->executeStatement(
+            'UPDATE creneau_cours c JOIN calendrier_ade a ON a.id = c.calendrier_id SET c.fin_utc = DATE_ADD(c.fin_utc, INTERVAL 1 HOUR) WHERE a.utilisateur_id = ? AND c.uid_ical = ?',
+            [$driver, 'fixture-' . $driver . '-1'],
+        );
+        $browser = new KernelBrowser($this->kernel);
+        $browser->loginUser($this->securityUser($driver));
+        $page = $browser->request('GET', '/calendrier?date=' . $this->date);
+        self::assertSame(200, $browser->getResponse()->getStatusCode());
+        self::assertStringContainsString('12 h 30', $page->text());
+        $label = new \ReflectionMethod(\App\Controller\Home\RideController::class, 'axisLabel');
+        self::assertSame('8 h', $label->invoke(null, 480));
+        self::assertSame('17 h', $label->invoke(null, 1020));
+        self::assertSame('24 h', $label->invoke(null, 1440));
+    }
+
     private function securityUser(int $id): User
     {
         $row = $this->database->fetchAssociative('SELECT email, mot_de_passe_hash FROM utilisateur WHERE id = ?', [

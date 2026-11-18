@@ -101,9 +101,9 @@ final class RideController
                 'teachers' => $teachers,
                 'own' => $teachers[$id] ?? null,
                 'offers' => $offers,
-                'axisFirst' => sprintf('%d h', intdiv($axisFirst, 60)),
-                'axisMiddle' => sprintf('%d h', (int) (($axisFirst + $axisLast) / 120)),
-                'axisLast' => sprintf('%d h', intdiv($axisLast, 60)),
+                'axisFirst' => self::axisLabel($axisFirst),
+                'axisMiddle' => self::axisLabel(intdiv($axisFirst + $axisLast, 2)),
+                'axisLast' => self::axisLabel($axisLast),
             ];
         }
 
@@ -133,6 +133,11 @@ final class RideController
             'today' => $today,
             'now' => (new DateTimeImmutable('now', new DateTimeZone('Europe/Paris')))->format('Y-m-d H:i:s'),
         ]);
+    }
+
+    private static function axisLabel(int $minutes): string
+    {
+        return sprintf('%d h', intdiv($minutes, 60)) . ($minutes % 60 === 0 ? '' : sprintf(' %02d', $minutes % 60));
     }
 
     private static function dateLabel(DateTimeImmutable $day, bool $weekday = true): string

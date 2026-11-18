@@ -90,7 +90,7 @@ final class AdminTripService
     {
         $result = $this->orm->transactional(function (Connection $connection) use ($id): ?array {
             $trip = $connection->fetchAssociative(
-                'SELECT conducteur_id, date_locale, sens, statut FROM trajet WHERE id = ? FOR UPDATE',
+                'SELECT conducteur_id, date_locale, sens, heure_depart, statut FROM trajet WHERE id = ? FOR UPDATE',
                 [$id],
             );
             if ($trip === false) {
@@ -120,9 +120,10 @@ final class AdminTripService
 
             $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $trip['date_locale']);
             $message = sprintf(
-                'Le trajet %s du %s a été annulé par l’administration.',
+                'Le trajet %s du %s à %s a été annulé par l’administration.',
                 $trip['sens'],
                 $date->format('d/m/Y'),
+                substr($trip['heure_depart'], 0, 5),
             );
             foreach (array_unique($recipients) as $recipient) {
                 $this->notifications->publish($recipient, 'trajet_annule', $message);
@@ -172,7 +173,7 @@ final class AdminTripService
         $participantIds[] = $snapshot['conducteur_id'];
         $participantIds = array_values(array_unique(array_map('intval', $participantIds)));
         sort($participantIds);
-        $recipients = $this->orm->transactional(function (Connection $db) use (
+        $result = $this->orm->transactional(function (Connection $db) use (
             $id,
             $date,
             $direction,
@@ -180,16 +181,39 @@ final class AdminTripService
             $capacity,
             $participantIds,
             $departure,
+            $snapshot,
         ): array {
             foreach ($participantIds as $userId) {
                 $db->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$userId]);
             }
-            $trip = $db->fetchAssociative(
-                'SELECT conducteur_id, date_locale, statut FROM trajet WHERE id = ? FOR UPDATE',
-                [$id],
+            $linked = $db->fetchAllAssociative(
+                'SELECT * FROM trajet WHERE id = ? OR groupe_aller_retour = ? ORDER BY id FOR UPDATE',
+                [$id, $snapshot['groupe_aller_retour']],
             );
+            $trip = null;
+            foreach ($linked as $candidate) {
+                if ((int) $candidate['id'] === $id) {
+                    $trip = $candidate;
+                }
+            }
             if (!$trip || $trip['statut'] !== 'ouvert') {
                 throw new AdminOperationException('Seul un trajet ouvert peut être modifié.');
+            }
+            foreach ($linked as $partner) {
+                if ((int) $partner['id'] === $id) {
+                    continue;
+                }
+                if (
+                    $date !== $partner['date_locale'] ||
+                    $direction === $partner['sens'] ||
+                    ($direction === 'aller'
+                        ? $time >= substr($partner['heure_depart'], 0, 5)
+                        : $time <= substr($partner['heure_depart'], 0, 5))
+                ) {
+                    throw new AdminOperationException(
+                        'Les trajets liés doivent garder la même date, des sens opposés et un retour après l’aller.',
+                    );
+                }
             }
             if ($departure <= new \DateTimeImmutable('now', new \DateTimeZone('Europe/Paris'))) {
                 throw new AdminOperationException('Choisissez un départ à venir.');
@@ -243,20 +267,24 @@ final class AdminTripService
                 ['date_locale' => $date, 'sens' => $direction, 'heure_depart' => $time, 'capacite' => $capacity],
                 ['id' => $id],
             );
+            $message = sprintf(
+                'Le trajet %s du %s à %s (%d places) a été modifié par l’administration : trajet %s du %s à %s (%d places).',
+                $trip['sens'],
+                (new \DateTimeImmutable($trip['date_locale']))->format('d/m/Y'),
+                substr($trip['heure_depart'], 0, 5),
+                $trip['capacite'],
+                $direction,
+                (new \DateTimeImmutable($date))->format('d/m/Y'),
+                $time,
+                $capacity,
+            );
             foreach ($recipients as $userId) {
-                $this->notifications->publish(
-                    $userId,
-                    'trajet_modifie',
-                    'Votre covoiturage du ' . $date . ' a été modifié. Consultez les nouveaux horaires.',
-                );
+                $this->notifications->publish($userId, 'trajet_modifie', $message);
             }
 
-            return $recipients;
+            return [$recipients, $message];
         });
-        $this->sendParticipants(
-            $recipients,
-            'Le covoiturage du ' . $date . ' a été modifié. Consultez les horaires avant votre départ.',
-        );
+        $this->sendParticipants($result[0], $result[1]);
     }
 
     public function deleteTrip(int $id): void

@@ -20,6 +20,7 @@ final class RideService
         private readonly OrmStore $orm,
         private readonly NotificationService $notifications,
         private readonly UniShareMailer $mailer,
+        private readonly ?\Closure $clock = null,
     ) {
         $this->database = $orm->connection();
     }
@@ -218,11 +219,13 @@ final class RideService
         ) {
             throw new \DomainException('Vérifiez le sens, l’heure et le nombre de places (1 à 8).');
         }
-        self::ensureFuture($date, $time);
+        $this->ensureFuture($date, $time);
         return $this->transactional(function (Connection $db) use ($userId, $date, $direction, $time, $capacity): int {
             $this->lockUser($userId);
+            $this->ensureFuture($date, $time);
             $this->requirePresence($userId, $date);
             $this->requireNoConflict($userId, $date, $direction);
+            $this->ensureFuture($date, $time);
             $entity = $this->orm->insert('trajet', [
                 'conducteur_id' => $userId,
                 'date_locale' => $date,
@@ -242,8 +245,8 @@ final class RideService
         if ($capacity < 1 || $capacity > 8) {
             throw new \DomainException('Vérifiez le nombre de places (1 à 8).');
         }
-        self::ensureFuture($date, $time);
-        self::ensureFuture($date, $returnTime);
+        $this->ensureFuture($date, $time);
+        $this->ensureFuture($date, $returnTime);
         if ($returnTime <= $time) {
             throw new \DomainException('Le retour doit partir après l’aller.');
         }
@@ -256,12 +259,17 @@ final class RideService
             $capacity,
         ): array {
             $this->lockUser($userId);
+            $this->ensureFuture($date, $time);
             $this->requirePresence($userId, $date);
             $this->requireNoConflict($userId, $date, 'aller');
             $this->requireNoConflict($userId, $date, 'retour');
+            $this->ensureFuture($date, $time);
+            $this->ensureFuture($date, $returnTime);
             $group = bin2hex(random_bytes(16));
             $ids = [];
             foreach (['aller' => $time, 'retour' => $returnTime] as $direction => $departure) {
+                $this->ensureFuture($date, $time);
+                $this->ensureFuture($date, $returnTime);
                 $entity = $this->orm->insert('trajet', [
                     'conducteur_id' => $userId,
                     'date_locale' => $date,
@@ -283,7 +291,7 @@ final class RideService
         $result = $this->transactional(function (Connection $db) use ($userId, $tripId, $join): ?array {
             $this->lockUser($userId);
             $trip = $this->lockTrip($tripId);
-            self::ensureFuture($trip['date_locale'], substr($trip['heure_depart'], 0, 5));
+            $this->ensureFuture($trip['date_locale'], substr($trip['heure_depart'], 0, 5));
             if ((int) $trip['conducteur_id'] === $userId) {
                 throw new \DomainException('Vous conduisez ce trajet.');
             }
@@ -369,7 +377,7 @@ final class RideService
             if ($trip['statut'] === 'annule') {
                 return null;
             }
-            self::ensureFuture($trip['date_locale'], substr($trip['heure_depart'], 0, 5));
+            $this->ensureFuture($trip['date_locale'], substr($trip['heure_depart'], 0, 5));
             $recipients = array_map(
                 'intval',
                 $db->fetchFirstColumn("SELECT passager_id FROM reservation WHERE trajet_id = ? AND statut = 'active'", [
@@ -482,7 +490,7 @@ final class RideService
         }
     }
 
-    private static function ensureFuture(string $date, string $time): void
+    private function ensureFuture(string $date, string $time): void
     {
         $departure = DateTimeImmutable::createFromFormat(
             '!Y-m-d H:i',
@@ -492,7 +500,10 @@ final class RideService
         if (
             !$departure ||
             $departure->format('Y-m-d H:i') !== $date . ' ' . $time ||
-            $departure <= new DateTimeImmutable('now', new DateTimeZone('Europe/Paris'))
+            $departure <=
+                ($this->clock !== null
+                    ? ($this->clock)()
+                    : new DateTimeImmutable('now', new DateTimeZone('Europe/Paris')))
         ) {
             throw new \DomainException('Choisissez une date et une heure de départ à venir.');
         }

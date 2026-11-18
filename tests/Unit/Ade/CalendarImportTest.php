@@ -9,6 +9,116 @@ use PHPUnit\Framework\TestCase;
 
 final class CalendarImportTest extends TestCase
 {
+    public function testDurationMatchesExplicitEndAcrossCivilDaysAndTimezones(): void
+    {
+        $zone = new DateTimeZone('Europe/Paris');
+        $start = new DateTimeImmutable('2026-10-24', $zone);
+        $end = new DateTimeImmutable('2026-10-27', $zone);
+        foreach (
+            [
+                ['DTSTART;TZID=Europe/Paris:20261024T233000', 'PT4H', 'DTEND;TZID=Europe/Paris:20261025T023000'],
+                ['DTSTART:20261024T213000Z', 'PT4H', 'DTEND:20261025T013000Z'],
+                ['DTSTART:20261024T120000Z', 'P1D', 'DTEND:20261025T120000Z'],
+                ['DTSTART;TZID=Europe/Paris:20261024T120000', 'P1D', 'DTEND;TZID=Europe/Paris:20261025T120000'],
+            ]
+            as [$from, $duration, $until]
+        ) {
+            $prefix =
+                "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//UniShare//FR\r\nBEGIN:VEVENT\r\nUID:duration\r\nLOCATION:Haguenau\r\n" .
+                $from .
+                "\r\n";
+            $suffix = "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+            $expected = CalendarImport::parse($prefix . $until . $suffix, $start, $end);
+            self::assertNotEmpty($expected);
+            self::assertSame(
+                $expected,
+                CalendarImport::parse($prefix . 'DURATION:' . $duration . $suffix, $start, $end),
+            );
+            self::assertCount(2, $expected);
+        }
+    }
+
+    public function testRecurringDurationsKeepTheirOriginalTimezoneAcrossBothClockChanges(): void
+    {
+        $paris = new DateTimeZone('Europe/Paris');
+        $utc = new DateTimeZone('UTC');
+        foreach (['2026-10-24', '2026-03-28'] as $date) {
+            foreach ([$paris, $utc] as $sourceZone) {
+                foreach (['P1D', 'PT4H'] as $duration) {
+                    foreach ([false, true] as $excludeMiddle) {
+                        $first = new DateTimeImmutable(
+                            $date . ($duration === 'P1D' ? ' 12:00' : ' 23:30'),
+                            $sourceZone,
+                        );
+                        $property = $sourceZone === $utc ? ':' : ';TZID=Europe/Paris:';
+                        $format = $sourceZone === $utc ? 'Ymd\\THis\\Z' : 'Ymd\\THis';
+                        $calendar =
+                            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//UniShare//FR\r\nBEGIN:VEVENT\r\nUID:recurring-duration\r\nLOCATION:Haguenau\r\nDTSTART" .
+                            $property .
+                            $first->format($format) .
+                            "\r\nRRULE:FREQ=DAILY;COUNT=3\r\nDURATION:" .
+                            $duration .
+                            "\r\n";
+                        if ($excludeMiddle) {
+                            $calendar .= 'EXDATE' . $property . $first->modify('+1 day')->format($format) . "\r\n";
+                        }
+                        $calendar .= "END:VEVENT\r\nEND:VCALENDAR\r\n";
+                        $rows = CalendarImport::parse(
+                            $calendar,
+                            new DateTimeImmutable($date, $paris),
+                            (new DateTimeImmutable($date, $paris))->modify('+5 days'),
+                        );
+                        $expected = [];
+                        foreach ($excludeMiddle ? [0, 2] : [0, 1, 2] as $offset) {
+                            $from = $first->modify('+' . $offset . ' days')->setTimezone($paris);
+                            $until = $first
+                                ->modify('+' . $offset . ' days')
+                                ->add(new \DateInterval($duration))
+                                ->setTimezone($paris);
+                            for ($block = $from; $block < $until; $block = $blockEnd) {
+                                $blockEnd = min($block->modify('tomorrow')->setTime(0, 0), $until);
+                                $expected[] = [
+                                    'date_locale' => $block->format('Y-m-d'),
+                                    'debut_utc' => $block->setTimezone($utc)->format('Y-m-d H:i:s'),
+                                    'fin_utc' => $blockEnd->setTimezone($utc)->format('Y-m-d H:i:s'),
+                                ];
+                            }
+                        }
+                        self::assertSame(
+                            $expected,
+                            array_map(
+                                static fn(array $row): array => array_intersect_key(
+                                    $row,
+                                    array_flip(['date_locale', 'debut_utc', 'fin_utc']),
+                                ),
+                                $rows,
+                            ),
+                            $date . ' ' . $sourceZone->getName() . ' ' . $duration,
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    public function testMissingZeroAndNegativeDurationDoNotCreatePresence(): void
+    {
+        foreach (['', 'DURATION:PT0S', 'DURATION:-PT1H'] as $duration) {
+            $calendar =
+                "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//UniShare//FR\r\nBEGIN:VEVENT\r\nUID:invalid\r\nLOCATION:Haguenau\r\nDTSTART:20261119T080000Z\r\n" .
+                $duration .
+                "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+            self::assertSame(
+                [],
+                CalendarImport::parse(
+                    $calendar,
+                    new DateTimeImmutable('2026-11-19'),
+                    new DateTimeImmutable('2026-11-20'),
+                ),
+            );
+        }
+    }
+
     public function testHaguenauRoomAliasesExcludeOtherSitesAndMissingLocations(): void
     {
         $calendar = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//UniShare//FR\r\n";

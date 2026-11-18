@@ -207,10 +207,21 @@ final class CalendarImport
             throw new \UnexpectedValueException();
         }
 
+        foreach ($calendar->select('VEVENT') as $event) {
+            if (isset($event->DTSTART, $event->DURATION) && !isset($event->DTEND)) {
+                // L'expansion retire les fuseaux, mais P1D suit le jour civil du départ.
+                $event->{'X-UNISHARE-DURATION-TIMEZONE'} = $event->DTSTART
+                    ->getDateTime($timezone)
+                    ->getTimezone()
+                    ->getName();
+            }
+        }
+
         $rows = [];
         foreach ($calendar->expand($start, $end, $timezone)->select('VEVENT') as $event) {
             if (
-                !isset($event->UID, $event->DTSTART, $event->DTEND) ||
+                !isset($event->UID, $event->DTSTART) ||
+                (!isset($event->DTEND) && !isset($event->DURATION)) ||
                 strtoupper((string) $event->STATUS) === 'CANCELLED' ||
                 !$event->DTSTART->hasTime() ||
                 !self::isHaguenauLocation((string) $event->LOCATION)
@@ -218,7 +229,12 @@ final class CalendarImport
                 continue;
             }
             $from = $event->DTSTART->getDateTime($timezone)->setTimezone($timezone);
-            $until = $event->DTEND->getDateTime($timezone)->setTimezone($timezone);
+            $until = isset($event->DTEND)
+                ? $event->DTEND->getDateTime($timezone)->setTimezone($timezone)
+                : $from
+                    ->setTimezone(new DateTimeZone((string) $event->{'X-UNISHARE-DURATION-TIMEZONE'}))
+                    ->add($event->DURATION->getDateInterval())
+                    ->setTimezone($timezone);
             if ($until <= $from || $from < $start || $from >= $end) {
                 continue;
             }
