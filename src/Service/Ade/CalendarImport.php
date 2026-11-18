@@ -107,7 +107,7 @@ final class CalendarImport
     }
 
     /** Le nonce distingue les tentatives, y compris celles utilisant le même lien. */
-    private function claim(int $userId, string $url, ?array $expected = null): ?array
+    private function claim(int $userId, ?string $url, ?array $expected = null): ?array
     {
         return $this->orm->transactional(function (Connection $db) use ($userId, $url, $expected): ?array {
             $user = $db->fetchAssociative(
@@ -131,7 +131,13 @@ final class CalendarImport
             ) {
                 return null;
             }
-            $values = ['url_ical_chiffree' => $this->encrypt($url), 'derniere_tentative_le' => gmdate('Y-m-d H:i:s')];
+            $values = ['derniere_tentative_le' => gmdate('Y-m-d H:i:s')];
+            if ($url === null) {
+                // Un échec de déchiffrement doit laisser le lien récupérable avec la bonne clé.
+                $values['statut_sync'] = 'echec';
+            } else {
+                $values['url_ical_chiffree'] = $this->encrypt($url);
+            }
             if (!$current) {
                 $values['statut_sync'] = 'en_attente';
             }
@@ -144,9 +150,12 @@ final class CalendarImport
     public function syncExisting(array $snapshot): string
     {
         $url = $this->decrypt($snapshot['url_ical_chiffree']);
-        $snapshot = $this->claim((int) $snapshot['utilisateur_id'], $url, $snapshot);
+        $snapshot = $this->claim((int) $snapshot['utilisateur_id'], $url === '' ? null : $url, $snapshot);
         if ($snapshot === null) {
             return 'ignore';
+        }
+        if ($url === '') {
+            return 'echec';
         }
         $rows = [];
         $status = 'reussi';

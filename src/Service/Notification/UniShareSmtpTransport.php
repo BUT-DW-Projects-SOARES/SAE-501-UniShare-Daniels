@@ -3,6 +3,7 @@
 namespace App\Service\Notification;
 
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
+use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Symfony\Component\Mailer\SentMessage;
@@ -12,6 +13,7 @@ use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 final class UniShareSmtpTransport extends EsmtpTransport
 {
     private bool $terminatorAttempted = false;
+    private bool $startTlsAccepted = false;
 
     protected function doSend(SentMessage $message): void
     {
@@ -37,11 +39,33 @@ final class UniShareSmtpTransport extends EsmtpTransport
 
     public function executeCommand(string $command, array $codes): string
     {
+        if (
+            [250] === $codes &&
+            str_starts_with($command, 'HELO ') &&
+            $this->isTlsRequired() &&
+            !$this->getStream()->isTLS()
+        ) {
+            // Symfony peut se replier sur HELO avant son contrôle TLS.
+            $this->startTlsAccepted = false;
+            $response = parent::executeCommand($command, $codes);
+            if (!$this->startTlsAccepted) {
+                throw new TransportException('Le relais SMTP ne permet pas le chiffrement requis.');
+            }
+
+            return $response;
+        }
+
         // Le serveur ne peut accepter le courriel qu’après ce terminateur.
         if ($command === "\r\n.\r\n") {
             $this->terminatorAttempted = true;
         }
 
-        return parent::executeCommand($command, $codes);
+        $response = parent::executeCommand($command, $codes);
+        if ($command === "STARTTLS\r\n") {
+            // Symfony poursuit la négociation seulement si le chiffrement démarre.
+            $this->startTlsAccepted = true;
+        }
+
+        return $response;
     }
 }
