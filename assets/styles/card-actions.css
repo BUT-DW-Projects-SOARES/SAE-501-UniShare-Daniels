@@ -1,6 +1,7 @@
 /* Les actions suivent le bas de la carte sans recouvrir son contenu. */
 .notification-settings-card,
 .admin-config-grid > .admin-card,
+.admin-card.admin-config,
 .admin-overview > .admin-card,
 .iut-presence > .panel,
 .ride,
@@ -19,7 +20,8 @@
     flex: 0;
 }
 .account-form > button:first-of-type,
-.admin-config-grid form.admin-config > button:first-of-type {
+.admin-card.admin-config > button:first-of-type,
+.admin-config-grid > section.admin-card > form > button:first-of-type {
     margin-block-start: auto;
 }
 .notification-settings-card .notification-preference-actions,
@@ -36,4 +38,27 @@
 }
 .admin-config-grid > section.admin-card > form:not(:first-of-type) {
     flex: 0;
+}
+
+.auth-page > .panel {
+    display: flex;
+    flex-direction: column;
+}
+.auth-page > .panel > .auth-form {
+    flex: 1;
+}
+.auth-form > button:last-child {
+    margin-block-start: auto;
+}
+.admin-settings-group {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+}
+.admin-settings-group > h2 {
+    margin: 0;
+}
+.admin-card.admin-config > button,
+.admin-config-grid > section.admin-card > form > button {
+    width: 100%;
 }

@@ -51,6 +51,17 @@
             </p>
         </article>
         <article class="admin-card">
+            <h3><a href="{{ path('unishare_admin_users') }}">Calendriers ADE</a></h3>
+            <p class="admin-count">{{ counts.calendriers_total }}</p>
+            <p>Calendriers avec un lien ADE enregistré</p>
+            <p>
+                {{ counts.erreurs_ade == 0 ? 'Aucune erreur de synchronisation' : counts.erreurs_ade ~ ' calendriers en erreur' }}
+            </p>
+            {% if counts.derniere_sync %}
+                <p>Dernière synchronisation {{ (counts.derniere_sync ~ ' UTC')|date('d/m/Y H:i', 'Europe/Paris') }}</p>
+            {% endif %}
+        </article>
+        <article class="admin-card">
             <h3><a href="{{ path('unishare_admin_trips') }}">Trajets</a></h3>
             <p class="admin-count">{{ counts.trajets_total }}</p>
             <p>
@@ -73,17 +84,6 @@
                     {{- counts.notifications_non_lues }} non lues</a
                 >
             </p>
-        </article>
-        <article class="admin-card">
-            <h3><a href="{{ path('unishare_admin_users') }}">Calendriers ADE</a></h3>
-            <p class="admin-count">{{ counts.calendriers_total }}</p>
-            <p>Calendriers avec un lien ADE enregistré</p>
-            <p>
-                {{ counts.erreurs_ade == 0 ? 'Aucune erreur de synchronisation' : counts.erreurs_ade ~ ' calendriers en erreur' }}
-            </p>
-            {% if counts.derniere_sync %}
-                <p>Dernière synchronisation {{ (counts.derniere_sync ~ ' UTC')|date('d/m/Y H:i', 'Europe/Paris') }}</p>
-            {% endif %}
         </article>
         <article class="admin-card">
             <h3><a href="{{ path('unishare_admin_config') }}">Courriels</a></h3>
