@@ -5,6 +5,9 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 
 return static function (ContainerConfigurator $container): void {
     $container->parameters()->set('push_vapid_subject', 'mailto:unishare@soares.etu.mmi-unistra.fr');
+    $container
+        ->parameters()
+        ->set('account_token_receipt_directory', '%kernel.project_dir%/var/token-outcomes/%kernel.environment%');
     $services = $container->services()->defaults()->autowire()->autoconfigure();
     $services->load('App\\Controller\\', '../src/Controller/')->tag('controller.service_arguments');
     $services->load('App\\Service\\', '../src/Service/');

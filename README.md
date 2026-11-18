@@ -245,7 +245,7 @@ Travail étudiant dans le cadre de la SAÉ 501 de l’Université de Strasbourg,
 
 ## Comptes et courriels
 
-Les principes de Gestion sont repris avec le maintien de l’échéance initiale au renvoi de validation, le remplacement du lien précédent après envoi réussi et des réponses publiques génériques. Le premier renvoi est possible immédiatement après l’inscription. Les nouvelles demandes suivent le délai prévu pour chaque type de lien. L’utilisation d’un lien invalide les autres liens de même type pour le compte.
+Les principes de Gestion sont repris avec le maintien de l’échéance initiale au renvoi de validation, le remplacement du lien précédent après envoi réussi et des réponses publiques génériques. Le premier renvoi est possible immédiatement après l’inscription. Pour la réinitialisation, un lien valide émis dans la dernière minute impose un délai si son envoi a réussi ou reste indéterminé. Un échec confirmé en base ou dans le journal privé permet de réessayer immédiatement. L’utilisation d’un lien invalide les autres liens de même type pour le compte.
 
 L’adaptation enseignants conserve la confirmation par POST avec mot de passe, les empreintes de jetons et l’approbation administrative avant connexion. Le cookie signé « Se souvenir de moi » dure un an et respecte suspension et changement de mot de passe. Le profil privé, la photo et le changement d’adresse restent propres à UniShare. Le mailer du conteneur est toujours utilisé, son transport est décoré via `mailer.transport_factory`, avec réutilisation tant que le DSN ne change pas et événements Symfony conservés. Le favicon PNG Unistra est joint en CID.
 

@@ -45,12 +45,6 @@ function envValue(string $name): string
 {
     return $_ENV[$name] ?? ($_SERVER[$name] ?? getenv($name)) ?: '';
 }
-$settings = new App\Service\Admin\AdminSettings(
-    new \App\Service\Persistence\OrmStore($container->get('doctrine')),
-    envValue('MAILER_DSN'),
-    envValue('MAILER_FROM'),
-    envValue('ADE_LINK_KEY'),
-);
 $dispatcher = new Symfony\Component\EventDispatcher\EventDispatcher();
 $dispatcher->addListener(Symfony\Component\Mailer\Event\MessageEvent::class, function ($event): void {
     global $ledger, $recipient;
@@ -72,72 +66,22 @@ $dispatcher->addListener(Symfony\Component\Mailer\Event\SentMessageEvent::class,
     $ledger['smtp_accepted'] = ($ledger['smtp_accepted'] ?? 0) + 1;
     saveLedger();
 });
-$effectiveDsn = $settings->mailerDsn();
 $transportFactory = new Symfony\Component\Mailer\Transport(
     Symfony\Component\Mailer\Transport::getDefaultFactories($dispatcher),
 );
-$transport = new App\Service\Notification\ConfigurableMailerTransport(
-    $transportFactory->fromString(envValue('MAILER_DSN')),
-    $settings,
-    $transportFactory,
-);
-$twig = new Twig\Environment(new Twig\Loader\FilesystemLoader(getcwd() . '/templates'), ['autoescape' => 'html']);
-$mailer = new App\Service\Notification\UniShareMailer(
-    new Symfony\Component\Mailer\Mailer($transport),
-    new Psr\Log\NullLogger(),
-    $container->get('router'),
-    $twig,
-    $settings->sender(),
-    $effectiveDsn,
-    envValue('APP_PUBLIC_URL'),
-    'prod',
-    $settings,
-);
-$hashers = new Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactory([
-    App\Security\User::class => ['algorithm' => 'auto'],
-]);
-$orm = new App\Service\Persistence\OrmStore($container->get('doctrine'));
-$pushConfiguration = new App\Service\Notification\PushConfiguration(
-    getcwd(),
-    envValue('PUSH_VAPID_SUBJECT') ?: 'mailto:unishare@soares.etu.mmi-unistra.fr',
-    envValue('APP_PUBLIC_URL'),
-);
-$push = new App\Service\Notification\PushService($orm, $pushConfiguration);
-$notifications = new App\Service\Notification\NotificationService($orm, $push);
-$adminData = new App\Service\Admin\AdminData(
-    new App\Service\Admin\AdminDashboardService($orm),
-    new App\Service\Admin\AdminUserService($orm, $notifications, $mailer),
-    new App\Service\Admin\AdminTripService($orm, $notifications, $mailer),
-    new App\Service\Admin\AdminNotificationService($orm),
-    $settings,
-);
-$rides = new App\Service\Covoiturage\RideService(
-    new \App\Service\Persistence\OrmStore($container->get('doctrine')),
-    $notifications,
-    $mailer,
-);
-$profile = new App\Service\Security\AccountProfile(
-    new \App\Service\Persistence\OrmStore($container->get('doctrine')),
-    $hashers,
-    $mailer,
-    $settings,
-);
-$registration = new App\Service\Security\RegistrationService(
-    new \App\Service\Persistence\OrmStore($container->get('doctrine')),
-    $hashers,
-    $mailer,
-    $settings,
-);
-$reset = new App\Service\Security\PasswordReset(
-    new \App\Service\Persistence\OrmStore($container->get('doctrine')),
-    $mailer,
-    $hashers,
-    $settings,
-);
-$calendar = new App\Service\Ade\CalendarImport(
-    new \App\Service\Persistence\OrmStore($container->get('doctrine')),
-    envValue('ADE_LINK_KEY'),
-);
+$buildServices = require __DIR__ . '/production-qa-services.php';
+[
+    'orm' => $orm,
+    'settings' => $settings,
+    'mailer' => $mailer,
+    'pushConfiguration' => $pushConfiguration,
+    'notifications' => $notifications,
+    'rides' => $rides,
+    'profile' => $profile,
+    'registration' => $registration,
+    'reset' => $reset,
+    'calendar' => $calendar,
+] = $buildServices($container, envValue(...), $transportFactory);
 $base = rtrim(envValue('APP_PUBLIC_URL'), '/');
 function http(string $session, string $path, ?array $fields = null): array
 {

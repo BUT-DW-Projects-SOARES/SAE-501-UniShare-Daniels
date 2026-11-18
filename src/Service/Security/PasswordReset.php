@@ -46,13 +46,7 @@ final class PasswordReset
                     'SELECT email FROM utilisateur WHERE id = ? AND email_verifie_le IS NOT NULL AND approuve_le IS NOT NULL AND suspendu_le IS NULL FOR UPDATE',
                     [$id],
                 );
-                if (
-                    !$user ||
-                    $db->fetchOne(
-                        "SELECT id FROM jeton_compte WHERE utilisateur_id = ? AND type = 'reinitialisation' AND utilise_le IS NULL AND expire_le > UTC_TIMESTAMP() + INTERVAL 1 HOUR - INTERVAL 1 MINUTE LIMIT 1",
-                        [$id],
-                    )
-                ) {
+                if (!$user || $this->finalization->blocksPasswordReset($db, (int) $id)) {
                     return null;
                 }
                 $token = bin2hex(random_bytes(32));

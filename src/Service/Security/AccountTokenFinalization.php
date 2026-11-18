@@ -16,8 +16,7 @@ final class AccountTokenFinalization
     public function __construct(
         private readonly OrmStore $orm,
         private readonly ?LoggerInterface $logger = null,
-        #[Autowire('%kernel.project_dir%/var/token-outcomes/%kernel.environment%')]
-        private readonly ?string $receiptDirectory = null,
+        #[Autowire('%account_token_receipt_directory%')] private readonly ?string $receiptDirectory = null,
     ) {}
 
     public function enqueue(Connection $db, int $jetonId, string $expiry): void
@@ -115,6 +114,24 @@ final class AccountTokenFinalization
         foreach ($jobs as $job) {
             $sent = $this->outcome($job['id'], $job['envoye']);
             if ($sent === true || ($sent === null && (bool) $job['recent'])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function blocksPasswordReset(Connection $db, int $userId): bool
+    {
+        // Le verrou du compte sérialise les demandes sans verrouiller une plage de jetons.
+        $tokens = $db->fetchAllAssociative(
+            "SELECT j.id, f.jeton_id, f.envoye FROM jeton_compte j LEFT JOIN jeton_finalisation f ON f.jeton_id = j.id
+             WHERE j.utilisateur_id = ? AND j.type = 'reinitialisation' AND j.utilise_le IS NULL
+               AND j.expire_le > UTC_TIMESTAMP() + INTERVAL 59 MINUTE",
+            [$userId],
+        );
+        foreach ($tokens as $token) {
+            if ($token['jeton_id'] === null || $this->outcome($token['id'], $token['envoye']) !== false) {
                 return true;
             }
         }
