@@ -29,6 +29,7 @@ use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactory;
 use Twig\Environment;
+use Twig\Loader\ArrayLoader;
 use Twig\Loader\FilesystemLoader;
 
 final class TokenLifecycleTest extends TestCase
@@ -351,6 +352,170 @@ final class TokenLifecycleTest extends TestCase
         }
     }
 
+    public function testContainerCommandRecoversThePrivateReceiptFromTheAccountService(): void
+    {
+        [$email, $id] = $this->createUser(true);
+        [, $old] = $this->createToken($id, 'reinitialisation');
+        $inspection = $this->orm->connection();
+        $locker = DriverManager::getConnection($inspection->getParams());
+        $receiptDirectory = $this->kernel->getProjectDir() . '/var/token-outcomes/test';
+        $receipt = null;
+        $replacement = null;
+        $updatesBefore = null;
+        $transport = $this->createMock(MailerInterface::class);
+        $transport
+            ->expects(self::once())
+            ->method('send')
+            ->willReturnCallback(function (Email $message) use (
+                $locker,
+                $inspection,
+                $receiptDirectory,
+                &$receipt,
+                &$replacement,
+                &$updatesBefore,
+            ): void {
+                $this->messages[] = $message;
+                $token = $this->token('reset-mot-de-passe');
+                $locker->beginTransaction();
+                $replacement = $locker->fetchOne(
+                    'SELECT f.jeton_id FROM jeton_finalisation f JOIN jeton_compte j ON j.id = f.jeton_id
+                     WHERE j.jeton_hash = ? FOR UPDATE',
+                    [hash('sha256', $token)],
+                );
+                self::assertIsInt($replacement);
+                $receipt = $receiptDirectory . '/' . $replacement . '.result';
+                $updatesBefore = (int) $inspection->fetchAssociative("SHOW SESSION STATUS LIKE 'Com_update'")['Value'];
+            });
+        $container = $this->kernel->getContainer()->get('test.service_container');
+        $container->set(MailerInterface::class, $transport);
+        $reset = $container->get(PasswordReset::class);
+
+        try {
+            self::assertStringEndsWith('_test', $locker->fetchOne('SELECT DATABASE()'));
+            self::assertTrue($reset->requestForEmail($email));
+            $updatesAfter = (int) $inspection->fetchAssociative("SHOW SESSION STATUS LIKE 'Com_update'")['Value'];
+            self::assertSame(3, $updatesAfter - $updatesBefore);
+            self::assertFileExists($receipt);
+            self::assertSame('1', file_get_contents($receipt));
+            self::assertNull(
+                $inspection->fetchOne('SELECT envoye FROM jeton_finalisation WHERE jeton_id = ?', [$replacement]),
+            );
+
+            $locker->rollBack();
+            $application = new Application($this->kernel);
+            $command = new CommandTester($application->find('app:finalize-account-tokens'));
+            $command->execute([]);
+
+            $command->assertCommandIsSuccessful();
+            self::assertStringContainsString('traités=1 différés=0', $command->getDisplay());
+            self::assertFileDoesNotExist($receipt);
+            self::assertFalse(
+                $inspection->fetchOne('SELECT jeton_id FROM jeton_finalisation WHERE jeton_id = ?', [$replacement]),
+            );
+            self::assertNotNull($inspection->fetchOne('SELECT utilise_le FROM jeton_compte WHERE id = ?', [$old]));
+            self::assertTrue($reset->reset($this->token('reset-mot-de-passe'), 'new-password-after-retry'));
+            self::assertCount(1, $this->messages);
+        } finally {
+            if ($locker->isTransactionActive()) {
+                $locker->rollBack();
+            }
+            if ($receipt !== null) {
+                (new Filesystem())->remove($receipt);
+            }
+            $locker->close();
+        }
+    }
+
+    public static function passwordResetOutcomes(): iterable
+    {
+        yield 'échec SQL' => [0, null, true, true];
+        yield 'échec dans le reçu' => [null, '0', true, true];
+        yield 'succès SQL prioritaire' => [1, '0', true, false];
+        yield 'succès dans le reçu' => [null, '1', true, false];
+        yield 'résultat indéterminé' => [null, null, true, false];
+        yield 'jeton ancien sans tâche ni reçu' => [null, null, false, false];
+        yield 'jeton sans tâche avec reçu orphelin' => [null, '0', false, false];
+    }
+
+    #[DataProvider('passwordResetOutcomes')]
+    public function testResetCooldownCountsOnlyRecentTokensWithoutAConfirmedFailure(
+        ?int $result,
+        ?string $receipt,
+        bool $hasJob,
+        bool $canRetry,
+    ): void {
+        [$email, $id] = $this->createUser(true);
+        [$failedToken, $tokenId] = $this->createToken($id, 'reinitialisation');
+        $db = $this->orm->connection();
+        $db->executeStatement('UPDATE jeton_compte SET expire_le = UTC_TIMESTAMP() + INTERVAL 1 HOUR WHERE id = ?', [
+            $tokenId,
+        ]);
+        if ($hasJob) {
+            $db->insert('jeton_finalisation', [
+                'jeton_id' => $tokenId,
+                'envoye' => $result,
+                'disponible_le' => '2000-01-01 00:00:00',
+            ]);
+        }
+        $directory = sys_get_temp_dir() . '/unishare-cooldown-' . bin2hex(random_bytes(8));
+        $filesystem = new Filesystem();
+        try {
+            if ($receipt !== null) {
+                $filesystem->dumpFile($directory . '/' . $tokenId . '.result', $receipt);
+            }
+            $reset = new PasswordReset(
+                $this->orm,
+                $this->mailer,
+                $this->hashers,
+                $this->settings,
+                new AccountTokenFinalization($this->orm, receiptDirectory: $directory),
+            );
+            if ($canRetry) {
+                self::assertFalse($reset->reset($failedToken, 'new-password-after-reset'));
+                self::assertSame($tokenId, $db->fetchOne('SELECT id FROM jeton_compte WHERE id = ?', [$tokenId]));
+            }
+            self::assertSame($canRetry, $reset->requestForEmail($email));
+            self::assertCount((int) $canRetry, $this->messages);
+        } finally {
+            $filesystem->remove($directory);
+        }
+    }
+
+    #[DataProvider('tokenTypes')]
+    public function testPreparationFailureRemovesTheReplacementAndKeepsThePreviousLink(bool $reset): void
+    {
+        [$email, $id] = $this->createUser($reset);
+        [$old, $oldId] = $this->createToken($id, $reset ? 'reinitialisation' : 'validation_email');
+        $transport = $this->createMock(MailerInterface::class);
+        $transport->expects(self::never())->method('send');
+        $mailer = new UniShareMailer(
+            $transport,
+            new NullLogger(),
+            $this->kernel->getContainer()->get('router'),
+            new Environment(new ArrayLoader()),
+            'sender@example.invalid',
+            'null://null',
+            'https://example.invalid',
+            'test',
+            $this->settings,
+        );
+        $finalization = new AccountTokenFinalization($this->orm);
+        if ($reset) {
+            $service = new PasswordReset($this->orm, $mailer, $this->hashers, $this->settings, $finalization);
+            self::assertFalse($service->requestForEmail($email));
+        } else {
+            $service = new RegistrationService($this->orm, $this->hashers, $mailer, $this->settings, $finalization);
+            $service->resend($email);
+        }
+        $db = $this->orm->connection();
+        self::assertSame(
+            [$oldId],
+            $db->fetchFirstColumn('SELECT id FROM jeton_compte WHERE utilisateur_id = ?', [$id]),
+        );
+        self::assertNull($db->fetchOne('SELECT utilise_le FROM jeton_compte WHERE id = ?', [$oldId]));
+        self::assertTrue($this->consume($reset, $old));
+    }
+
     #[DataProvider('tokenTypes')]
     public function testConfirmationFailureLeavesAnIntentionAndAllowsManualRetryAfterCooldown(bool $reset): void
     {
@@ -491,7 +656,7 @@ final class TokenLifecycleTest extends TestCase
         [$old, $oldId] = $this->createToken($id, $type);
         [, $otherUserToken] = $this->createToken($otherId, $type);
         [, $otherTypeToken] = $this->createToken($id, $otherType);
-        [, $replacement] = $this->createToken($id, $type);
+        [$new, $replacement] = $this->createToken($id, $type);
         $db = $this->orm->connection();
         if ($state === 'expiré') {
             $db->update('jeton_compte', ['expire_le' => '2000-01-01 00:00:00'], ['id' => $replacement]);
@@ -503,6 +668,13 @@ final class TokenLifecycleTest extends TestCase
             'envoye' => 1,
             'disponible_le' => '2000-01-01 00:00:00',
         ]);
+        foreach ([$otherUserToken, $otherTypeToken] as $unrelated) {
+            $db->insert('jeton_finalisation', [
+                'jeton_id' => $unrelated,
+                'envoye' => 1,
+                'disponible_le' => '2099-01-01 00:00:00',
+            ]);
+        }
 
         $this->assertCanConsumeWithoutChangingTokens($state !== 'valide', $reset, $old);
         $worker = new AccountTokenFinalization($this->orm);
@@ -513,7 +685,14 @@ final class TokenLifecycleTest extends TestCase
             $state === 'valide',
             $db->fetchOne('SELECT utilise_le FROM jeton_compte WHERE id = ?', [$oldId]) !== null,
         );
-        self::assertSame($state !== 'valide', $this->consume($reset, $old));
+        self::assertTrue($this->consume($reset, $state === 'valide' ? $new : $old));
+        foreach ([$otherUserToken, $otherTypeToken] as $unrelated) {
+            self::assertNull($db->fetchOne('SELECT utilise_le FROM jeton_compte WHERE id = ?', [$unrelated]));
+            self::assertSame(
+                1,
+                (int) $db->fetchOne('SELECT envoye FROM jeton_finalisation WHERE jeton_id = ?', [$unrelated]),
+            );
+        }
         self::assertFalse($db->fetchOne('SELECT jeton_id FROM jeton_finalisation WHERE jeton_id = ?', [$replacement]));
     }
 

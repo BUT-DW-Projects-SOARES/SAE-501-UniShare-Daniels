@@ -17,6 +17,10 @@ printf '%s\n' server-env >"$live/.env.local"
 printf '%s\n' server-default >"$live/.env"
 printf '%s\n' checkout-default >"$sandbox/source/.env"
 printf '%s\n' checkout-override >"$sandbox/source/.env.local"
+for env_file in .env.prod .env.prod.local .env.local.php; do
+    printf '%s\n' "server-$env_file" >"$live/$env_file"
+    printf '%s\n' "checkout-$env_file" >"$sandbox/source/$env_file"
+done
 
 cat >"$sandbox/bin/fixture-ssh" <<'SH'
 #!/usr/bin/env bash
@@ -79,6 +83,14 @@ test "$1" = install
 test "$APP_ENV" = prod
 test "$(cat .env.local)" = server-env
 test "$(cat .env)" = server-default
+for env_file in .env.prod .env.prod.local .env.local.php; do
+    test "$(cat "$env_file")" = "server-$env_file"
+done
+if [ "$(uname -s)" = Linux ]; then
+    for env_file in .env .env.local .env.prod .env.prod.local .env.local.php; do
+        test "$(stat -c '%a' "$env_file")" = 600
+    done
+fi
 printf '%s\n' composer >>"$PUBLISH_TEST_LOG"
 SH
 
@@ -140,5 +152,8 @@ bash deploy/publish.sh fixture "$live" "$revision"
 test "$(cat "$PUBLISH_TEST_LOG")" = "$(printf '%s\n' staging composer cache base migration publication activation)"
 test "$(cat "$live/.env.local")" = server-env
 test "$(cat "$live/.env")" = server-default
+for env_file in .env.prod .env.prod.local .env.local.php; do
+    test "$(cat "$live/$env_file")" = "server-$env_file"
+done
 test -z "$(find "$sandbox/vhost" -maxdepth 1 -name '.unishare-prepare.*' -print)"
 printf 'Publication : migration préalable, arrêt sur échec et nettoyage vérifiés.\n'

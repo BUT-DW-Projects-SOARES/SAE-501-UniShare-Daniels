@@ -2,15 +2,23 @@
 
 namespace App\Tests\Unit\Notification;
 
+use App\Service\Admin\AdminSettings;
 use App\Service\Notification\UniShareMailer;
+use App\Service\Persistence\OrmStore;
+use Doctrine\DBAL\Exception as DatabaseException;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\Persistence\ManagerRegistry;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\Mime\Exception\RuntimeException as MimeRuntimeException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\RequestContext;
 use Twig\Environment;
+use Twig\Loader\ArrayLoader;
 use Twig\Loader\FilesystemLoader;
 
 final class UniShareMailerTest extends TestCase
@@ -102,20 +110,88 @@ final class UniShareMailerTest extends TestCase
         self::assertFalse($mail->send('recipient@example.invalid', 'Test', 'Message'));
     }
 
+    public function testKnownPreparationErrorsAreLoggedWithoutCallingTheTransport(): void
+    {
+        $transport = $this->createMock(MailerInterface::class);
+        $transport->expects(self::never())->method('send');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::exactly(3))->method('warning')->with('La préparation d’un courriel UniShare a échoué.');
+        $router = $this->createStub(UrlGeneratorInterface::class);
+
+        self::assertFalse(
+            $this->service($transport, $router, logger: $logger)->send('invalid address', 'Test', 'Message'),
+        );
+        $missingTemplate = $this->service(
+            $transport,
+            $router,
+            twig: new Environment(new ArrayLoader()),
+            logger: $logger,
+        );
+        self::assertFalse($missingTemplate->send('recipient@example.invalid', 'Test', 'Message'));
+        $missingLogo = $this->service($transport, $router, logger: $logger, projectDirectory: __DIR__);
+        self::assertFalse($missingLogo->send('recipient@example.invalid', 'Test', 'Message'));
+    }
+
+    public function testUnexpectedErrorFromTheTransportLeavesTheOutcomeUnknown(): void
+    {
+        $transport = $this->createMock(MailerInterface::class);
+        $failure = new MimeRuntimeException('Fixture failure after transport handoff');
+        $transport->expects(self::once())->method('send')->willThrowException($failure);
+        $mail = $this->service($transport, $this->createStub(UrlGeneratorInterface::class));
+
+        $this->expectExceptionObject($failure);
+        $mail->send('recipient@example.invalid', 'Test', 'Message');
+    }
+
+    public function testSettingsReadFailureReturnsFalseWithoutCallingTheTransport(): void
+    {
+        $manager = $this->createStub(EntityManagerInterface::class);
+        $manager
+            ->method('getClassMetadata')
+            ->willThrowException(new class extends \RuntimeException implements DatabaseException {});
+        $registry = $this->createStub(ManagerRegistry::class);
+        $registry->method('getManager')->willReturn($manager);
+        $transport = $this->createMock(MailerInterface::class);
+        $transport->expects(self::never())->method('send');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with('La préparation d’un courriel UniShare a échoué.');
+        $settings = new AdminSettings(
+            new OrmStore($registry),
+            'smtp://smtp.example.invalid',
+            'sender@example.invalid',
+            'fixture-secret',
+        );
+        $mail = $this->service(
+            $transport,
+            $this->createStub(UrlGeneratorInterface::class),
+            logger: $logger,
+            settings: $settings,
+        );
+
+        self::assertFalse($mail->send('recipient@example.invalid', 'Test', 'Message'));
+    }
+
     private function service(
         MailerInterface $transport,
         UrlGeneratorInterface $router,
         string $dsn = 'smtp://smtp.example.invalid',
+        ?Environment $twig = null,
+        ?LoggerInterface $logger = null,
+        string $projectDirectory = '',
+        ?AdminSettings $settings = null,
     ): UniShareMailer {
         return new UniShareMailer(
             $transport,
-            new NullLogger(),
+            $logger ?? new NullLogger(),
             $router,
-            new Environment(new FilesystemLoader(dirname(__DIR__, 3) . '/templates'), ['autoescape' => 'html']),
+            $twig ??
+                new Environment(new FilesystemLoader(dirname(__DIR__, 3) . '/templates'), ['autoescape' => 'html']),
             'sender@example.invalid',
             $dsn,
             'https://soares.etu.mmi-unistra.fr/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1',
             'prod',
+            $settings,
+            $projectDirectory,
         );
     }
 }

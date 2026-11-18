@@ -5,13 +5,17 @@ namespace App\Service\Notification;
 use App\Service\Admin\AdminOperationException;
 use App\Service\Admin\AdminSettings;
 use App\Security\User;
+use Doctrine\DBAL\Exception as DatabaseException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\Mime\Exception\ExceptionInterface as MimeException;
+use Symfony\Component\Mime\Exception\RuntimeException as MimeRuntimeException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Twig\Environment;
+use Twig\Error\Error as TwigError;
 
 /** Unifie le modèle IUT et les liens canoniques, en exigeant un transport SMTP en production. */
 final class UniShareMailer
@@ -80,42 +84,13 @@ final class UniShareMailer
                 return false;
             }
 
-            $greeting = $this->settings?->text('mail_accueil') ?? 'Bonjour,';
-            $signature = $this->settings?->text('mail_signature') ?? 'IUT de Haguenau · Université de Strasbourg';
-            $color = $this->settings?->text('mail_couleur') ?? '#22398E';
-            $logo = $this->settings?->text('mail_logo') ?? '';
-            $platform = $this->settings?->text('platform_name') ?? 'UniShare';
-            $email = (new Email())
-                ->from($this->sender())
-                ->to($recipient)
-                ->subject($subject)
-                ->text($greeting . "\n\n" . $message . ($link ? "\n\n" . $link : '') . "\n\n" . $signature);
-            if ($logo === '') {
-                // Le logo joint reste visible sans téléchargement d’une image distante.
-                $directory = $this->projectDirectory ?: dirname(__DIR__, 3);
-                $email->embedFromPath(
-                    $directory . '/assets/images/favicon-unistra-32px.png',
-                    'unishare-logo',
-                    'image/png',
-                );
-                $logo = 'cid:unishare-logo';
-            }
-            $email->html(
-                $this->twig->render(
-                    'email/message.html.twig',
-                    compact(
-                        'subject',
-                        'message',
-                        'link',
-                        'action',
-                        'greeting',
-                        'signature',
-                        'color',
-                        'logo',
-                        'platform',
-                    ),
-                ),
-            );
+            $email = $this->prepare($recipient, $subject, $message, $link, $action);
+        } catch (MimeException | TwigError | AdminOperationException | DatabaseException) {
+            $this->logger->warning('La préparation d’un courriel UniShare a échoué.');
+
+            return false;
+        }
+        try {
             $this->mailer->send($email);
 
             return true;
@@ -124,5 +99,36 @@ final class UniShareMailer
 
             return false;
         }
+    }
+
+    private function prepare(string $recipient, string $subject, string $message, ?string $link, ?string $action): Email
+    {
+        $greeting = $this->settings?->text('mail_accueil') ?? 'Bonjour,';
+        $signature = $this->settings?->text('mail_signature') ?? 'IUT de Haguenau · Université de Strasbourg';
+        $color = $this->settings?->text('mail_couleur') ?? '#22398E';
+        $logo = $this->settings?->text('mail_logo') ?? '';
+        $platform = $this->settings?->text('platform_name') ?? 'UniShare';
+        $email = (new Email())
+            ->from($this->sender())
+            ->to($recipient)
+            ->subject($subject)
+            ->text($greeting . "\n\n" . $message . ($link ? "\n\n" . $link : '') . "\n\n" . $signature);
+        if ($logo === '') {
+            // Charge la pièce jointe avant tout appel au transport.
+            $directory = $this->projectDirectory ?: dirname(__DIR__, 3);
+            $image = @file_get_contents($directory . '/assets/images/favicon-unistra-32px.png');
+            if ($image === false) {
+                throw new MimeRuntimeException('Le logo UniShare est illisible.');
+            }
+            $email->embed($image, 'unishare-logo', 'image/png');
+            $logo = 'cid:unishare-logo';
+        }
+
+        return $email->html(
+            $this->twig->render(
+                'email/message.html.twig',
+                compact('subject', 'message', 'link', 'action', 'greeting', 'signature', 'color', 'logo', 'platform'),
+            ),
+        );
     }
 }
