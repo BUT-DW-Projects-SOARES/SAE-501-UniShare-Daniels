@@ -7,6 +7,7 @@ use App\Service\Ade\CalendarImport;
 use App\Service\Common\PageView;
 use App\Service\Security\AccountProfile;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\RetryableException;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -73,7 +74,6 @@ final class AccountController
                         trim($request->request->getString('first_name')),
                         trim($request->request->getString('last_name')),
                         trim($request->request->getString('ade_identifier')),
-                        $request->request->getBoolean('notifications_email'),
                     );
                     $message = 'Votre profil a été enregistré.';
                     break;
@@ -133,6 +133,8 @@ final class AccountController
                     break;
             }
             $request->getSession()->getFlashBag()->add('account_success', $message);
+        } catch (RetryableException) {
+            $request->getSession()->getFlashBag()->add('account_error', 'Le compte est occupé. Réessayez.');
         } catch (\DomainException $error) {
             $request->getSession()->getFlashBag()->add('account_error', $error->getMessage());
         }
@@ -151,12 +153,16 @@ final class AccountController
         $error = false;
         if ($request->isMethod('POST')) {
             $this->checkCsrf($request, 'account_email_' . $token);
-            if ($this->profile->confirmEmail($this->user()->getId(), $token)) {
-                $request->getSession()->invalidate();
+            try {
+                if ($this->profile->confirmEmail($this->user()->getId(), $token)) {
+                    $request->getSession()->invalidate();
 
-                return new RedirectResponse($this->urls->generate('unishare_login'), Response::HTTP_SEE_OTHER);
+                    return new RedirectResponse($this->urls->generate('unishare_login'), Response::HTTP_SEE_OTHER);
+                }
+                $error = true;
+            } catch (RetryableException) {
+                $request->getSession()->getFlashBag()->add('account_error', 'Le compte est occupé. Réessayez.');
             }
-            $error = true;
         }
 
         $response = $this->view->render($request, 'account/confirm_email', compact('token', 'error'));

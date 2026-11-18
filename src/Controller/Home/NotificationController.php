@@ -5,6 +5,7 @@ namespace App\Controller\Home;
 use App\Security\User;
 use App\Service\Common\PageView;
 use App\Service\Notification\NotificationService;
+use Doctrine\DBAL\Exception\RetryableException;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -47,21 +48,27 @@ final class NotificationController
     {
         $this->checkToken($request, 'notification-preferences');
         $disableAll = $request->request->getString('action') === 'disable_all';
-        $this->notifications->savePreferences(
-            $this->userId(),
-            $request->request->getBoolean('notifications_site'),
-            $request->request->getBoolean('notifications_email'),
-            $disableAll,
-        );
-        $request
-            ->getSession()
-            ->getFlashBag()
-            ->add(
-                'account_success',
-                $disableAll
-                    ? 'Toutes les notifications de covoiturage sont désactivées.'
-                    : 'Vos préférences de notification ont été enregistrées.',
+        try {
+            $this->notifications->savePreferences(
+                $this->userId(),
+                $request->request->getBoolean('notifications_site'),
+                $request->request->getBoolean('notifications_email'),
+                $disableAll,
             );
+            $request
+                ->getSession()
+                ->getFlashBag()
+                ->add(
+                    'account_success',
+                    $disableAll
+                        ? 'Toutes les notifications de covoiturage sont désactivées.'
+                        : 'Vos préférences de notification ont été enregistrées.',
+                );
+        } catch (RetryableException) {
+            $request->getSession()->getFlashBag()->add('account_error', 'Le compte est occupé. Réessayez.');
+        } catch (\DomainException $error) {
+            $request->getSession()->getFlashBag()->add('account_error', $error->getMessage());
+        }
         if ($request->request->getString('return_to') === 'account') {
             return new RedirectResponse($this->urls->generate('unishare_account'), Response::HTTP_SEE_OTHER);
         }

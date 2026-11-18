@@ -14,6 +14,8 @@ use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
 /** Les changements sensibles exigent le mot de passe actuel ou la confirmation du nouveau courriel. */
 final class AccountProfile
 {
+    private const ACTIVE_ACCOUNT = 'email_verifie_le IS NOT NULL AND approuve_le IS NOT NULL AND suspendu_le IS NULL AND anonymise_le IS NULL';
+
     private readonly Connection $database;
 
     public function __construct(
@@ -49,7 +51,7 @@ final class AccountProfile
         ) + ['has_avatar' => $row['avatar'] !== null];
     }
 
-    public function changeIdentity(int $id, string $first, string $last, string $ade, bool $notifications): void
+    public function changeIdentity(int $id, string $first, string $last, string $ade): void
     {
         foreach ([$first, $last, $ade] as $value) {
             if ($value === '' || mb_strlen($value) > 100 || preg_match('/[\p{Cc}\p{Cf}]/u', $value) !== 0) {
@@ -62,7 +64,6 @@ final class AccountProfile
             'prenom' => $first,
             'nom' => $last,
             'ade_identifiant' => $ade,
-            'notifications_email' => (int) $notifications,
         ]);
     }
 
@@ -85,14 +86,19 @@ final class AccountProfile
             );
         }
         $hash = $this->requirePassword($id, $current);
-        $changed = $this->database->executeStatement(
-            'UPDATE utilisateur SET mot_de_passe_hash = ? WHERE id = ? AND mot_de_passe_hash = ?',
-            [$this->hashers->getPasswordHasher(User::class)->hash($new), $id, $hash],
-        );
-        if ($changed !== 1) {
-            throw new \DomainException('Le compte a changé. Réessayez.');
-        }
-        $this->orm->delete('jeton_compte', ['utilisateur_id' => $id, 'type' => 'reinitialisation']);
+        $newHash = $this->hashers->getPasswordHasher(User::class)->hash($new);
+        $this->orm->transactional(function (Connection $db) use ($id, $hash, $newHash): void {
+            $changed = $db->executeStatement(
+                'UPDATE utilisateur SET mot_de_passe_hash = ? WHERE id = ? AND mot_de_passe_hash = ? AND ' .
+                    self::ACTIVE_ACCOUNT,
+                [$newHash, $id, $hash],
+            );
+            if ($changed !== 1) {
+                throw new \DomainException('Le compte a changé. Réessayez.');
+            }
+            // Le verrou du hash reste détenu jusqu'à l'invalidation des anciens liens.
+            $this->orm->delete('jeton_compte', ['utilisateur_id' => $id, 'type' => 'reinitialisation']);
+        });
     }
 
     public function requestEmail(int $id, #[\SensitiveParameter] string $password, string $email): void
@@ -106,9 +112,12 @@ final class AccountProfile
             throw new \DomainException('Cette adresse est déjà utilisée.');
         }
         [$address, $pending] = $this->orm->transactional(function (Connection $db) use ($id, $hash): array {
-            $user = $db->fetchAssociative('SELECT email, mot_de_passe_hash FROM utilisateur WHERE id = ? FOR UPDATE', [
-                $id,
-            ]);
+            $user = $db->fetchAssociative(
+                'SELECT email, mot_de_passe_hash FROM utilisateur WHERE id = ? AND ' .
+                    self::ACTIVE_ACCOUNT .
+                    ' FOR UPDATE',
+                [$id],
+            );
             if (!$user || $user['mot_de_passe_hash'] !== $hash) {
                 throw new \DomainException('Le compte a changé. Réessayez.');
             }
@@ -136,9 +145,12 @@ final class AccountProfile
 
         // L'envoi ne remplace qu'une demande encore inchangée, jamais un lien déjà consommé.
         $this->orm->transactional(function (Connection $db) use ($id, $hash, $address, $pending, $email, $token): void {
-            $user = $db->fetchAssociative('SELECT email, mot_de_passe_hash FROM utilisateur WHERE id = ? FOR UPDATE', [
-                $id,
-            ]);
+            $user = $db->fetchAssociative(
+                'SELECT email, mot_de_passe_hash FROM utilisateur WHERE id = ? AND ' .
+                    self::ACTIVE_ACCOUNT .
+                    ' FOR UPDATE',
+                [$id],
+            );
             $current = $db->fetchAssociative('SELECT * FROM changement_email WHERE utilisateur_id = ? FOR UPDATE', [
                 $id,
             ]);
@@ -166,7 +178,14 @@ final class AccountProfile
     {
         try {
             return $this->orm->transactional(function (Connection $db) use ($id, $token): bool {
-                $db->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$id]);
+                if (
+                    !$db->fetchOne(
+                        'SELECT id FROM utilisateur WHERE id = ? AND ' . self::ACTIVE_ACCOUNT . ' FOR UPDATE',
+                        [$id],
+                    )
+                ) {
+                    return false;
+                }
                 $new = $db->fetchOne(
                     'SELECT nouvelle_adresse FROM changement_email WHERE utilisateur_id = ? AND jeton_hash = ?
                     AND expire_le > UTC_TIMESTAMP() FOR UPDATE',
@@ -239,16 +258,10 @@ final class AccountProfile
     {
         $this->orm->transactional(function (Connection $db) use ($id, $changes): void {
             // Le verrou partagé avec l'administration rend l'anonymisation irréversible.
-            $user = $db->fetchAssociative(
-                'SELECT email_verifie_le, approuve_le, suspendu_le, anonymise_le FROM utilisateur WHERE id = ? FOR UPDATE',
-                [$id],
-            );
             if (
-                !$user ||
-                $user['email_verifie_le'] === null ||
-                $user['approuve_le'] === null ||
-                $user['suspendu_le'] !== null ||
-                $user['anonymise_le'] !== null
+                !$db->fetchOne('SELECT id FROM utilisateur WHERE id = ? AND ' . self::ACTIVE_ACCOUNT . ' FOR UPDATE', [
+                    $id,
+                ])
             ) {
                 throw new \DomainException('Le compte a changé. Réessayez.');
             }

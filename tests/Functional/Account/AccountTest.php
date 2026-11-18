@@ -9,6 +9,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\LockWaitTimeoutException;
 use Doctrine\ORM\Events;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\Mailer\Event\MessageEvent;
@@ -78,14 +79,17 @@ final class AccountTest extends WebTestCase
 
         $page = $client->request('GET', '/compte');
         self::assertResponseIsSuccessful();
-        $client->submit(
-            $page->selectButton('Enregistrer le profil')->form([
-                'first_name' => 'Amina',
-                'last_name' => 'Schmitt',
-                'ade_identifier' => 'HAG-4321',
-                'notifications_email' => false,
-            ]),
-        );
+        $profileForm = $page->selectButton('Enregistrer le profil')->form();
+        self::assertSame(0, $page->filter('form[action$="/profil"] [name="notifications_email"]')->count());
+        $client->submit($page->selectButton('Ne recevoir aucune notification')->form());
+        self::assertResponseRedirects('/compte', 303);
+        $client->request('POST', '/compte/modifier/profil', [
+            '_csrf_token' => $profileForm['_csrf_token']->getValue(),
+            'first_name' => 'Amina',
+            'last_name' => 'Schmitt',
+            'ade_identifier' => 'HAG-4321',
+            'notifications_email' => '1',
+        ]);
         self::assertResponseRedirects('/compte', 303);
         $profile = $this->database->fetchAssociative(
             'SELECT prenom, nom, ade_identifiant, notifications_email FROM utilisateur WHERE id = ?',
@@ -95,6 +99,258 @@ final class AccountTest extends WebTestCase
         self::assertSame('Schmitt', $profile['nom']);
         self::assertSame('HAG-4321', $profile['ade_identifiant']);
         self::assertSame(0, (int) $profile['notifications_email']);
+    }
+
+    public static function accountForms(): iterable
+    {
+        yield 'profil' => ['profil'];
+        yield 'notifications' => ['notifications'];
+        yield 'confirmation e-mail' => ['confirmation'];
+    }
+
+    #[DataProvider('accountForms')]
+    public function testLockedAccountFormShowsRetryAndPreservesChanges(string $action): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        $user = $this->account();
+        $id = $user->getId();
+        $client->loginUser($user);
+        $newEmail = 'nouveau-' . bin2hex(random_bytes(8)) . '@example.invalid';
+        $confirmUrl = $action === 'confirmation' ? $this->pendingEmailUrl($id, $newEmail) : null;
+        $page = $client->request('GET', $confirmUrl ?? '/compte');
+        $form = match ($action) {
+            'profil' => $page->selectButton('Enregistrer le profil')->form(['first_name' => 'Amina']),
+            'notifications' => $page->selectButton('Ne recevoir aucune notification')->form(),
+            'confirmation' => $page->selectButton('Confirmer ma nouvelle adresse')->form(),
+        };
+        $before = $this->database->fetchAssociative(
+            'SELECT prenom, email, notifications_email FROM utilisateur WHERE id = ?',
+            [$id],
+        );
+        $locker = DriverManager::getConnection($this->database->getParams());
+        self::assertStringEndsWith('_test', (string) $locker->fetchOne('SELECT DATABASE()'));
+        $originalTimeout = (int) $this->database->fetchOne('SELECT @@SESSION.innodb_lock_wait_timeout');
+        $this->database->executeStatement('SET SESSION innodb_lock_wait_timeout = 1');
+        $locker->beginTransaction();
+        try {
+            $locker->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$id]);
+            $client->submit($form);
+            self::assertSame(
+                $before,
+                $this->database->fetchAssociative(
+                    'SELECT prenom, email, notifications_email FROM utilisateur WHERE id = ?',
+                    [$id],
+                ),
+            );
+            if ($action === 'confirmation') {
+                self::assertResponseIsSuccessful();
+                self::assertSelectorExists('form[action="' . $confirmUrl . '"]');
+                self::assertSame(
+                    1,
+                    (int) $this->database->fetchOne('SELECT COUNT(*) FROM changement_email WHERE utilisateur_id = ?', [
+                        $id,
+                    ]),
+                );
+            } else {
+                self::assertResponseRedirects('/compte', 303);
+                $client->followRedirect();
+            }
+            self::assertSelectorTextContains('[role="alert"]', 'Le compte est occupé. Réessayez.');
+        } finally {
+            $locker->rollBack();
+            $locker->close();
+            $this->database->executeStatement('SET SESSION innodb_lock_wait_timeout = ' . $originalTimeout);
+        }
+
+        $client->submit($form);
+        self::assertResponseRedirects($action === 'confirmation' ? '/connexion' : '/compte', 303);
+        [$field, $expected] = match ($action) {
+            'profil' => ['prenom', 'Amina'],
+            'notifications' => ['notifications_email', '0'],
+            'confirmation' => ['email', $newEmail],
+        };
+        self::assertSame(
+            $expected,
+            (string) $this->database->fetchOne("SELECT $field FROM utilisateur WHERE id = ?", [$id]),
+        );
+    }
+
+    public function testSuspensionPreventsRequestingEmailBeforeOrAfterDelivery(): void
+    {
+        self::createClient();
+        $admin = $this->account();
+        $this->database->update('utilisateur', ['role' => 'ROLE_ADMIN'], ['id' => $admin->getId()]);
+        $adminUsers = self::getContainer()->get(AdminUserService::class);
+
+        foreach ([false, true] as $duringDelivery) {
+            $user = $this->account();
+            $id = $user->getId();
+            $this->pendingEmailUrl($id, 'ancien-' . bin2hex(random_bytes(8)) . '@example.invalid');
+            $before = $this->database->fetchAssociative('SELECT * FROM changement_email WHERE utilisateur_id = ?', [
+                $id,
+            ]);
+            $sent = 0;
+            $suspend = static function () use ($adminUsers, $admin, $id): void {
+                self::assertTrue($adminUsers->changeUser($admin->getId(), $id, 'suspendre'));
+            };
+            if (!$duringDelivery) {
+                $suspend();
+            }
+            $profile = $this->emailProfile(static function () use (&$sent, $suspend, $duringDelivery): void {
+                ++$sent;
+                if ($duringDelivery) {
+                    $suspend();
+                }
+            });
+
+            try {
+                $profile->requestEmail(
+                    $id,
+                    'profil-secret-12345',
+                    'autre-' . bin2hex(random_bytes(8)) . '@example.invalid',
+                );
+                self::fail('Le changement d’adresse doit être refusé après suspension.');
+            } catch (\DomainException $error) {
+                self::assertStringContainsString('a changé. Réessayez.', $error->getMessage());
+            }
+            self::assertSame((int) $duringDelivery, $sent);
+            self::assertSame(
+                $before,
+                $this->database->fetchAssociative('SELECT * FROM changement_email WHERE utilisateur_id = ?', [$id]),
+            );
+        }
+    }
+
+    public function testAuthenticatedPasswordAndEmailConfirmationCannotCompleteAfterSuspension(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        $admin = $this->account();
+        $this->database->update('utilisateur', ['role' => 'ROLE_ADMIN'], ['id' => $admin->getId()]);
+        $services = self::getContainer();
+        $dispatcher = $services->get('event_dispatcher');
+        foreach (['password', 'email'] as $action) {
+            $user = $this->account();
+            $id = $user->getId();
+            $this->database->insert('jeton_compte', [
+                'utilisateur_id' => $id,
+                'type' => 'reinitialisation',
+                'jeton_hash' => bin2hex(random_bytes(32)),
+                'expire_le' => gmdate('Y-m-d H:i:s', time() + 3600),
+            ]);
+            $confirmUrl = $this->pendingEmailUrl($id, 'nouveau-' . bin2hex(random_bytes(8)) . '@example.invalid');
+            $client->loginUser($user);
+            $page = $client->request('GET', $action === 'email' ? $confirmUrl : '/compte');
+            $form =
+                $action === 'email'
+                    ? $page->selectButton('Confirmer ma nouvelle adresse')->form()
+                    : $page->selectButton('Changer mon mot de passe')->form([
+                        'current_password' => 'profil-secret-12345',
+                        'password' => 'nouveau-secret-12345',
+                        'password_confirmation' => 'nouveau-secret-12345',
+                    ]);
+            $path = $action === 'email' ? $confirmUrl : '/compte/modifier/mot-de-passe';
+            $request = null;
+            $listener = static function (ControllerEvent $event) use ($services, $admin, $id, $path, &$request): void {
+                if (!$event->getRequest()->isMethod('POST') || $event->getRequest()->getPathInfo() !== $path) {
+                    return;
+                }
+                $request = $event->getRequest();
+                self::assertSame($id, $services->get('security.helper')->getUser()->getId());
+                self::assertTrue(
+                    $services->get(AdminUserService::class)->changeUser($admin->getId(), $id, 'suspendre'),
+                );
+            };
+            $dispatcher->addListener(KernelEvents::CONTROLLER, $listener);
+            try {
+                $client->submit($form);
+            } finally {
+                $dispatcher->removeListener(KernelEvents::CONTROLLER, $listener);
+            }
+            self::assertNotNull($request);
+            if ($action === 'email') {
+                self::assertResponseIsSuccessful();
+                self::assertSelectorTextContains(
+                    '[role="alert"]',
+                    'Le lien est expiré ou ne correspond pas à votre compte.',
+                );
+            } else {
+                self::assertResponseRedirects('/compte', 303);
+                self::assertSame(
+                    ['Le compte a changé. Réessayez.'],
+                    $request->getSession()->getFlashBag()->peek('account_error'),
+                );
+            }
+            self::assertSame(
+                [
+                    'email' => $user->getUserIdentifier(),
+                    'mot_de_passe_hash' => $user->getPassword(),
+                ],
+                $this->database->fetchAssociative('SELECT email, mot_de_passe_hash FROM utilisateur WHERE id = ?', [
+                    $id,
+                ]),
+            );
+            self::assertSame(
+                1,
+                (int) $this->database->fetchOne('SELECT COUNT(*) FROM jeton_compte WHERE utilisateur_id = ?', [$id]),
+            );
+            self::assertSame(
+                1,
+                (int) $this->database->fetchOne('SELECT COUNT(*) FROM changement_email WHERE utilisateur_id = ?', [
+                    $id,
+                ]),
+            );
+        }
+    }
+
+    public function testPasswordAndResetTokenInvalidationRollBackTogether(): void
+    {
+        self::createClient();
+        $user = $this->account();
+        $id = $user->getId();
+        $this->database->insert('jeton_compte', [
+            'utilisateur_id' => $id,
+            'type' => 'reinitialisation',
+            'jeton_hash' => bin2hex(random_bytes(32)),
+            'expire_le' => gmdate('Y-m-d H:i:s', time() + 3600),
+        ]);
+        $services = self::getContainer();
+        $events = $services->get('doctrine')->getManager()->getEventManager();
+        $profile = $services->get(AccountProfile::class);
+        $failure = new \RuntimeException('Échec de l’invalidation du jeton');
+        $listener = new class ($failure) {
+            public function __construct(private \RuntimeException $failure) {}
+            public function onFlush(): void
+            {
+                throw $this->failure;
+            }
+        };
+        $events->addEventListener([Events::onFlush], $listener);
+        try {
+            $profile->changePassword($id, 'profil-secret-12345', 'nouveau-secret-12345');
+            self::fail('La sauvegarde doit signaler l’échec de l’invalidation.');
+        } catch (\RuntimeException $error) {
+            self::assertSame($failure, $error);
+        } finally {
+            $events->removeEventListener([Events::onFlush], $listener);
+        }
+        self::assertSame(
+            $user->getPassword(),
+            $this->database->fetchOne('SELECT mot_de_passe_hash FROM utilisateur WHERE id = ?', [$id]),
+        );
+        self::assertSame(
+            1,
+            (int) $this->database->fetchOne('SELECT COUNT(*) FROM jeton_compte WHERE utilisateur_id = ?', [$id]),
+        );
+
+        $profile->changePassword($id, 'profil-secret-12345', 'nouveau-secret-12345');
+        $hash = $this->database->fetchOne('SELECT mot_de_passe_hash FROM utilisateur WHERE id = ?', [$id]);
+        self::assertTrue(password_verify('nouveau-secret-12345', $hash));
+        self::assertSame(
+            0,
+            (int) $this->database->fetchOne('SELECT COUNT(*) FROM jeton_compte WHERE utilisateur_id = ?', [$id]),
+        );
     }
 
     public function testPasswordChangeRejectsWrongPasswordThenRequiresNewLogin(): void
@@ -230,17 +486,19 @@ final class AccountTest extends WebTestCase
         $this->database->update('utilisateur', ['role' => 'ROLE_ADMIN'], ['id' => $admin->getId()]);
         $services = self::getContainer();
         $dispatcher = $services->get('event_dispatcher');
-        foreach (['profil', 'photo', 'supprimer-photo'] as $action) {
+        foreach (['profil', 'photo', 'supprimer-photo', 'preferences'] as $action) {
             $user = $this->account();
             $services->get(AccountProfile::class)->changeAvatar($user->getId(), $this->profileImage());
             $client->loginUser($user);
             $page = $client->request('GET', '/compte');
-            if ($action === 'profil') {
+            $path = $action === 'preferences' ? '/notifications/preferences' : '/compte/modifier/' . $action;
+            if ($action === 'preferences') {
+                $form = $page->selectButton('Enregistrer mes préférences')->form(['notifications_email' => '1']);
+            } elseif ($action === 'profil') {
                 $form = $page->selectButton('Enregistrer le profil')->form([
                     'first_name' => 'Identité',
                     'last_name' => 'Rétablie',
                     'ade_identifier' => 'ADE-RETABLI',
-                    'notifications_email' => true,
                 ]);
             } else {
                 $form = $page
@@ -251,8 +509,8 @@ final class AccountTest extends WebTestCase
                 }
             }
             $request = null;
-            $listener = function (ControllerEvent $event) use ($action, $admin, $user, $services, &$request): void {
-                if ($event->getRequest()->getPathInfo() !== '/compte/modifier/' . $action) {
+            $listener = function (ControllerEvent $event) use ($path, $admin, $user, $services, &$request): void {
+                if ($event->getRequest()->getPathInfo() !== $path) {
                     return;
                 }
                 $request = $event->getRequest();
@@ -270,7 +528,11 @@ final class AccountTest extends WebTestCase
             self::assertNotNull($request, 'Anonymisation must happen after authentication of the real POST.');
             self::assertResponseRedirects('/compte', 303);
             self::assertSame(
-                ['Le compte a changé. Réessayez.'],
+                [
+                    $action === 'preferences'
+                        ? 'Reconnectez-vous pour modifier les notifications.'
+                        : 'Le compte a changé. Réessayez.',
+                ],
                 $request->getSession()->getFlashBag()->peek('account_error'),
             );
             self::assertSame([], $request->getSession()->getFlashBag()->peek('account_success'));
@@ -324,7 +586,7 @@ final class AccountTest extends WebTestCase
                 $events->addEventListener([Events::onFlush], $listener);
                 try {
                     match ($action) {
-                        'identity' => $profile->changeIdentity($user->getId(), 'Amina', 'Schmitt', 'ADE-4321', false),
+                        'identity' => $profile->changeIdentity($user->getId(), 'Amina', 'Schmitt', 'ADE-4321'),
                         'avatar' => $profile->changeAvatar($user->getId(), $this->profileImage()),
                         'remove' => $profile->changeAvatar($user->getId(), null),
                     };
@@ -383,7 +645,7 @@ final class AccountTest extends WebTestCase
             foreach (['identity', 'avatar', 'remove'] as $action) {
                 try {
                     match ($action) {
-                        'identity' => $profile->changeIdentity($id, 'Changed', 'Name', 'ADE-CHANGED', true),
+                        'identity' => $profile->changeIdentity($id, 'Changed', 'Name', 'ADE-CHANGED'),
                         'avatar' => $profile->changeAvatar($id, $this->profileImage()),
                         'remove' => $profile->changeAvatar($id, null),
                     };
@@ -409,7 +671,7 @@ final class AccountTest extends WebTestCase
         $before = $this->database->fetchAssociative('SELECT * FROM utilisateur WHERE id = ?', [$id]);
         foreach (['', str_repeat('A', 101), "Invalid\nName"] as $first) {
             try {
-                $profile->changeIdentity($id, $first, 'Valid', 'ADE-VALID', false);
+                $profile->changeIdentity($id, $first, 'Valid', 'ADE-VALID');
                 self::fail('Invalid identity must be rejected.');
             } catch (\DomainException) {
                 self::assertSame(
@@ -877,6 +1139,19 @@ final class AccountTest extends WebTestCase
             }
             rmdir($directory);
         }
+    }
+
+    private function pendingEmailUrl(int $id, string $address): string
+    {
+        $token = bin2hex(random_bytes(32));
+        $this->database->insert('changement_email', [
+            'utilisateur_id' => $id,
+            'nouvelle_adresse' => $address,
+            'jeton_hash' => hash('sha256', $token),
+            'expire_le' => gmdate('Y-m-d H:i:s', time() + 3600),
+        ]);
+
+        return '/compte/confirmer-email/' . $token;
     }
 
     private function emailProfile(callable $send): \App\Service\Security\AccountProfile
