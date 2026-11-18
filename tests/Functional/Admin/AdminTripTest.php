@@ -7,6 +7,7 @@ use App\Service\Admin\AdminOperationException;
 use App\Service\Admin\AdminTripService;
 use App\Service\Covoiturage\RideService;
 use App\Service\Notification\NotificationService;
+use App\Service\Notification\RideMailQueue;
 use App\Service\Notification\UniShareMailer;
 use App\Service\Persistence\OrmStore;
 use Doctrine\DBAL\Connection;
@@ -19,6 +20,7 @@ final class AdminTripTest extends TestCase
     private Connection $db;
     private AdminTripService $admin;
     private RideService $rides;
+    private RideMailQueue $mailQueue;
     private string $date;
     private array $messages = [];
 
@@ -47,8 +49,9 @@ final class AdminTripTest extends TestCase
         );
         $orm = new OrmStore($container->get('doctrine'));
         $notifications = $services->get(NotificationService::class);
-        $this->admin = new AdminTripService($orm, $notifications, $mailer);
-        $this->rides = new RideService($orm, $notifications, $mailer);
+        $this->admin = new AdminTripService($orm, $notifications);
+        $this->rides = new RideService($orm, $notifications);
+        $this->mailQueue = new RideMailQueue($orm, $mailer);
         $this->date = (new \DateTimeImmutable('tomorrow', new \DateTimeZone('Europe/Paris')))->format('Y-m-d');
     }
 
@@ -172,6 +175,8 @@ final class AdminTripTest extends TestCase
             ) {
                 self::assertStringContainsString($detail, $message);
             }
+            self::assertSame([], $this->messages);
+            self::assertSame(1, $this->mailQueue->run()['sent']);
             self::assertCount(1, $this->messages);
             self::assertStringContainsString($message, $this->messages[0][1]);
             self::assertSame(
@@ -186,6 +191,8 @@ final class AdminTripTest extends TestCase
             foreach (['retour', (new \DateTimeImmutable($newDate))->format('d/m/Y'), '09:00'] as $detail) {
                 self::assertStringContainsString($detail, $cancellation);
             }
+            self::assertCount(1, $this->messages);
+            self::assertSame(1, $this->mailQueue->run()['sent']);
             self::assertCount(2, $this->messages);
             self::assertStringContainsString($cancellation, $this->messages[1][1]);
             self::assertSame(

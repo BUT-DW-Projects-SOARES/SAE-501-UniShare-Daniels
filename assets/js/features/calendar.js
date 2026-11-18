@@ -11,12 +11,20 @@ export function initCalendar(signal) {
     if (!dialog || !form) return;
 
     const direction = form.elements.direction;
-    const returnTime = form.elements.return_time;
+    const departureField = document.getElementById('departure-time-field');
+    const returnField = document.getElementById('return-time-field');
+    const departureTime = departureField.querySelector('input');
+    const returnTime = returnField.querySelector('input');
     const updateDirection = () => {
         const grouped = direction.value === 'aller_retour';
-        document.getElementById('return-time-field').hidden = !grouped;
-        returnTime.required = grouped;
-        returnTime.disabled = !grouped;
+        const returnOnly = direction.value === 'retour';
+        departureField.hidden = returnOnly;
+        departureTime.required = !returnOnly;
+        departureTime.disabled = returnOnly;
+        returnField.hidden = !grouped && !returnOnly;
+        returnTime.required = !returnField.hidden;
+        returnTime.disabled = returnField.hidden;
+        returnTime.name = returnOnly ? 'departure' : 'return_time';
         document.getElementById('departure-label').textContent = grouped
             ? 'Heure de départ de l’aller'
             : 'Heure de départ';

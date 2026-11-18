@@ -5,6 +5,7 @@ namespace App\Tests\Unit\Ade;
 use App\Service\Ade\CalendarImport;
 use DateTimeImmutable;
 use DateTimeZone;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Sabre\VObject\InvalidDataException;
 
@@ -210,6 +211,125 @@ final class CalendarImportTest extends TestCase
         self::assertSame([], CalendarImport::parse($header . "EN\n\tD:VCALENDAR\n", $start, $end));
         $this->expectException(\UnexpectedValueException::class);
         CalendarImport::parse($header, $start, $end);
+    }
+
+    #[DataProvider('invalidCalendarMetadata')]
+    public function testInvalidCalendarMetadataDoesNotLookLikeAnEmptyExport(string $metadata): void
+    {
+        $this->expectException(\UnexpectedValueException::class);
+        CalendarImport::parse(
+            "BEGIN:VCALENDAR\r\n" . $metadata . "END:VCALENDAR\r\n",
+            new DateTimeImmutable('2026-11-01T00:00:00+01:00'),
+            new DateTimeImmutable('2026-12-01T00:00:00+01:00'),
+        );
+    }
+
+    public static function invalidCalendarMetadata(): iterable
+    {
+        yield 'no metadata' => [''];
+        yield 'missing product' => ["VERSION:2.0\r\n"];
+        yield 'missing version' => ["PRODID:-//UniShare//FR\r\n"];
+        yield 'empty product' => ["VERSION:2.0\r\nPRODID:\r\n"];
+        yield 'unsupported version' => ["VERSION:1.0\r\nPRODID:-//UniShare//FR\r\n"];
+        yield 'duplicate version' => ["VERSION:2.0\r\nVERSION:2.0\r\nPRODID:-//UniShare//FR\r\n"];
+        yield 'duplicate product' => ["VERSION:2.0\r\nPRODID:-//UniShare//FR\r\nPRODID:-//UniShare//FR\r\n"];
+        yield 'second calendar' => [
+            "VERSION:2.0\r\nPRODID:-//UniShare//FR\r\nEND:VCALENDAR\r\nBEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//UniShare//FR\r\n",
+        ];
+    }
+
+    #[DataProvider('invalidEventDates')]
+    public function testInvalidCivilDatesAreRejectedBeforeExpansion(string $properties): void
+    {
+        $this->expectException(InvalidDataException::class);
+        CalendarImport::parse(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//UniShare//FR\r\nBEGIN:VEVENT\r\nUID:invalid-date\r\nLOCATION:Haguenau\r\n" .
+                $properties .
+                "END:VEVENT\r\nEND:VCALENDAR\r\n",
+            new DateTimeImmutable('2026-11-01T00:00:00+01:00'),
+            new DateTimeImmutable('2027-01-01T00:00:00+01:00'),
+        );
+    }
+
+    public static function invalidEventDates(): iterable
+    {
+        $validStart = "DTSTART:20261119T080000Z\r\n";
+        $validEnd = "DTEND:20261119T090000Z\r\n";
+        $validTimes = $validStart . $validEnd;
+        yield 'impossible start' => ["DTSTART:20261131T080000Z\r\nDTEND:20261131T090000Z\r\n"];
+        yield 'impossible end' => [$validStart . "DTEND:20261131T090000Z\r\n"];
+        yield 'out of range hour' => [$validStart . "DTEND:20261119T240000Z\r\n"];
+        yield 'all-day date' => ["DTSTART;VALUE=DATE:20260229\r\nDTEND;VALUE=DATE:20260302\r\n"];
+        yield 'recurrence ID' => [$validTimes . "RECURRENCE-ID;TZID=Europe/Paris:20261131T080000\r\n"];
+        yield 'rule until' => [$validTimes . "RRULE:FREQ=DAILY;UNTIL=20261131T080000Z\r\n"];
+        yield 'exclusion' => [$validTimes . "EXDATE:20261120T080000Z,20261131T080000Z\r\n"];
+        yield 'explicit start' => [$validTimes . "RDATE:20261131T080000Z\r\n"];
+        yield 'period start' => [$validTimes . "RDATE;VALUE=PERIOD:20261131T080000Z/PT1H\r\n"];
+        yield 'period end' => [$validTimes . "RDATE;VALUE=PERIOD:20261120T080000Z/20261131T090000Z\r\n"];
+        yield 'reversed end' => [$validStart . "DTEND:20261119T070000Z\r\n"];
+        yield 'end equal to start' => [$validStart . "DTEND:20261119T080000Z\r\n"];
+        yield 'end of a different date type' => [$validStart . "DTEND;VALUE=DATE:20261120\r\n"];
+        yield 'date value labelled with time' => ["DTSTART:20261119\r\nDTEND;VALUE=DATE:20261120\r\n"];
+        yield 'end and duration on the same event' => [$validTimes . "DURATION:PT1H\r\n"];
+        yield 'zero duration' => [$validStart . "DURATION:PT0S\r\n"];
+        yield 'negative duration' => [$validStart . "DURATION:-PT1H\r\n"];
+        yield 'all-day duration in hours' => ["DTSTART;VALUE=DATE:20261119\r\nDURATION:PT24H\r\n"];
+        yield 'reversed period' => [$validTimes . "RDATE;VALUE=PERIOD:20261120T080000Z/20261120T070000Z\r\n"];
+    }
+
+    #[DataProvider('invalidEventIdentifiers')]
+    public function testEventsWithInvalidIdentifiersDoNotLookLikeAnEmptyExport(string $identifiers): void
+    {
+        $this->expectException(InvalidDataException::class);
+        CalendarImport::parse(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//UniShare//FR\r\nBEGIN:VEVENT\r\n" .
+                $identifiers .
+                "DTSTART:20261119T080000Z\r\nDTEND:20261119T090000Z\r\nLOCATION:Haguenau\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+            new DateTimeImmutable('2026-11-19T00:00:00+01:00'),
+            new DateTimeImmutable('2026-11-20T00:00:00+01:00'),
+        );
+    }
+
+    public static function invalidEventIdentifiers(): iterable
+    {
+        yield 'missing identifier' => [''];
+        yield 'empty identifier' => ["UID:\r\n"];
+        yield 'duplicate identifier' => ["UID:one\r\nUID:two\r\n"];
+    }
+
+    public function testCancelledOccurrenceWithoutStartStillRemovesTheOccurrence(): void
+    {
+        $calendar = <<<'ICS'
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        PRODID:-//UniShare//FR
+        BEGIN:VEVENT
+        UID:recurring
+        DTSTAMP:20261101T090000Z
+        DTSTART;TZID=Europe/Paris:20261119T090000
+        DTEND;TZID=Europe/Paris:20261119T100000
+        RRULE:FREQ=DAILY;COUNT=3
+        LOCATION:Haguenau
+        END:VEVENT
+        BEGIN:VEVENT
+        UID:recurring
+        DTSTAMP:20261101T090000Z
+        RECURRENCE-ID;TZID=Europe/Paris:20261120T090000
+        STATUS:CANCELLED
+        END:VEVENT
+        BEGIN:VEVENT
+        UID:cancelled
+        DTSTAMP:20261101T090000Z
+        STATUS:CANCELLED
+        END:VEVENT
+        END:VCALENDAR
+        ICS;
+        $rows = CalendarImport::parse(
+            $calendar,
+            new DateTimeImmutable('2026-11-19T00:00:00+01:00'),
+            new DateTimeImmutable('2026-11-23T00:00:00+01:00'),
+        );
+        self::assertSame(['2026-11-19', '2026-11-21'], array_column($rows, 'date_locale'));
     }
 
     public function testOverlappingCoursesAreClippedToAHalfOpenWindowWithStableIdentity(): void
@@ -426,22 +546,39 @@ final class CalendarImportTest extends TestCase
         }
     }
 
-    public function testMissingZeroAndNegativeDurationDoNotCreatePresence(): void
+    public function testValidEventsWithoutCourseHoursDoNotCreatePresence(): void
     {
-        foreach (['', 'DURATION:PT0S', 'DURATION:-PT1H'] as $duration) {
-            $calendar =
-                "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//UniShare//FR\r\nBEGIN:VEVENT\r\nUID:invalid\r\nLOCATION:Haguenau\r\nDTSTART:20261119T080000Z\r\n" .
-                $duration .
-                "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
-            self::assertSame(
-                [],
-                CalendarImport::parse(
-                    $calendar,
-                    new DateTimeImmutable('2026-11-19'),
-                    new DateTimeImmutable('2026-11-20'),
-                ),
-            );
-        }
+        $calendar = <<<'ICS'
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        PRODID:-//UniShare//FR
+        BEGIN:VEVENT
+        UID:whole-day
+        DTSTART;VALUE=DATE:20261119
+        DTEND;VALUE=DATE:20261120
+        LOCATION:Haguenau
+        END:VEVENT
+        BEGIN:VEVENT
+        UID:two-days
+        DTSTART;VALUE=DATE:20261119
+        DURATION:P2D
+        LOCATION:Haguenau
+        END:VEVENT
+        BEGIN:VEVENT
+        UID:instant
+        DTSTART:20261119T080000Z
+        LOCATION:Haguenau
+        END:VEVENT
+        END:VCALENDAR
+        ICS;
+        self::assertSame(
+            [],
+            CalendarImport::parse(
+                $calendar,
+                new DateTimeImmutable('2026-11-19T00:00:00+01:00'),
+                new DateTimeImmutable('2026-11-20T00:00:00+01:00'),
+            ),
+        );
     }
 
     public function testHaguenauRoomAliasesExcludeOtherSitesAndMissingLocations(): void

@@ -4,8 +4,6 @@ namespace App\Service\Admin;
 
 use App\Service\Covoiturage\RideService;
 use App\Service\Notification\NotificationService;
-use App\Service\Notification\RideMailQueue;
-use App\Service\Notification\UniShareMailer;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\RetryableException;
 use App\Service\Persistence\OrmStore;
@@ -15,16 +13,10 @@ final class AdminTripService
 {
     private const PAGE_SIZE = 50;
     private readonly Connection $connection;
-    private readonly ?RideMailQueue $rideMail;
 
-    public function __construct(
-        private readonly OrmStore $orm,
-        private readonly NotificationService $notifications,
-        ?UniShareMailer $mail = null,
-        ?RideMailQueue $rideMail = null,
-    ) {
+    public function __construct(private readonly OrmStore $orm, private readonly NotificationService $notifications)
+    {
         $this->connection = $orm->connection();
-        $this->rideMail = $rideMail ?? ($mail === null ? null : new RideMailQueue($orm, $mail));
     }
 
     public function trips(string $date, string $direction, string $status, int $page): array
@@ -100,10 +92,7 @@ final class AdminTripService
         }
         $participants = RideService::participantIds($this->connection, $id, (int) $driver);
         try {
-            $result = $this->orm->transactionalWithRetry(function (Connection $connection) use (
-                $id,
-                $participants,
-            ): ?array {
+            return $this->orm->transactionalWithRetry(function (Connection $connection) use ($id, $participants): bool {
                 // Les mutations de trajets prennent les verrous utilisateurs avant le trajet.
                 foreach ($participants as $participant) {
                     $connection->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$participant]);
@@ -116,7 +105,7 @@ final class AdminTripService
                     throw new AdminOperationException('Ce trajet est introuvable.');
                 }
                 if ($trip['statut'] === 'annule') {
-                    return null;
+                    return false;
                 }
 
                 $recipients = RideService::participantIds($connection, $id, (int) $trip['conducteur_id'], true);
@@ -140,28 +129,15 @@ final class AdminTripService
                     $date->format('d/m/Y'),
                     substr($trip['heure_depart'], 0, 5),
                 );
-                $emails = [];
                 foreach ($recipients as $recipient) {
-                    $emails[] = $this->notifications->publish(
-                        $recipient,
-                        'trajet_annule',
-                        $message,
-                        sendEmail: $this->rideMail !== null,
-                    );
+                    $this->notifications->publish($recipient, 'trajet_annule', $message, sendEmail: true);
                 }
 
-                return $emails;
+                return true;
             });
         } catch (RetryableException $error) {
             throw new AdminOperationException('Le trajet est momentanément occupé. Réessayez.', 0, $error);
         }
-        if ($result === null) {
-            return false;
-        }
-
-        $this->rideMail?->deliverCommitted($result);
-
-        return true;
     }
 
     public function editTrip(int $id, string $date, string $direction, string $time, int $capacity): void
@@ -186,7 +162,7 @@ final class AdminTripService
             throw new AdminOperationException('Ce trajet est introuvable.');
         }
         $participantIds = RideService::participantIds($this->connection, $id, (int) $snapshot['conducteur_id']);
-        $result = $this->orm->transactional(function (Connection $db) use (
+        $this->orm->transactional(function (Connection $db) use (
             $id,
             $date,
             $direction,
@@ -195,7 +171,7 @@ final class AdminTripService
             $participantIds,
             $departure,
             $snapshot,
-        ): array {
+        ): void {
             foreach ($participantIds as $userId) {
                 $db->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$userId]);
             }
@@ -291,19 +267,10 @@ final class AdminTripService
                 $time,
                 $capacity,
             );
-            $emails = [];
             foreach ($recipients as $userId) {
-                $emails[] = $this->notifications->publish(
-                    $userId,
-                    'trajet_modifie',
-                    $message,
-                    sendEmail: $this->rideMail !== null,
-                );
+                $this->notifications->publish($userId, 'trajet_modifie', $message, sendEmail: true);
             }
-
-            return $emails;
         });
-        $this->rideMail?->deliverCommitted($result);
     }
 
     public function deleteTrip(int $id): void

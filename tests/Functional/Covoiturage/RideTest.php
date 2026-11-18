@@ -35,7 +35,6 @@ final class RideTest extends TestCase
         $this->rides = new RideService(
             new \App\Service\Persistence\OrmStore($this->kernel->getContainer()->get('doctrine')),
             $this->kernel->getContainer()->get('test.service_container')->get(NotificationService::class),
-            $this->kernel->getContainer()->get('test.service_container')->get(UniShareMailer::class),
         );
         $this->date = (new \DateTimeImmutable('tomorrow', new \DateTimeZone('Europe/Paris')))->format('Y-m-d');
     }
@@ -134,13 +133,19 @@ final class RideTest extends TestCase
             'test',
         );
         $orm = new OrmStore($this->kernel->getContainer()->get('doctrine'));
-        $rides = new RideService($orm, $notifications, $mailer);
+        $rides = new RideService($orm, $notifications);
+        $services->set(UniShareMailer::class, $mailer);
         $trip = $rides->propose($driver, $this->date, 'aller', '07:15', 2);
         $notifications->savePreferences($driver, false, true, false);
         $this->database->commit();
         try {
-            self::assertTrue($rides->changeReservation($passenger, $trip, true));
-            self::assertCount(1, $attempts);
+            $browser = new KernelBrowser($this->kernel);
+            $browser->disableReboot();
+            $browser->loginUser($this->securityUser($passenger));
+            $page = $browser->request('GET', '/calendrier?date=' . $this->date);
+            $browser->submit($page->selectButton('Rejoindre')->first()->form());
+            self::assertSame(303, $browser->getResponse()->getStatusCode());
+            self::assertSame([], $attempts);
             self::assertSame(0, $notifications->countUnread($driver));
             self::assertSame(1, $notifications->countUnread($passenger));
             $queued = $this->database->fetchAssociative(
@@ -149,10 +154,20 @@ final class RideTest extends TestCase
                 [$driver],
             );
             self::assertSame('en_attente', $queued['etat']);
-            self::assertSame(1, (int) $queued['tentatives']);
-            self::assertSame(1, (int) $queued['future']);
+            self::assertSame(0, (int) $queued['tentatives']);
+            self::assertSame(0, (int) $queued['future']);
 
             $command = new CommandTester(new SendRideMailsCommand(new RideMailQueue($orm, $mailer)));
+            self::assertSame(0, $command->execute([]));
+            self::assertCount(1, $attempts);
+            self::assertSame(
+                1,
+                (int) $this->database->fetchOne(
+                    "SELECT COUNT(*) FROM ride_mail_outbox WHERE notification_id = ? AND etat = 'en_attente'
+                     AND tentatives = 1 AND disponible_le > UTC_TIMESTAMP()",
+                    [$queued['notification_id']],
+                ),
+            );
             self::assertSame(0, $command->execute([]));
             self::assertCount(1, $attempts);
             $this->database->update(
@@ -183,6 +198,8 @@ final class RideTest extends TestCase
 
             $notifications->savePreferences($passenger, true, true, false);
             self::assertTrue($rides->changeReservation($passenger, $trip, true));
+            self::assertCount(2, $attempts);
+            self::assertSame(0, $command->execute([]));
             self::assertSame(
                 $this->database->fetchOne('SELECT email FROM utilisateur WHERE id = ?', [$passenger]),
                 $attempts[2]['address'],
@@ -829,7 +846,6 @@ final class RideTest extends TestCase
                 $rides = new RideService(
                     new \App\Service\Persistence\OrmStore($this->kernel->getContainer()->get('doctrine')),
                     $services->get(NotificationService::class),
-                    $services->get(UniShareMailer::class),
                     function () use (&$calls, $expireOnCall): \DateTimeImmutable {
                         return new \DateTimeImmutable(
                             $this->date . (++$calls >= $expireOnCall ? ' 08:00' : ' 07:59'),
@@ -928,6 +944,21 @@ final class RideTest extends TestCase
             $page->filter('#dialog option')->each(static fn($option) => $option->attr('value')),
         );
 
+        $activeTimes = $page->filter('#dialog input[type="time"]:not([disabled])');
+        self::assertCount(1, $activeTimes);
+        self::assertSame('departure', $activeTimes->attr('name'));
+        self::assertSame('17:15', $activeTimes->attr('value'));
+        $form = $page->selectButton('Publier le covoiturage')->form();
+        $browser->submit($form);
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        self::assertSame(
+            [['sens' => 'retour', 'heure_depart' => '17:15:00']],
+            $this->database->fetchAllAssociative(
+                'SELECT sens, heure_depart FROM trajet WHERE conducteur_id = ? AND date_locale = ?',
+                [$viewer, $this->date],
+            ),
+        );
+
         $browser->loginUser($this->securityUser($absent));
         $page = $browser->request('GET', '/calendrier?date=' . $this->date);
         self::assertCount(0, $page->selectButton('Rejoindre'));
@@ -943,7 +974,6 @@ final class RideTest extends TestCase
             new RideService(
                 $services->get(\App\Service\Persistence\OrmStore::class),
                 $services->get(NotificationService::class),
-                $services->get(UniShareMailer::class),
                 static fn(): \DateTimeImmutable => $now,
             ),
         );
@@ -964,7 +994,6 @@ final class RideTest extends TestCase
         $rides = new RideService(
             new \App\Service\Persistence\OrmStore($this->kernel->getContainer()->get('doctrine')),
             $services->get(NotificationService::class),
-            $services->get(UniShareMailer::class),
             static function () use (&$now): \DateTimeImmutable {
                 return $now;
             },

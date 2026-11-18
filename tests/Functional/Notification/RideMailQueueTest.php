@@ -55,7 +55,12 @@ final class RideMailQueueTest extends TestCase
                 'en_attente',
                 $this->db->fetchOne('SELECT etat FROM ride_mail_outbox WHERE notification_id = ?', [$id]),
             );
-            $worker->deliverCommitted([$id]);
+            try {
+                $worker->run();
+                self::fail('The worker must require committed data.');
+            } catch (\LogicException $error) {
+                self::assertSame('Le worker doit être exécuté après commit.', $error->getMessage());
+            }
             self::assertSame(0, $calls);
         } finally {
             $this->db->rollBack();

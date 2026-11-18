@@ -12,7 +12,7 @@ case "$script" in
     *) exit 2 ;;
 esac
 
-[ ! -L "$lock" ] && [ -f "$lock" ]
+[ ! -L "$lock" ] && [ -f "$lock" ] || exit 1
 exec 9<"$lock"
 if flock -n -s -E 75 9; then
     if [ ! -e "$maintenance" ] && [ ! -L "$maintenance" ]; then

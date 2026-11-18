@@ -13,14 +13,14 @@ set_exception_handler(static function (Throwable $error): void {
     exit(1);
 });
 require getcwd() . '/config/bootstrap.php';
+require __DIR__ . '/qa-isolation.php';
+$base = qaBaseUrl(envValue('APP_PUBLIC_URL'), base64_decode($argv[5] ?? '', true) ?: '');
 $kernel = new App\Kernel('prod', false);
 $kernel->boot();
 $container = $kernel->getContainer();
 $db = $container->get('doctrine')->getConnection();
-if ($db->fetchOne('SELECT DATABASE()') !== 'soares_sae501_covoia') {
-    throw new RuntimeException('Mauvaise base');
-}
-$dir = getcwd() . '/var/production-qa-' . gmdate('Ymd-His') . '-' . bin2hex(random_bytes(4));
+assertQaDatabase($db, base64_decode($argv[6] ?? '', true) ?: '');
+$dir = getcwd() . '/var/isolated-qa-' . gmdate('Ymd-His') . '-' . bin2hex(random_bytes(4));
 if (!is_dir($dir)) {
     mkdir($dir, 0700, true);
 }
@@ -78,29 +78,24 @@ $buildServices = require __DIR__ . '/production-qa-services.php';
     'pushConfiguration' => $pushConfiguration,
     'notifications' => $notifications,
     'rides' => $rides,
+    'rideMails' => $rideMails,
     'profile' => $profile,
     'registration' => $registration,
     'reset' => $reset,
     'calendar' => $calendar,
 ] = $buildServices($container, envValue(...), $transportFactory, $dispatcher);
-$base = rtrim(envValue('APP_PUBLIC_URL'), '/');
 function http(string $session, string $path, ?array $fields = null): array
 {
     global $base, $dir;
-    $url = str_starts_with($path, 'https://') ? $path : $base . $path;
-    if (!str_starts_with($url, $base . '/')) {
-        throw new RuntimeException('Lien hors site');
-    }
+    $url = qaRequestUrl($base, str_starts_with($path, '/') ? $base . $path : $path);
     $curl = curl_init($url);
     curl_setopt_array($curl, [
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_FOLLOWLOCATION => true,
-        CURLOPT_MAXREDIRS => 5,
+        CURLOPT_FOLLOWLOCATION => false,
         CURLOPT_TIMEOUT => 30,
         CURLOPT_COOKIEFILE => $dir . '/' . $session . '.cookies',
         CURLOPT_COOKIEJAR => $dir . '/' . $session . '.cookies',
         CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
-        CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
     ]);
     if ($fields !== null) {
         curl_setopt($curl, CURLOPT_POST, true);
@@ -112,14 +107,23 @@ function http(string $session, string $path, ?array $fields = null): array
                 : http_build_query($fields),
         );
     }
-    $body = curl_exec($curl);
-    $status = curl_getinfo($curl, CURLINFO_HTTP_CODE);
-    $final = curl_getinfo($curl, CURLINFO_EFFECTIVE_URL);
-    curl_close($curl);
-    if ($body === false) {
-        throw new RuntimeException('Requête HTTPS échouée');
+    for ($redirects = 0; $redirects <= 5; ++$redirects) {
+        $body = curl_exec($curl);
+        if ($body === false) {
+            throw new RuntimeException('Requête HTTPS échouée');
+        }
+        $status = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+        $location = curl_getinfo($curl, CURLINFO_REDIRECT_URL);
+        if (!in_array($status, [301, 302, 303, 307, 308], true) || !$location) {
+            return ['body' => $body, 'status' => $status, 'url' => $url];
+        }
+        $url = qaRequestUrl($base, $location);
+        curl_setopt($curl, CURLOPT_URL, $url);
+        if (in_array($status, [301, 302, 303], true)) {
+            curl_setopt($curl, CURLOPT_HTTPGET, true);
+        }
     }
-    return ['body' => $body, 'status' => $status, 'url' => $final];
+    throw new RuntimeException('Trop de redirections HTTPS.');
 }
 function token(array $page, string $actionPart): string
 {
@@ -141,12 +145,12 @@ function submit(string $session, string $pagePath, string $action, array $fields
     $fields['_csrf_token'] = token($page, $action);
     return http($session, $action, $fields);
 }
-function mailLink(string $contains): string
+function mailPath(string $contains): string
 {
-    global $ledger;
+    global $base, $ledger;
     foreach (array_reverse($ledger['mails']) as $mail) {
         if (preg_match('~https://[^\s]+' . preg_quote($contains, '~') . '[^\s]*~u', $mail['text'], $match)) {
-            return $match[0];
+            return qaMailPath($base, $match[0]);
         }
     }
     throw new RuntimeException('Lien mail absent');
@@ -247,8 +251,7 @@ try {
             'Inscription stockée et non approuvée',
             $id > 0 && $db->fetchOne('SELECT approuve_le FROM utilisateur WHERE id=?', [$id]) === null,
         );
-        $link = mailLink('/validation/');
-        $path = substr($link, strlen($base));
+        $path = mailPath('/validation/');
         $page = http('owner', $path);
         check('Lien e-mail de confirmation HTTPS', $page['status'] === 200);
         $result = submit('owner', $path, $path, [
@@ -303,7 +306,8 @@ try {
                 ),
         );
         foreach (['/compte', '/calendrier', '/trajets', '/notifications'] as $path) {
-            check('Page enseignant ' . $path, http('owner', $path)['status'] === 200);
+            $page = http('owner', $path);
+            check('Page enseignant ' . $path, $page['status'] === 200 && $page['url'] === $base . $path);
         }
         submit('owner', '/compte', '/compte/compatibilite', [
             'attente_max_aller' => '30',
@@ -368,19 +372,19 @@ try {
             ['/admin', '/admin/utilisateurs', '/admin/trajets', '/admin/notifications', '/admin/configuration']
             as $path
         ) {
-            check('Page administration ' . $path, http('admin', $path)['status'] === 200);
+            $page = http('admin', $path);
+            check('Page administration ' . $path, $page['status'] === 200 && $page['url'] === $base . $path);
         }
         $r = http('owner', '/compte/modifier/profil', ['_csrf_token' => 'incorrect', 'first_name' => 'Interdit']);
         check('CSRF invalide refusé', $r['status'] === 403);
         submit('owner', '/compte', '/compte/modifier/profil', [
             'first_name' => 'Vérification',
             'last_name' => 'Production',
-            'ade_identifier' => 'QA-PRODUCTION',
-            'notifications_email' => '1',
+            'ade_identifier' => 'QA-PROFIL-MODIFIE',
         ]);
         check(
             'Profil persisté en base',
-            $db->fetchOne('SELECT ade_identifiant FROM utilisateur WHERE id=?', [$id]) === 'QA-PRODUCTION',
+            $db->fetchOne('SELECT ade_identifiant FROM utilisateur WHERE id=?', [$id]) === 'QA-PROFIL-MODIFIE',
         );
         $presencePage = http('owner', '/calendrier');
         preg_match('/data-csrf="([^"]+)"/', $presencePage['body'], $presenceToken);
@@ -550,6 +554,14 @@ try {
             (int) $db->fetchOne("SELECT COUNT(*) FROM reservation WHERE trajet_id=? AND statut='active'", [$trip]) ===
                 1 && $notifications->countUnread($id) > 0,
         );
+        check(
+            'Réservation : courriel inscrit dans la file',
+            (int) $db->fetchOne(
+                "SELECT COUNT(*) FROM ride_mail_outbox m JOIN notification n ON n.id=m.notification_id
+                 WHERE n.utilisateur_id=? AND n.type='reservation' AND m.etat='en_attente'",
+                [$id],
+            ) === 1,
+        );
         $rides->changeReservation($ledger['passenger'], $trip, true);
         check(
             'Réservation sans doublon',
@@ -596,13 +608,22 @@ try {
         check(
             'Annulation et information des participants',
             $db->fetchOne('SELECT statut FROM trajet WHERE id=?', [$trip]) === 'annule' &&
-                $notifications->countUnread($ledger['passenger']) > 0,
+                (int) $db->fetchOne(
+                    "SELECT COUNT(*) FROM notification WHERE utilisateur_id=? AND type='trajet_annule'",
+                    [$ledger['passenger']],
+                ) === 1,
         );
         submit('admin', '/admin/trajets/' . $trip, '/admin/trajets/' . $trip . '/supprimer');
         check('Suppression du trajet annulé', !$db->fetchOne('SELECT id FROM trajet WHERE id=?', [$trip]));
         check(
             'Aller-retour : retour conservé après annulation de l’aller',
             $db->fetchOne('SELECT statut FROM trajet WHERE id=?', [$roundTrip['id']]) === 'ouvert',
+        );
+        $smtpBeforeRideMails = $ledger['smtp_accepted'] ?? 0;
+        $sent = $rideMails->run()['sent'];
+        check(
+            'Courriels de covoiturage envoyés par le worker après commit',
+            $sent > 0 && ($ledger['smtp_accepted'] ?? 0) === $smtpBeforeRideMails + $sent,
         );
         submit('owner', '/notifications', '/notifications/tout-lire');
         check('Notifications marquées lues', $notifications->countUnread($id) === 0);
@@ -649,8 +670,7 @@ try {
         ]);
         check('Enregistrement des réglages', $settings->text('platform_name') === 'UniShare');
         check('Réinitialisation envoyée par SMTP', $reset->requestForEmail($recipient));
-        $link = mailLink('/reset-mot-de-passe/');
-        $path = substr($link, strlen($base));
+        $path = mailPath('/reset-mot-de-passe/');
         $newPassword = bin2hex(random_bytes(18));
         submit('reset', $path, $path, ['password' => $newPassword, 'password_confirmation' => $newPassword]);
         check(
@@ -680,8 +700,7 @@ try {
             ['id' => $id],
         );
         $profile->requestEmail($ledger['passenger'], $ledger['password'], $recipient);
-        $link = mailLink('/compte/confirmer-email/');
-        $path = substr($link, strlen($base));
+        $path = mailPath('/compte/confirmer-email/');
         check(
             'Ancienne adresse active avant confirmation',
             $db->fetchOne('SELECT email FROM utilisateur WHERE id=?', [$ledger['passenger']]) ===

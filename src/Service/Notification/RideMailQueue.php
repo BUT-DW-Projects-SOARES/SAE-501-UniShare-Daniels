@@ -5,7 +5,6 @@ namespace App\Service\Notification;
 use App\Security\User;
 use App\Service\Persistence\OrmStore;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Exception;
 use Doctrine\DBAL\Exception\RetryableException;
 use Psr\Log\LoggerInterface;
 
@@ -30,25 +29,6 @@ final class RideMailQueue
         private readonly UniShareMailer $mailer,
         private readonly ?LoggerInterface $logger = null,
     ) {}
-
-    /** @param list<int|null> $ids */
-    public function deliverCommitted(array $ids): void
-    {
-        $db = $this->orm->connection();
-        if ($db->isTransactionActive()) {
-            return;
-        }
-        foreach ($ids as $id) {
-            if ($id === null) {
-                continue;
-            }
-            try {
-                $this->deliver($db, $id);
-            } catch (Exception | RetryableException) {
-                $this->logger?->warning('Une tentative de courriel de covoiturage n’a pas pu être traitée.');
-            }
-        }
-    }
 
     public function run(): array
     {

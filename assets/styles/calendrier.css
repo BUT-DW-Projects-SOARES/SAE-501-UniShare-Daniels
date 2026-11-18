@@ -236,17 +236,17 @@
 .presence-cards {
     display: grid;
     gap: 12px;
+    container-type: inline-size;
 }
 .presence-card {
     min-width: 0;
     padding: 12px;
     border: 1px solid var(--line);
-    container-type: inline-size;
 }
 .presence-card.presence-self {
     border: 2px solid var(--blue);
     border-inline-start-width: 5px;
-    padding-inline: 8px 11px;
+    padding-inline: 9px 12px;
     background: var(--pale);
 }
 .presence-self-label {
@@ -506,7 +506,7 @@ label input {
 .presence-comparison .presence-wait {
     justify-content: flex-end;
 }
-@container (min-width: 500px) {
+@container (min-width: 528px) {
     .presence-axis {
         margin-inline-end: 190px;
     }

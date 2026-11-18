@@ -1681,7 +1681,11 @@ final class FinalizationFailureConnection extends Connection
                 AbstractException {};
             throw $this->convertExceptionDuringQuery($error, $sql, $params, $types);
         }
-        if ($this->beforeSmtpSettings !== null && $params === ['mail_host']) {
+        if (
+            $this->beforeSmtpSettings !== null &&
+            str_starts_with($sql, 'SELECT cle, valeur FROM parametre') &&
+            in_array('mail_host', $params, true)
+        ) {
             ($this->beforeSmtpSettings)();
             throw new class extends \RuntimeException implements Exception {};
         }

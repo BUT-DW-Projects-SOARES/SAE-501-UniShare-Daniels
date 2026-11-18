@@ -5,8 +5,19 @@ umask 077
 app="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 test "$(basename -- "$app")" = app-sae501-unishare
 command -v crontab >/dev/null
-activity_lock="$(dirname -- "$app")/.unishare-activity.lock"
-[ ! -L "$activity_lock" ] && { [ ! -e "$activity_lock" ] || [ -f "$activity_lock" ]; }
+vhost="$(dirname -- "$app")"
+publish_lock="$vhost/.unishare-publish.lock"
+[ ! -L "$publish_lock" ] && { [ ! -e "$publish_lock" ] || [ -f "$publish_lock" ]; } || exit 1
+# Réutiliser le descripteur transmis par la publication évite de reprendre son propre verrou.
+if [ ! /proc/self/fd/9 -ef "$publish_lock" ]; then
+    exec 9>>"$publish_lock"
+fi
+if ! flock -n -x 9; then
+    printf 'Une publication ou installation des tâches UniShare est déjà en cours.\n' >&2
+    exit 1
+fi
+activity_lock="$vhost/.unishare-activity.lock"
+[ ! -L "$activity_lock" ] && { [ ! -e "$activity_lock" ] || [ -f "$activity_lock" ]; } || exit 1
 touch -- "$activity_lock"
 chmod 644 "$activity_lock"
 touch "$app/var/push.log" "$app/var/ade-sync.log" "$app/var/token-finalization.log" "$app/var/ride-mails.log"

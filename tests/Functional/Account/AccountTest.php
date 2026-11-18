@@ -1370,7 +1370,7 @@ final class AccountTest extends WebTestCase
         }
     }
 
-    public function testEmailDeliveryCannotReplacePendingRequestAfterAPasswordChange(): void
+    public function testPasswordChangeRevokesBothStatesOfEmailChangeLinks(): void
     {
         self::createClient();
         $user = $this->account();
@@ -1380,9 +1380,6 @@ final class AccountTest extends WebTestCase
             $previousToken = $match[1];
         });
         $working->requestEmail($user->getId(), 'profil-secret-12345', 'previous@example.invalid');
-        $pending = $this->database->fetchAssociative('SELECT * FROM changement_email WHERE utilisateur_id = ?', [
-            $user->getId(),
-        ]);
         $deliveredToken = '';
         $concurrent = $this->emailProfile(function (Email $mail) use ($working, $user, &$deliveredToken): void {
             preg_match('~/compte/confirmer-email/([a-f0-9]{64})~', $mail->getTextBody(), $match);
@@ -1395,17 +1392,20 @@ final class AccountTest extends WebTestCase
         } catch (\DomainException $error) {
             self::assertStringContainsString('a changé', $error->getMessage());
         }
-        self::assertSame(
-            $pending,
-            $this->database->fetchAssociative('SELECT * FROM changement_email WHERE utilisateur_id = ?', [
-                $user->getId(),
-            ]),
-        );
+        foreach (['changement_email', 'changement_email_envoi'] as $table) {
+            self::assertFalse(
+                $this->database->fetchOne('SELECT utilisateur_id FROM ' . $table . ' WHERE utilisateur_id = ?', [
+                    $user->getId(),
+                ]),
+                $table,
+            );
+        }
         self::assertNotSame('', $deliveredToken);
+        self::assertNotSame('', $previousToken);
         self::assertFalse($working->confirmEmail($user->getId(), $deliveredToken));
-        self::assertTrue($working->confirmEmail($user->getId(), $previousToken));
+        self::assertFalse($working->confirmEmail($user->getId(), $previousToken));
         self::assertSame(
-            'previous@example.invalid',
+            $user->getUserIdentifier(),
             $this->database->fetchOne('SELECT email FROM utilisateur WHERE id = ?', [$user->getId()]),
         );
     }

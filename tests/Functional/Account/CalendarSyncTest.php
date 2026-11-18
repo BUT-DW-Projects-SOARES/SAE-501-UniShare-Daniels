@@ -50,7 +50,20 @@ final class CalendarSyncTest extends TestCase
                 $location = $index === 0 ? 'A2TP99_GEII' : 'IUT Haguenau';
                 $contents .= "BEGIN:VEVENT\r\nUID:course-$index\r\nDTSTART:{$date}T070000Z\r\nDTEND:{$date}T080000Z\r\nLOCATION:$location\r\nEND:VEVENT\r\n";
             }
-            $responses = [$contents . "END:VCALE\r\n NDAR\r\n", $contents, 'invalid calendar'];
+            $invalidDates =
+                "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//UniShare//Test//FR\r\nBEGIN:VEVENT\r\nUID:invalid-date\r\n" .
+                "DTSTART:20261131T080000Z\r\nDTEND:20261131T090000Z\r\nLOCATION:Haguenau\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+            $eventHeader = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//UniShare//Test//FR\r\nBEGIN:VEVENT\r\n";
+            $eventFooter = "LOCATION:Haguenau\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+            $responses = [
+                $contents . "END:VCALE\r\n NDAR\r\n",
+                $contents,
+                'invalid calendar',
+                "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n",
+                $invalidDates,
+                $eventHeader . "DTSTART:{$date}T080000Z\r\nDTEND:{$date}T090000Z\r\n" . $eventFooter,
+                $eventHeader . "UID:reversed\r\nDTSTART:{$date}T080000Z\r\nDTEND:{$date}T070000Z\r\n" . $eventFooter,
+            ];
             $calls = 0;
             $http = new MockHttpClient(static function (string $method, string $url, array $options) use (
                 &$responses,
@@ -73,7 +86,10 @@ final class CalendarSyncTest extends TestCase
             self::assertSame('reussi', $success['statut_sync']);
             self::assertNotNull($success['derniere_reussite_le']);
             self::assertSame('https://adecons.unistra.fr/export?projectId=1', $import->link($user->getId()));
-            foreach (['Truncated', 'Invalid'] as $status) {
+            foreach (
+                ['Truncated', 'Invalid', 'Missing metadata', 'Impossible dates', 'Missing UID', 'Reversed times']
+                as $status
+            ) {
                 try {
                     $import->sync($user->getId(), 'https://adecons.unistra.fr/export?projectId=1');
                     self::fail($status . ' iCal must fail.');
@@ -91,7 +107,7 @@ final class CalendarSyncTest extends TestCase
                 $import->sync($user->getId(), 'https://example.invalid/export');
                 self::fail('Foreign host must be refused.');
             } catch (\DomainException) {
-                self::assertSame(3, $calls);
+                self::assertSame(7, $calls);
             }
         } finally {
             if ($db->isTransactionActive()) {

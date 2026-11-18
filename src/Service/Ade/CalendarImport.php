@@ -9,8 +9,10 @@ use Doctrine\DBAL\Exception\ConnectionLost;
 use App\Service\Admin\AdminSettings;
 use App\Service\Persistence\OrmStore;
 use Sabre\VObject\Component\VCalendar;
+use Sabre\VObject\Component\VEvent;
 use Sabre\VObject\DateTimeParser;
 use Sabre\VObject\InvalidDataException;
+use Sabre\VObject\Property\ICalendar\DateTime as CalendarDate;
 use Sabre\VObject\Property\ICalendar\Period;
 use Sabre\VObject\Reader;
 use Sabre\VObject\Recur\MaxInstancesExceededException;
@@ -249,19 +251,50 @@ final class CalendarImport
         $start = $start->setTimezone($timezone);
         $end = $end->setTimezone($timezone);
         $expansionStart = $start;
-        // Sabre peut accepter une fin de fichier sans END:VCALENDAR.
+        // Sabre accepte une fermeture absente ou ignore le contenu après la première fermeture.
         $contents = preg_replace('/\r?\n[ \t]/', '', $contents);
-        if (!preg_match('/\nEND:VCALENDAR[ \t\r\n]*\z/i', $contents)) {
+        if (
+            !preg_match('/\nEND:VCALENDAR[ \t\r\n]*\z/i', $contents) ||
+            preg_match_all('/^END:VCALENDAR[ \t\r]*$/im', $contents) !== 1
+        ) {
             throw new \UnexpectedValueException();
         }
         $calendar = Reader::read($contents);
-        if (!($calendar instanceof VCalendar)) {
+        if (
+            !($calendar instanceof VCalendar) ||
+            count($calendar->select('VERSION')) !== 1 ||
+            (string) $calendar->VERSION !== '2.0' ||
+            count($calendar->select('PRODID')) !== 1 ||
+            trim((string) $calendar->PRODID) === ''
+        ) {
             throw new \UnexpectedValueException();
         }
 
+        $roomAliases = array_filter(
+            array_map(self::normalizeRoom(...), [...self::HAGUENAU_ROOM_ALIASES, ...$additionalRoomAliases]),
+            static fn(string $alias): bool => $alias !== '',
+        );
         foreach ($calendar->select('VEVENT') as $event) {
+            if (count($event->select('UID')) !== 1 || trim((string) $event->UID) === '') {
+                throw new InvalidDataException('Identifiant iCal manquant, vide ou répété');
+            }
+            self::validateEventDates($event);
             if (strtoupper((string) ($event->{'RECURRENCE-ID'}['RANGE'] ?? '')) === 'THISANDFUTURE') {
                 throw new InvalidDataException('Unsupported recurrence range THISANDFUTURE');
+            }
+            if (self::isCancelled($event)) {
+                if (!isset($event->DTSTART)) {
+                    if (!isset($event->{'RECURRENCE-ID'})) {
+                        $calendar->remove($event);
+                        continue;
+                    }
+                    // Sabre a besoin d'un début pour supprimer cette occurrence.
+                    $cancelledStart = clone $event->{'RECURRENCE-ID'};
+                    $cancelledStart->name = 'DTSTART';
+                    $event->add($cancelledStart);
+                }
+            } elseif (self::isHaguenauLocation((string) $event->LOCATION, $roomAliases)) {
+                self::validateCourseTimes($event, $timezone);
             }
             if (isset($event->DTSTART, $event->DURATION) && !isset($event->DTEND)) {
                 $from = $event->DTSTART->getDateTime($timezone);
@@ -281,17 +314,13 @@ final class CalendarImport
             }
         }
 
-        $roomAliases = array_filter(
-            array_map(self::normalizeRoom(...), [...self::HAGUENAU_ROOM_ALIASES, ...$additionalRoomAliases]),
-            static fn(string $alias): bool => $alias !== '',
-        );
-        self::normalizeExplicitDates($calendar, $timezone, $utc);
+        self::normalizeExplicitDates($calendar, $timezone, $utc, $roomAliases);
         $rows = [];
         foreach ($calendar->expand($expansionStart, $end, $timezone)->select('VEVENT') as $event) {
             if (
                 !isset($event->UID, $event->DTSTART) ||
                 (!isset($event->DTEND) && !isset($event->DURATION)) ||
-                strtoupper((string) $event->STATUS) === 'CANCELLED' ||
+                self::isCancelled($event) ||
                 !$event->DTSTART->hasTime() ||
                 !self::isHaguenauLocation((string) $event->LOCATION, $roomAliases)
             ) {
@@ -332,8 +361,91 @@ final class CalendarImport
         return array_values($rows);
     }
 
-    private static function normalizeExplicitDates(VCalendar $calendar, DateTimeZone $timezone, DateTimeZone $utc): void
+    private static function validateEventDates(VEvent $event): void
     {
+        foreach (['DTSTART', 'DTEND', 'RECURRENCE-ID', 'EXDATE', 'RDATE'] as $name) {
+            foreach ($event->select($name) as $property) {
+                foreach ($property->getParts() as $value) {
+                    if ($property instanceof Period) {
+                        [$start, $end] = self::periodParts($value);
+                        self::validateCivilDate($start);
+                        if (!preg_match('/^[+-]?P/', $end)) {
+                            self::validateCivilDate($end);
+                        }
+                        continue;
+                    }
+                    self::validateCivilDate($value);
+                    if ($property instanceof CalendarDate && $property->hasTime() !== str_contains($value, 'T')) {
+                        throw new InvalidDataException('Type de date iCal incohérent');
+                    }
+                }
+            }
+        }
+        foreach ($event->select('RRULE') as $rule) {
+            $parts = $rule->getParts();
+            if (isset($parts['UNTIL'])) {
+                self::validateCivilDate($parts['UNTIL']);
+            }
+        }
+    }
+
+    private static function validateCivilDate(mixed $value): void
+    {
+        // Vérifier le jour civil avant que PHP normalise les dates impossibles.
+        if (
+            !is_string($value) ||
+            !preg_match('/\A(\d{4})(\d{2})(\d{2})(?:T(?:[01]\d|2[0-3])[0-5]\d[0-5]\dZ?)?\z/', $value, $date) ||
+            !checkdate((int) $date[2], (int) $date[3], (int) $date[1])
+        ) {
+            throw new InvalidDataException('Date iCal invalide');
+        }
+    }
+
+    private static function isCancelled(VEvent $event): bool
+    {
+        return strtoupper((string) $event->STATUS) === 'CANCELLED';
+    }
+
+    private static function validateCourseTimes(VEvent $event, DateTimeZone $timezone): void
+    {
+        $start = $event->DTSTART;
+        $end = $event->DTEND;
+        $duration = $event->DURATION;
+        if (
+            !($start instanceof CalendarDate) ||
+            count($event->select('DTSTART')) !== 1 ||
+            count($start->getParts()) !== 1 ||
+            count($event->select('DTEND')) > 1 ||
+            count($event->select('DURATION')) > 1 ||
+            ($end !== null && $duration !== null)
+        ) {
+            throw new InvalidDataException('Bornes du cours iCal incohérentes');
+        }
+        $from = $start->getDateTime($timezone);
+        if (
+            $end !== null &&
+            (!($end instanceof CalendarDate) ||
+                count($end->getParts()) !== 1 ||
+                $start->hasTime() !== $end->hasTime() ||
+                $end->getDateTime($timezone) <= $from)
+        ) {
+            throw new InvalidDataException('Fin du cours iCal incompatible avec son début');
+        }
+        if (
+            $duration !== null &&
+            ((!$start->hasTime() && !preg_match('/^\+?P\d+[DW]$/D', (string) $duration)) ||
+                $from->add($duration->getDateInterval()) <= $from)
+        ) {
+            throw new InvalidDataException('Durée du cours iCal incohérente');
+        }
+    }
+
+    private static function normalizeExplicitDates(
+        VCalendar $calendar,
+        DateTimeZone $timezone,
+        DateTimeZone $utc,
+        array $roomAliases,
+    ): void {
         $masters = $overrides = [];
         foreach ($calendar->select('VEVENT') as $event) {
             $uid = (string) $event->UID;
@@ -346,6 +458,8 @@ final class CalendarImport
         }
         foreach ($masters as $event) {
             $masterStart = $event->DTSTART->getDateTime($timezone);
+            $checkPeriods =
+                !self::isCancelled($event) && self::isHaguenauLocation((string) $event->LOCATION, $roomAliases);
             $seconds = isset($event->DTEND)
                 ? $event->DTEND->getDateTime($timezone)->getTimestamp() - $masterStart->getTimestamp()
                 : 0;
@@ -365,6 +479,9 @@ final class CalendarImport
                         : $timezone;
                     foreach ($explicit->getParts() as $part) {
                         [$from, $until] = self::readPeriod($part, $zone);
+                        if ($checkPeriods && $until <= $from) {
+                            throw new InvalidDataException('Fin de la période iCal incompatible avec son début');
+                        }
                         $instances[$from->getTimestamp()] = [$from, $until];
                     }
                     continue;
@@ -405,14 +522,20 @@ final class CalendarImport
         }
     }
 
-    /** @return array{DateTimeImmutable, DateTimeImmutable} */
-    private static function readPeriod(string $period, DateTimeZone $zone): array
+    /** @return array{string, string} */
+    private static function periodParts(string $period): array
     {
         $parts = explode('/', $period, 2);
         if (count($parts) !== 2) {
             throw new InvalidDataException('Malformed RDATE period');
         }
-        [$start, $end] = $parts;
+        return $parts;
+    }
+
+    /** @return array{DateTimeImmutable, DateTimeImmutable} */
+    private static function readPeriod(string $period, DateTimeZone $zone): array
+    {
+        [$start, $end] = self::periodParts($period);
         $from = DateTimeParser::parseDateTime($start, $zone);
         $until = preg_match('/^[+-]?P/', $end)
             ? $from->add(DateTimeParser::parseDuration($end))

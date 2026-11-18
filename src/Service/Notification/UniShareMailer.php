@@ -57,7 +57,7 @@ final class UniShareMailer
 
     public function transport(): string
     {
-        return (string) parse_url($this->settings?->mailerDsn() ?? $this->dsn, PHP_URL_SCHEME);
+        return $this->settings?->mailerScheme() ?? (string) parse_url($this->dsn, PHP_URL_SCHEME);
     }
 
     public function link(string $route, array $arguments): string

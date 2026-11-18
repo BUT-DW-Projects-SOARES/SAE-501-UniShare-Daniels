@@ -11,6 +11,14 @@ final class AdminSettings
 {
     public const ADE_ROOM_ALIASES = 'ade_haguenau_room_aliases';
 
+    private const SMTP_SETTINGS = [
+        'mail_host',
+        'mail_port',
+        'mail_user',
+        'mail_password_encrypted',
+        'mail_password_relay',
+    ];
+
     private const DEFAULTS = [
         'platform_name' => 'UniShare',
         'password_min_length' => '12',
@@ -51,27 +59,35 @@ final class AdminSettings
     /** @return array<string, string|bool> */
     public function values(): array
     {
-        $parts = parse_url($this->defaultDsn) ?: [];
+        $default = $this->defaultRelay();
+        $smtp = $this->smtpSettings();
+        $relay = $this->smtpRelay($smtp, $default);
         $defaults = self::DEFAULTS + [
             'mail_from' => $this->defaultSender,
-            'mail_host' => $parts['host'] ?? '',
-            'mail_port' => (string) ($parts['port'] ?? (($parts['scheme'] ?? '') === 'smtps' ? 465 : 587)),
-            'mail_user' => rawurldecode($parts['user'] ?? ''),
+            'mail_host' => $default['host'],
+            'mail_port' => (string) $default['port'],
+            'mail_user' => $default['user'],
         ];
         $values = [];
-        foreach ($defaults as $key => $default) {
-            $values[$key] = $this->text($key, $default);
+        foreach ($defaults as $key => $fallback) {
+            $values[$key] = in_array($key, self::SMTP_SETTINGS, true)
+                ? $smtp[$key] ?? $fallback
+                : $this->text($key, $fallback);
         }
         $values['mail_password'] = '';
-        $values['smtp_configured'] = $this->text('mail_password_encrypted') !== '' || isset($parts['pass']);
+        $values['smtp_configured'] =
+            ($smtp['mail_host'] ?? '') === ''
+                ? $default['password'] !== ''
+                : $relay['user'] !== '' && $this->hasSmtpPassword($smtp, $relay, $default);
 
         return $values;
     }
 
     /** @param array<string, string> $values */
-    public function save(array $values): void
+    public function save(#[\SensitiveParameter] array $values): void
     {
         $validated = [];
+        $password = '';
         foreach ($values as $name => $value) {
             $value = $name === 'mail_password' ? $value : trim($value);
             if (strlen($value) > 255 || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', $value)) {
@@ -88,7 +104,7 @@ final class AdminSettings
                 'mail_host' => $value === '' ||
                     preg_match('/^[a-zA-Z0-9](?:[a-zA-Z0-9.-]{0,251}[a-zA-Z0-9])?$/D', $value) === 1,
                 'mail_port' => ctype_digit($value) && (int) $value >= 1 && (int) $value <= 65535,
-                'mail_user' => strlen($value) <= 180 && !preg_match('/[\r\n]/', $value),
+                'mail_user' => $value !== '0' && strlen($value) <= 180 && !preg_match('/[\r\n]/', $value),
                 'mail_password' => strlen($value) <= 128,
                 'mail_accueil', 'mail_signature' => !preg_match('/[\r\n]/', $value),
                 'mail_couleur' => preg_match('/^#[a-f0-9]{6}$/iD', $value) === 1 && $this->whiteContrast($value) >= 4.5,
@@ -102,14 +118,15 @@ final class AdminSettings
                 throw new AdminOperationException('Le réglage ' . $name . ' est invalide.');
             }
             if ($name === 'mail_password') {
-                if ($value !== '') {
-                    $validated['mail_password_encrypted'] = $this->encrypt($value);
-                }
+                $password = $value;
             } else {
                 $validated[$name] = $value;
             }
         }
-        $this->orm->transactional(function (Connection $db) use ($validated): void {
+        $this->orm->transactionalWithRetry(function (Connection $db) use ($validated, $password, $values): void {
+            if (array_intersect_key($values, array_flip(['mail_host', 'mail_port', 'mail_user', 'mail_password']))) {
+                $validated += $this->smtpCredentialChanges($validated, $password);
+            }
             foreach ($validated as $name => $value) {
                 $this->orm->save('parametre', ['cle' => $name], ['valeur' => $value]);
             }
@@ -118,26 +135,162 @@ final class AdminSettings
 
     public function mailerDsn(): string
     {
-        $host = $this->text('mail_host');
-        if ($host === '') {
-            return $this->defaultDsn;
+        return $this->mailOverrideDsn() ?? $this->defaultDsn;
+    }
+
+    public function mailerScheme(): string
+    {
+        $smtp = $this->smtpSettings();
+        $default = $this->defaultRelay();
+
+        return ($smtp['mail_host'] ?? '') === '' ? $default['scheme'] : $this->smtpRelay($smtp, $default)['scheme'];
+    }
+
+    public function mailOverrideDsn(): ?string
+    {
+        $smtp = $this->smtpSettings();
+        if (($smtp['mail_host'] ?? '') === '') {
+            return null;
         }
+
+        $default = $this->defaultRelay();
+        $relay = $this->smtpRelay($smtp, $default);
+        $options = $default['options'];
+        if (strcasecmp($relay['host'], $default['host']) !== 0 || $relay['port'] !== $default['port']) {
+            unset($options['peer_fingerprint'], $options['verify_peer']);
+        }
+        $credentials = '';
+        if ($relay['user'] !== '') {
+            if (!$this->hasSmtpPassword($smtp, $relay, $default)) {
+                throw new AdminOperationException('Renseignez le mot de passe du relais SMTP configuré.');
+            }
+            $password = $this->hasStoredSmtpPassword($smtp, $relay)
+                ? $this->decrypt($smtp['mail_password_encrypted'])
+                : $default['password'];
+            $credentials = rawurlencode($relay['user']) . ':' . rawurlencode($password) . '@';
+            if ($relay['scheme'] === 'smtp') {
+                $options['auto_tls'] = 'true';
+                $options['require_tls'] = 'true';
+            }
+        }
+
+        $query = $options === [] ? '' : '?' . http_build_query($options, '', '&', PHP_QUERY_RFC3986);
+
+        return $relay['scheme'] . '://' . $credentials . $relay['host'] . ':' . $relay['port'] . $query;
+    }
+
+    private function smtpSettings(bool $lock = false): array
+    {
+        return $this->orm
+            ->connection()
+            ->fetchAllKeyValue(
+                'SELECT cle, valeur FROM parametre WHERE cle IN (?, ?, ?, ?, ?) ORDER BY cle' .
+                    ($lock ? ' FOR UPDATE' : ''),
+                self::SMTP_SETTINGS,
+            );
+    }
+
+    private function defaultRelay(): array
+    {
         $parts = parse_url($this->defaultDsn) ?: [];
-        $smtp = in_array($parts['scheme'] ?? '', ['smtp', 'smtps'], true);
-        $defaultScheme = $smtp ? $parts['scheme'] : 'smtp';
-        $defaultPort = $parts['port'] ?? ($defaultScheme === 'smtps' ? 465 : 587);
-        $port = $this->integer('mail_port', $defaultPort);
-        $user = $this->text('mail_user', rawurldecode($parts['user'] ?? ''));
-        $encrypted = $this->text('mail_password_encrypted');
-        $password = $encrypted !== '' ? $this->decrypt($encrypted) : rawurldecode($parts['pass'] ?? '');
+        $scheme = $parts['scheme'] ?? '';
+        $smtp = in_array($scheme, ['smtp', 'smtps'], true);
+        parse_str($parts['query'] ?? '', $options);
+        $autoTls = ($options['auto_tls'] ?? '') === '' || filter_var($options['auto_tls'], FILTER_VALIDATE_BOOLEAN);
+        $implicitTls =
+            $scheme === 'smtps' ||
+            ($scheme === 'smtp' &&
+                $autoTls &&
+                defined('OPENSSL_VERSION_NUMBER') &&
+                ($parts['host'] ?? '') !== 'localhost');
 
-        $credentials =
-            $user === '' ? '' : rawurlencode($user) . ($password === '' ? '' : ':' . rawurlencode($password)) . '@';
-        // Enregistrer le même serveur ne doit pas supprimer sa politique TLS.
-        $scheme = $port === $defaultPort ? $defaultScheme : ($port === 465 ? 'smtps' : 'smtp');
-        $options = $smtp && isset($parts['query']) ? '?' . $parts['query'] : '';
+        return [
+            'scheme' => $scheme,
+            'host' => $parts['host'] ?? '',
+            'port' => $parts['port'] ?? 0 ?: ($smtp ? ($implicitTls ? 465 : 25) : 587),
+            'user' => rawurldecode($parts['user'] ?? ''),
+            'password' => $smtp ? rawurldecode($parts['pass'] ?? '') : '',
+            'options' => $smtp ? $options : [],
+        ];
+    }
 
-        return $scheme . '://' . $credentials . $host . ':' . $port . $options;
+    private function smtpRelay(array $smtp, array $default): array
+    {
+        $port = isset($smtp['mail_port']) ? (int) $smtp['mail_port'] : $default['port'];
+        $scheme = in_array($default['scheme'], ['smtp', 'smtps'], true) ? $default['scheme'] : 'smtp';
+
+        return [
+            'scheme' => $port === $default['port'] ? $scheme : ($port === 465 ? 'smtps' : 'smtp'),
+            'host' => $smtp['mail_host'] ?? '',
+            'port' => $port,
+            'user' => $smtp['mail_user'] ?? $default['user'],
+        ];
+    }
+
+    private function relayIdentity(array $relay): string
+    {
+        return hash('sha256', serialize([strtolower($relay['host']), $relay['port'], $relay['user']]));
+    }
+
+    private function hasStoredSmtpPassword(array $smtp, array $relay): bool
+    {
+        if (($smtp['mail_password_encrypted'] ?? '') === '') {
+            return false;
+        }
+
+        $binding = $smtp['mail_password_relay'] ?? $this->legacyRelayIdentity($smtp);
+
+        return $binding === $this->relayIdentity($relay);
+    }
+
+    private function legacyRelayIdentity(array $smtp): ?string
+    {
+        // L'ancien formulaire enregistrait le serveur, le port et l'identifiant ensemble.
+        if (!isset($smtp['mail_host'], $smtp['mail_port'], $smtp['mail_user'])) {
+            return null;
+        }
+
+        return $this->relayIdentity([
+            'host' => $smtp['mail_host'],
+            'port' => (int) $smtp['mail_port'],
+            'user' => $smtp['mail_user'],
+        ]);
+    }
+
+    private function hasSmtpPassword(array $smtp, array $relay, array $default): bool
+    {
+        return $this->hasStoredSmtpPassword($smtp, $relay) ||
+            ($default['password'] !== '' && $this->relayIdentity($relay) === $this->relayIdentity($default));
+    }
+
+    private function smtpCredentialChanges(array $changes, #[\SensitiveParameter] string $password): array
+    {
+        $smtp = $this->smtpSettings(lock: true);
+        $default = $this->defaultRelay();
+        $binding = [];
+        if (($smtp['mail_password_encrypted'] ?? '') !== '' && !isset($smtp['mail_password_relay'])) {
+            $legacy = $this->legacyRelayIdentity($smtp);
+            if ($legacy !== null) {
+                $binding['mail_password_relay'] = $legacy;
+            }
+        }
+        $next = $this->smtpRelay($changes + $smtp, $default);
+        if ($next['host'] === '' || $next['user'] === '') {
+            return $binding;
+        }
+        if ($password !== '') {
+            return [
+                'mail_password_encrypted' => $this->encrypt($password),
+                'mail_password_relay' => $this->relayIdentity($next),
+            ];
+        }
+        if (!$this->hasSmtpPassword($binding + $smtp, $next, $default)) {
+            throw new AdminOperationException(
+                'Renseignez le mot de passe SMTP pour ce serveur, ce port et cet identifiant.',
+            );
+        }
+
+        return $binding;
     }
 
     public function projectId(): string

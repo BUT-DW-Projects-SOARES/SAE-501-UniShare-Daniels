@@ -45,10 +45,12 @@ final class UniShareSmtpTransportFactory extends AbstractTransportFactory
         }
         $stream->setStreamOptions($streamOptions);
 
-        if ($user = $dsn->getUser()) {
+        $user = $dsn->getUser();
+        if ($user !== null && $user !== '') {
             $transport->setUsername($user);
         }
-        if ($password = $dsn->getPassword()) {
+        $password = $dsn->getPassword();
+        if ($password !== null && $password !== '') {
             $transport->setPassword($password);
         }
         if (($localDomain = $dsn->getOption('local_domain')) !== null) {

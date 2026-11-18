@@ -92,6 +92,12 @@ body[data-theme='sombre'] .presence-span {
     stroke: var(--blue);
     stroke-width: 1px;
 }
+body[data-theme='sombre'] .presence-course {
+    fill: var(--blue);
+}
+body[data-theme='sombre'] .presence-course-key {
+    background: var(--blue);
+}
 body {
     scrollbar-color: var(--blue) var(--canvas);
     scrollbar-width: thin;

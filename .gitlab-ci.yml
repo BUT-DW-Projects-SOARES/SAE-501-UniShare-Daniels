@@ -110,35 +110,40 @@ deploy:
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PROJECT_ID == "61343"'
 
-production:qa:
+qa:isolated:
   extends: .plesk
   needs: [deploy]
+  resource_group: plesk-unishare-qa
   environment:
-    name: production
+    name: qa
     action: verify
   script:
     - |
       set -eu
       target="$PLESK_USER@$PLESK_HOST"
-      test "${UNISHARE_PROD_QA_RESET:-}" = "keep-demo"
-      qa_email="$(printf '%s' "${UNISHARE_PROD_QA_EMAIL:?Adresse de test requise}" | base64 -w0)"
-      qa_ade="$(printf '%s' "${UNISHARE_PROD_QA_ADE_URL:?Lien ADE de test requis}" | base64 -w0)"
-      $RSYNC_RSH "$target" "bash -s -- '$REMOTE_APP' '$CI_COMMIT_SHA' '$qa_email' '$qa_ade'" <<'REMOTE'
+      test "${UNISHARE_QA_RESET:-}" = "keep-demo"
+      qa_dir="$(printf '%s' "${UNISHARE_QA_APP_DIR:?Répertoire QA requis}" | base64 -w0)"
+      qa_email="$(printf '%s' "${UNISHARE_QA_EMAIL:?Adresse de test requise}" | base64 -w0)"
+      qa_ade="$(printf '%s' "${UNISHARE_QA_ADE_URL:?Lien ADE de test requis}" | base64 -w0)"
+      qa_url="$(printf '%s' "${UNISHARE_QA_PUBLIC_URL:?URL QA requise}" | base64 -w0)"
+      qa_db="$(printf '%s' "${UNISHARE_QA_DATABASE:?Base QA requise}" | base64 -w0)"
+      $RSYNC_RSH "$target" "bash -s -- '$REMOTE_APP' '$CI_COMMIT_SHA' '$qa_dir' '$qa_email' '$qa_ade' '$qa_url' '$qa_db'" <<'REMOTE'
       set -eu
-      cd "$1"
-      export PATH="$(dirname -- "$PWD")/.phpenv/shims:/usr/local/bin:/usr/bin:/bin"
-      test ! -L ../.unishare-publish.lock
-      exec 9>>../.unishare-publish.lock
+      umask 077
+      live="$(realpath -m -- "$1")"
+      qa="$(printf '%s' "$3" | base64 -d)"
+      cd -- "$qa"
+      resolved="$(pwd -P)"
+      if [[ "$qa" != "$resolved" || "${qa##*/}" != app-sae501-unishare-qa || "$qa/" == "$live/"* || "$live/" == "$qa/"* ]]; then
+        echo 'Répertoire QA indépendant requis.' >&2
+        exit 1
+      fi
+      export PATH="$(dirname -- "$live")/.phpenv/shims:/usr/local/bin:/usr/bin:/bin"
+      test ! -L .unishare-qa.lock
+      exec 9>>.unishare-qa.lock
       flock -n 9
-      test ! -e ../.unishare-maintenance && test ! -L ../.unishare-maintenance
-      for backup in ../.unishare-rollback.*; do
-        if [ -e "$backup" ] || [ -L "$backup" ]; then
-          echo 'Une restauration UniShare est encore en attente.' >&2
-          exit 1
-        fi
-      done
       test "$(cat .deployed-sha)" = "$2"
-      APP_ENV=prod APP_DEBUG=0 php deploy/test-production.php all "$3" reset-keep-demo "$4"
+      APP_ENV=prod APP_DEBUG=0 php deploy/test-production.php all "$4" reset-keep-demo "$5" "$6" "$7"
       REMOTE
   rules:
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PROJECT_ID == "61343" && $UNISHARE_PROD_QA == "1"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PROJECT_ID == "61343" && $UNISHARE_QA == "1"'

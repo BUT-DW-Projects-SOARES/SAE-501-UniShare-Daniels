@@ -9,24 +9,18 @@ use App\Service\Persistence\OrmStore;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Exception\RetryableException;
 use App\Service\Notification\NotificationService;
-use App\Service\Notification\RideMailQueue;
-use App\Service\Notification\UniShareMailer;
 
 /** Verrouille trajets et utilisateurs pour protéger les places et les engagements par sens. */
 final class RideService
 {
     private readonly Connection $database;
-    private readonly RideMailQueue $rideMail;
 
     public function __construct(
         private readonly OrmStore $orm,
         private readonly NotificationService $notifications,
-        UniShareMailer $mailer,
         private readonly ?\Closure $clock = null,
-        ?RideMailQueue $rideMail = null,
     ) {
         $this->database = $orm->connection();
-        $this->rideMail = $rideMail ?? new RideMailQueue($orm, $mailer);
     }
 
     /** @return array<int, array<string, mixed>> Présences indexées par compte, avec horaires en minutes locales. */
@@ -350,13 +344,13 @@ final class RideService
         }
         $participants = [$driver, $userId];
         sort($participants);
-        $result = $this->transactional(function (Connection $db) use (
+        return $this->transactional(function (Connection $db) use (
             $userId,
             $tripId,
             $join,
             $driver,
             $participants,
-        ): ?array {
+        ): bool {
             foreach ($participants as $participant) {
                 if ($participant === $userId) {
                     $this->lockUser($userId);
@@ -374,7 +368,7 @@ final class RideService
             }
             $reservation = $this->orm->one('reservation', ['trajet_id' => $tripId, 'passager_id' => $userId]);
             if (($reservation && $reservation['statut'] === 'active') === $join) {
-                return null;
+                return false;
             }
             if ($join) {
                 if (
@@ -420,14 +414,14 @@ final class RideService
                 $trip['date_locale'],
                 substr($trip['heure_depart'], 0, 5),
             );
-            $driverMail = $this->notifications->publish(
+            $this->notifications->publish(
                 (int) $trip['conducteur_id'],
                 $join ? 'reservation' : 'reservation_annulee',
                 $message,
                 $userId,
                 sendEmail: true,
             );
-            $passengerMail = $this->notifications->publish(
+            $this->notifications->publish(
                 $userId,
                 $join ? 'reservation' : 'reservation_annulee',
                 $message,
@@ -436,14 +430,8 @@ final class RideService
                 sitePrefix: $join ? 'Votre place est réservée. ' : 'Votre réservation a été annulée. ',
             );
 
-            return [$driverMail, $passengerMail];
+            return true;
         });
-        if ($result === null) {
-            return false;
-        }
-        $this->rideMail->deliverCommitted($result);
-
-        return true;
     }
 
     public function cancel(int $userId, int $tripId): bool
@@ -456,7 +444,7 @@ final class RideService
             throw new \DomainException('Seul le conducteur peut annuler ce trajet.');
         }
         $participants = self::participantIds($this->database, $tripId, $userId);
-        $result = $this->transactional(function (Connection $db) use ($userId, $tripId, $participants): ?array {
+        return $this->transactional(function (Connection $db) use ($userId, $tripId, $participants): bool {
             foreach ($participants as $participant) {
                 if ($participant === $userId) {
                     $this->lockUser($userId);
@@ -469,7 +457,7 @@ final class RideService
                 throw new \DomainException('Seul le conducteur peut annuler ce trajet.');
             }
             if ($trip['statut'] === 'annule') {
-                return null;
+                return false;
             }
             $this->ensureFuture($trip['date_locale'], $trip['heure_depart']);
             $recipients = self::participantIds($db, $tripId, $userId, true);
@@ -491,25 +479,12 @@ final class RideService
                 $trip['date_locale'],
                 substr($trip['heure_depart'], 0, 5),
             );
-            $emails = [];
             foreach ($recipients as $recipient) {
-                $emails[] = $this->notifications->publish(
-                    $recipient,
-                    'trajet_annule',
-                    $message,
-                    $userId,
-                    sendEmail: true,
-                );
+                $this->notifications->publish($recipient, 'trajet_annule', $message, $userId, sendEmail: true);
             }
 
-            return $emails;
+            return true;
         });
-        if ($result === null) {
-            return false;
-        }
-        $this->rideMail->deliverCommitted($result);
-
-        return true;
     }
 
     /** @return list<int> */

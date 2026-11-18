@@ -3,8 +3,6 @@
 namespace App\Service\Admin;
 
 use App\Service\Notification\NotificationService;
-use App\Service\Notification\RideMailQueue;
-use App\Service\Notification\UniShareMailer;
 use Doctrine\DBAL\Connection;
 use App\Service\Persistence\OrmStore;
 
@@ -14,16 +12,10 @@ final class AdminUserService
     private const ADMIN_ROLE = 'ROLE_ADMIN';
     private const PAGE_SIZE = 50;
     private readonly Connection $connection;
-    private readonly ?RideMailQueue $rideMail;
 
-    public function __construct(
-        private readonly OrmStore $orm,
-        private readonly NotificationService $notifications,
-        ?UniShareMailer $mail = null,
-        ?RideMailQueue $rideMail = null,
-    ) {
+    public function __construct(private readonly OrmStore $orm, private readonly NotificationService $notifications)
+    {
         $this->connection = $orm->connection();
-        $this->rideMail = $rideMail ?? ($mail === null ? null : new RideMailQueue($orm, $mail));
     }
 
     public function users(string $query, string $status, int $page): array
@@ -97,12 +89,7 @@ final class AdminUserService
 
     public function changeUser(int $actorId, int $id, string $action): bool
     {
-        [$changed, $emails] = $this->orm->transactionalWithRetry(function (Connection $connection) use (
-            $actorId,
-            $id,
-            $action,
-        ): array {
-            $emails = [];
+        return $this->orm->transactionalWithRetry(function (Connection $connection) use ($actorId, $id, $action): bool {
             // Toutes les modifications de rôle et de suspension verrouillent les mêmes lignes.
             $admins = $connection->fetchAllAssociative(
                 'SELECT id, email_verifie_le, approuve_le, suspendu_le FROM utilisateur WHERE role = ? ORDER BY id FOR UPDATE',
@@ -149,7 +136,7 @@ final class AdminUserService
             }
 
             if ($action === 'anonymiser') {
-                $emails = $this->cancelFutureActivities($id);
+                $this->cancelFutureActivities($id);
                 $this->orm->update(
                     'utilisateur',
                     [
@@ -182,7 +169,7 @@ final class AdminUserService
                     [$id],
                 );
 
-                return [true, $emails];
+                return true;
             }
 
             if ($action === 'approuver' && ($target['email_verifie_le'] === null || $target['suspendu_le'] !== null)) {
@@ -195,7 +182,7 @@ final class AdminUserService
             }
 
             if ($action === 'suspendre' && $target['suspendu_le'] === null) {
-                $emails = $this->cancelFutureActivities($id, 'suspension');
+                $this->cancelFutureActivities($id, 'suspension');
             }
 
             $change = match ($action) {
@@ -207,14 +194,11 @@ final class AdminUserService
                 default => throw new AdminOperationException('Cette action est inconnue.'),
             };
 
-            return [$change !== [] && $this->orm->update('utilisateur', $change, ['id' => $id]) > 0, $emails];
+            return $change !== [] && $this->orm->update('utilisateur', $change, ['id' => $id]) > 0;
         });
-        $this->rideMail?->deliverCommitted($emails);
-
-        return $changed;
     }
 
-    private function cancelFutureActivities(int $userId, string $reason = 'suppression'): array
+    private function cancelFutureActivities(int $userId, string $reason = 'suppression'): void
     {
         $now = (new \DateTimeImmutable('now', new \DateTimeZone('Europe/Paris')))->format('Y-m-d H:i:s');
         $trips = $this->connection->fetchAllAssociative(
@@ -227,7 +211,6 @@ final class AdminUserService
              ORDER BY t.id FOR UPDATE",
             [$now, $userId, $userId],
         );
-        $emails = [];
         foreach ($trips as $trip) {
             if ((int) $trip['conducteur_id'] === $userId) {
                 $recipients = array_map(
@@ -275,16 +258,9 @@ final class AdminUserService
             }
             $recipients = array_values(array_diff(array_unique($recipients), [$userId]));
             foreach ($recipients as $recipient) {
-                $emails[] = $this->notifications->publish(
-                    $recipient,
-                    $type,
-                    $message,
-                    sendEmail: $this->rideMail !== null,
-                );
+                $this->notifications->publish($recipient, $type, $message, sendEmail: true);
             }
         }
-
-        return $emails;
     }
 
     private function isActive(array $user): bool

@@ -21,8 +21,12 @@ final class Version20261117210000 extends AbstractMigration
 
     public function up(Schema $schema): void
     {
-        $this->addSql('ALTER TABLE calendrier_ade ADD derniere_tentative_le DATETIME DEFAULT NULL');
-        $this->addSql('CREATE INDEX ix_calendrier_ade_tentative ON calendrier_ade (derniere_tentative_le)');
+        $this->addSql(
+            'ALTER TABLE calendrier_ade ADD COLUMN IF NOT EXISTS derniere_tentative_le DATETIME DEFAULT NULL',
+        );
+        $this->addSql(
+            'CREATE INDEX IF NOT EXISTS ix_calendrier_ade_tentative ON calendrier_ade (derniere_tentative_le)',
+        );
     }
 
     public function down(Schema $schema): void
