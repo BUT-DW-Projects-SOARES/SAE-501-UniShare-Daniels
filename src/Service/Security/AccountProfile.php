@@ -49,7 +49,7 @@ final class AccountProfile
         ) + ['has_avatar' => $row['avatar'] !== null];
     }
 
-    public function changeIdentity(int $id, string $first, string $last, string $ade, bool $notifications): void
+    public function changeIdentity(int $id, string $first, string $last, string $ade): void
     {
         foreach ([$first, $last, $ade] as $value) {
             if ($value === '' || mb_strlen($value) > 100 || preg_match('/[\p{Cc}\p{Cf}]/u', $value) !== 0) {
@@ -62,7 +62,6 @@ final class AccountProfile
             'prenom' => $first,
             'nom' => $last,
             'ade_identifiant' => $ade,
-            'notifications_email' => (int) $notifications,
         ]);
     }
 
@@ -85,14 +84,20 @@ final class AccountProfile
             );
         }
         $hash = $this->requirePassword($id, $current);
-        $changed = $this->database->executeStatement(
-            'UPDATE utilisateur SET mot_de_passe_hash = ? WHERE id = ? AND mot_de_passe_hash = ?',
-            [$this->hashers->getPasswordHasher(User::class)->hash($new), $id, $hash],
-        );
-        if ($changed !== 1) {
-            throw new \DomainException('Le compte a changé. Réessayez.');
-        }
-        $this->orm->delete('jeton_compte', ['utilisateur_id' => $id, 'type' => 'reinitialisation']);
+        $newHash = $this->hashers->getPasswordHasher(User::class)->hash($new);
+        $this->orm->transactional(function (Connection $db) use ($id, $hash, $newHash): void {
+            $changed = $db->executeStatement(
+                'UPDATE utilisateur SET mot_de_passe_hash = ? WHERE id = ? AND mot_de_passe_hash = ?
+                 AND email_verifie_le IS NOT NULL AND approuve_le IS NOT NULL
+                 AND suspendu_le IS NULL AND anonymise_le IS NULL',
+                [$newHash, $id, $hash],
+            );
+            if ($changed !== 1) {
+                throw new \DomainException('Le compte a changé. Réessayez.');
+            }
+            // Le verrou du hash reste détenu jusqu'à l'invalidation des anciens liens.
+            $this->orm->delete('jeton_compte', ['utilisateur_id' => $id, 'type' => 'reinitialisation']);
+        });
     }
 
     public function requestEmail(int $id, #[\SensitiveParameter] string $password, string $email): void

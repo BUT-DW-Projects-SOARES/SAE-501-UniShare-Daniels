@@ -52,7 +52,14 @@ final class NotificationService
     public function savePreferences(int $userId, bool $site, bool $email, bool $disableAll): void
     {
         $this->orm->transactional(function () use ($userId, $site, $email, $disableAll): void {
-            $this->connection->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$userId]);
+            if (
+                !$this->connection->fetchOne(
+                    'SELECT id FROM utilisateur WHERE id = ? AND ' . PushService::ACTIVE . ' FOR UPDATE',
+                    [$userId],
+                )
+            ) {
+                throw new \DomainException('Reconnectez-vous pour modifier les notifications.');
+            }
             $this->orm->update(
                 'utilisateur',
                 [

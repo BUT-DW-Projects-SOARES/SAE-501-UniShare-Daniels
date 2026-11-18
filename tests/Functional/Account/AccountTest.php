@@ -78,14 +78,17 @@ final class AccountTest extends WebTestCase
 
         $page = $client->request('GET', '/compte');
         self::assertResponseIsSuccessful();
-        $client->submit(
-            $page->selectButton('Enregistrer le profil')->form([
-                'first_name' => 'Amina',
-                'last_name' => 'Schmitt',
-                'ade_identifier' => 'HAG-4321',
-                'notifications_email' => false,
-            ]),
-        );
+        $profileForm = $page->selectButton('Enregistrer le profil')->form();
+        self::assertSame(0, $page->filter('form[action$="/profil"] [name="notifications_email"]')->count());
+        $client->submit($page->selectButton('Ne recevoir aucune notification')->form());
+        self::assertResponseRedirects('/compte', 303);
+        $client->request('POST', '/compte/modifier/profil', [
+            '_csrf_token' => $profileForm['_csrf_token']->getValue(),
+            'first_name' => 'Amina',
+            'last_name' => 'Schmitt',
+            'ade_identifier' => 'HAG-4321',
+            'notifications_email' => '1',
+        ]);
         self::assertResponseRedirects('/compte', 303);
         $profile = $this->database->fetchAssociative(
             'SELECT prenom, nom, ade_identifiant, notifications_email FROM utilisateur WHERE id = ?',
@@ -95,6 +98,91 @@ final class AccountTest extends WebTestCase
         self::assertSame('Schmitt', $profile['nom']);
         self::assertSame('HAG-4321', $profile['ade_identifiant']);
         self::assertSame(0, (int) $profile['notifications_email']);
+    }
+
+    public function testProfileReportsLockTimeoutAndAllowsTheSameFormToBeRetried(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        $user = $this->account();
+        $client->loginUser($user);
+        $page = $client->request('GET', '/compte');
+        $form = $page->selectButton('Enregistrer le profil')->form(['first_name' => 'Amina']);
+        $locker = DriverManager::getConnection($this->database->getParams());
+        self::assertStringEndsWith('_test', (string) $locker->fetchOne('SELECT DATABASE()'));
+        $originalTimeout = (int) $this->database->fetchOne('SELECT @@SESSION.innodb_lock_wait_timeout');
+        $this->database->executeStatement('SET SESSION innodb_lock_wait_timeout = 1');
+        $locker->beginTransaction();
+        try {
+            $locker->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$user->getId()]);
+            $client->submit($form);
+            self::assertResponseRedirects('/compte', 303);
+            self::assertSame(
+                'Camille',
+                $this->database->fetchOne('SELECT prenom FROM utilisateur WHERE id = ?', [$user->getId()]),
+            );
+            $client->followRedirect();
+            self::assertSelectorTextContains('[role="alert"]', 'Le compte est occupé. Réessayez.');
+        } finally {
+            $locker->rollBack();
+            $locker->close();
+            $this->database->executeStatement('SET SESSION innodb_lock_wait_timeout = ' . $originalTimeout);
+        }
+        $client->submit($form);
+        self::assertResponseRedirects('/compte', 303);
+        self::assertSame(
+            'Amina',
+            $this->database->fetchOne('SELECT prenom FROM utilisateur WHERE id = ?', [$user->getId()]),
+        );
+    }
+
+    public function testPasswordAndResetTokenInvalidationRollBackTogether(): void
+    {
+        self::createClient();
+        $user = $this->account();
+        $id = $user->getId();
+        $this->database->insert('jeton_compte', [
+            'utilisateur_id' => $id,
+            'type' => 'reinitialisation',
+            'jeton_hash' => bin2hex(random_bytes(32)),
+            'expire_le' => gmdate('Y-m-d H:i:s', time() + 3600),
+        ]);
+        $services = self::getContainer();
+        $events = $services->get('doctrine')->getManager()->getEventManager();
+        $profile = $services->get(AccountProfile::class);
+        $failure = new \RuntimeException('Échec de l’invalidation du jeton');
+        $listener = new class ($failure) {
+            public function __construct(private \RuntimeException $failure) {}
+            public function onFlush(): void
+            {
+                throw $this->failure;
+            }
+        };
+        $events->addEventListener([Events::onFlush], $listener);
+        try {
+            $profile->changePassword($id, 'profil-secret-12345', 'nouveau-secret-12345');
+            self::fail('La sauvegarde doit signaler l’échec de l’invalidation.');
+        } catch (\RuntimeException $error) {
+            self::assertSame($failure, $error);
+        } finally {
+            $events->removeEventListener([Events::onFlush], $listener);
+        }
+        self::assertSame(
+            $user->getPassword(),
+            $this->database->fetchOne('SELECT mot_de_passe_hash FROM utilisateur WHERE id = ?', [$id]),
+        );
+        self::assertSame(
+            1,
+            (int) $this->database->fetchOne('SELECT COUNT(*) FROM jeton_compte WHERE utilisateur_id = ?', [$id]),
+        );
+
+        $profile->changePassword($id, 'profil-secret-12345', 'nouveau-secret-12345');
+        $hash = $this->database->fetchOne('SELECT mot_de_passe_hash FROM utilisateur WHERE id = ?', [$id]);
+        self::assertTrue(password_verify('nouveau-secret-12345', $hash));
+        self::assertSame(
+            0,
+            (int) $this->database->fetchOne('SELECT COUNT(*) FROM jeton_compte WHERE utilisateur_id = ?', [$id]),
+        );
     }
 
     public function testPasswordChangeRejectsWrongPasswordThenRequiresNewLogin(): void
@@ -230,17 +318,19 @@ final class AccountTest extends WebTestCase
         $this->database->update('utilisateur', ['role' => 'ROLE_ADMIN'], ['id' => $admin->getId()]);
         $services = self::getContainer();
         $dispatcher = $services->get('event_dispatcher');
-        foreach (['profil', 'photo', 'supprimer-photo'] as $action) {
+        foreach (['profil', 'photo', 'supprimer-photo', 'preferences'] as $action) {
             $user = $this->account();
             $services->get(AccountProfile::class)->changeAvatar($user->getId(), $this->profileImage());
             $client->loginUser($user);
             $page = $client->request('GET', '/compte');
-            if ($action === 'profil') {
+            $path = $action === 'preferences' ? '/notifications/preferences' : '/compte/modifier/' . $action;
+            if ($action === 'preferences') {
+                $form = $page->selectButton('Enregistrer mes préférences')->form(['notifications_email' => '1']);
+            } elseif ($action === 'profil') {
                 $form = $page->selectButton('Enregistrer le profil')->form([
                     'first_name' => 'Identité',
                     'last_name' => 'Rétablie',
                     'ade_identifier' => 'ADE-RETABLI',
-                    'notifications_email' => true,
                 ]);
             } else {
                 $form = $page
@@ -251,8 +341,8 @@ final class AccountTest extends WebTestCase
                 }
             }
             $request = null;
-            $listener = function (ControllerEvent $event) use ($action, $admin, $user, $services, &$request): void {
-                if ($event->getRequest()->getPathInfo() !== '/compte/modifier/' . $action) {
+            $listener = function (ControllerEvent $event) use ($path, $admin, $user, $services, &$request): void {
+                if ($event->getRequest()->getPathInfo() !== $path) {
                     return;
                 }
                 $request = $event->getRequest();
@@ -270,7 +360,11 @@ final class AccountTest extends WebTestCase
             self::assertNotNull($request, 'Anonymisation must happen after authentication of the real POST.');
             self::assertResponseRedirects('/compte', 303);
             self::assertSame(
-                ['Le compte a changé. Réessayez.'],
+                [
+                    $action === 'preferences'
+                        ? 'Reconnectez-vous pour modifier les notifications.'
+                        : 'Le compte a changé. Réessayez.',
+                ],
                 $request->getSession()->getFlashBag()->peek('account_error'),
             );
             self::assertSame([], $request->getSession()->getFlashBag()->peek('account_success'));
@@ -324,7 +418,7 @@ final class AccountTest extends WebTestCase
                 $events->addEventListener([Events::onFlush], $listener);
                 try {
                     match ($action) {
-                        'identity' => $profile->changeIdentity($user->getId(), 'Amina', 'Schmitt', 'ADE-4321', false),
+                        'identity' => $profile->changeIdentity($user->getId(), 'Amina', 'Schmitt', 'ADE-4321'),
                         'avatar' => $profile->changeAvatar($user->getId(), $this->profileImage()),
                         'remove' => $profile->changeAvatar($user->getId(), null),
                     };
@@ -383,7 +477,7 @@ final class AccountTest extends WebTestCase
             foreach (['identity', 'avatar', 'remove'] as $action) {
                 try {
                     match ($action) {
-                        'identity' => $profile->changeIdentity($id, 'Changed', 'Name', 'ADE-CHANGED', true),
+                        'identity' => $profile->changeIdentity($id, 'Changed', 'Name', 'ADE-CHANGED'),
                         'avatar' => $profile->changeAvatar($id, $this->profileImage()),
                         'remove' => $profile->changeAvatar($id, null),
                     };
@@ -409,7 +503,7 @@ final class AccountTest extends WebTestCase
         $before = $this->database->fetchAssociative('SELECT * FROM utilisateur WHERE id = ?', [$id]);
         foreach (['', str_repeat('A', 101), "Invalid\nName"] as $first) {
             try {
-                $profile->changeIdentity($id, $first, 'Valid', 'ADE-VALID', false);
+                $profile->changeIdentity($id, $first, 'Valid', 'ADE-VALID');
                 self::fail('Invalid identity must be rejected.');
             } catch (\DomainException) {
                 self::assertSame(
