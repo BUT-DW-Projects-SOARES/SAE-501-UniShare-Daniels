@@ -4,7 +4,6 @@ namespace App\Service\Persistence;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\ConnectionLost;
-use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Exception\RetryableException;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
@@ -209,12 +208,8 @@ final class OrmStore
             if ($db->isConnected()) {
                 try {
                     $db->fetchOne('SELECT RELEASE_LOCK(?)', [$name]);
-                } catch (DriverException $error) {
-                    // DBAL peut laisser l'erreur MySQL 2013 sous la forme DriverException.
-                    if (!($error instanceof ConnectionLost) && (string) $error->getCode() !== '2013') {
-                        throw $error;
-                    }
-                    $db->close();
+                } catch (ConnectionLost) {
+                    // La fermeture de la session libère le verrou.
                 }
             }
         }

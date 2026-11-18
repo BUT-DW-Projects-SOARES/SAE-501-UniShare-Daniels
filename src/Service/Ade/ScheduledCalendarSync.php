@@ -3,6 +3,7 @@
 namespace App\Service\Ade;
 
 use App\Service\Persistence\OrmStore;
+use Doctrine\DBAL\Exception\ConnectionLost;
 
 /** Répartit les imports réguliers sans exposer les liens privés. */
 final class ScheduledCalendarSync
@@ -47,6 +48,9 @@ final class ScheduledCalendarSync
                 }
                 try {
                     ++$result[$this->import->syncExisting($snapshot)];
+                } catch (ConnectionLost $error) {
+                    // Le verrou de synchronisation appartenait à la session perdue.
+                    throw $error;
                 } catch (\Throwable) {
                     ++$result['echec'];
                 }

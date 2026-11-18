@@ -5,6 +5,7 @@ namespace App\Service\Ade;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\ConnectionLost;
 use App\Service\Persistence\OrmStore;
 use Sabre\VObject\Component\VCalendar;
 use Sabre\VObject\Reader;
@@ -121,6 +122,8 @@ final class CalendarImport
         $status = 'reussi';
         try {
             $rows = $this->download($this->sourceUrl($url));
+        } catch (ConnectionLost $error) {
+            throw $error;
         } catch (\Throwable) {
             $status = 'echec';
         }

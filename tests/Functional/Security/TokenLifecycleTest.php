@@ -2,6 +2,7 @@
 
 namespace App\Tests\Functional\Security;
 
+use App\Command\FinalizeAccountTokensCommand;
 use App\Kernel;
 use App\Security\User;
 use App\Service\Admin\AdminSettings;
@@ -13,9 +14,15 @@ use App\Service\Security\PasswordReset;
 use App\Service\Security\RegistrationService;
 use Doctrine\DBAL\Cache\QueryCacheProfile;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Driver;
 use Doctrine\DBAL\Driver\AbstractException;
+use Doctrine\DBAL\Driver\Connection as DriverConnection;
+use Doctrine\DBAL\Driver\Middleware;
+use Doctrine\DBAL\Driver\Middleware\AbstractConnectionMiddleware;
+use Doctrine\DBAL\Driver\Middleware\AbstractDriverMiddleware;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception;
+use Doctrine\DBAL\Exception\ConnectionLost;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Exception\LockWaitTimeoutException;
 use Doctrine\DBAL\Exception\RetryableException;
@@ -26,6 +33,7 @@ use Doctrine\ORM\EntityRepository;
 use Doctrine\ORM\Repository\RepositoryFactory;
 use Doctrine\Persistence\ManagerRegistry;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -362,6 +370,203 @@ final class TokenLifecycleTest extends TestCase
         }
     }
 
+    #[TestWith([null])]
+    #[TestWith([1927])]
+    #[TestWith([2013])]
+    public function testWorkerStopsWhenItLosesTheSqlSessionHoldingItsLock(?int $errorCode): void
+    {
+        [, $id] = $this->createUser(true);
+        [, $old] = $this->createToken($id, 'reinitialisation');
+        [, $replacement] = $this->createToken($id, 'reinitialisation');
+        [, $otherId] = $this->createUser(true);
+        [, $otherToken] = $this->createToken($otherId, 'reinitialisation');
+        $db = $this->orm->connection();
+        $store = $this->storeWithFinalizationFailure();
+        $writer = $store->connection();
+        $directory = sys_get_temp_dir() . '/unishare-receipt-' . bin2hex(random_bytes(8));
+        $receipt = $directory . '/' . $replacement . '.result';
+        $filesystem = new Filesystem();
+        $worker = new AccountTokenFinalization($store, receiptDirectory: $directory);
+
+        try {
+            $worker->enqueue($db, $replacement, $db->fetchOne('SELECT UTC_TIMESTAMP() + INTERVAL 30 MINUTE'));
+            $worker->enqueue($db, $otherToken, $db->fetchOne('SELECT UTC_TIMESTAMP() - INTERVAL 1 MINUTE'));
+            $db->update('jeton_finalisation', ['envoye' => 1], ['jeton_id' => $otherToken]);
+            $filesystem->dumpFile($receipt, '1');
+            $receiptTime = filemtime($receipt);
+            $session = (int) $writer->fetchOne('SELECT CONNECTION_ID()');
+            self::assertNotSame((int) $db->fetchOne('SELECT CONNECTION_ID()'), $session);
+            $lock = hash('sha256', $db->getDatabase() . ':account-token-finalization');
+            $writer->confirmationErrorCode = $errorCode;
+            $writer->beforeConfirmation = static function () use ($db, $lock, $session, $errorCode): void {
+                self::assertSame($session, (int) $db->fetchOne('SELECT IS_USED_LOCK(?)', [$lock]));
+                if ($errorCode === null) {
+                    $db->executeStatement('KILL CONNECTION ' . $session);
+                }
+            };
+
+            $command = new CommandTester(new FinalizeAccountTokensCommand($worker));
+            self::assertSame(1, $command->execute([]));
+            self::assertStringContainsString('Échec SQL pendant la finalisation', $command->getDisplay());
+            self::assertFalse($writer->isConnected());
+            self::assertFalse($writer->isTransactionActive());
+            self::assertSame(1, $writer->lockTimeoutWrites);
+            self::assertSame(0, $writer->rollbackAttempts);
+            // MariaDB peut encore terminer la session après KILL CONNECTION.
+            self::assertSame(1, (int) $db->fetchOne('SELECT GET_LOCK(?, 5)', [$lock]));
+            self::assertSame(1, (int) $db->fetchOne('SELECT RELEASE_LOCK(?)', [$lock]));
+            clearstatcache(true, $receipt);
+            self::assertSame($receiptTime, filemtime($receipt));
+            self::assertSame('1', file_get_contents($receipt));
+            self::assertNull($db->fetchOne('SELECT envoye FROM jeton_finalisation WHERE jeton_id = ?', [$replacement]));
+            self::assertSame(
+                1,
+                (int) $db->fetchOne('SELECT envoye FROM jeton_finalisation WHERE jeton_id = ?', [$otherToken]),
+            );
+
+            $recovery = new AccountTokenFinalization($this->orm, receiptDirectory: $directory);
+            self::assertSame(['processed' => 2, 'deferred' => 0], $recovery->run());
+            self::assertFileDoesNotExist($receipt);
+            self::assertNotNull($db->fetchOne('SELECT utilise_le FROM jeton_compte WHERE id = ?', [$old]));
+            self::assertSame([], $this->messages);
+        } finally {
+            $writer->close();
+            $filesystem->remove($directory);
+        }
+    }
+
+    #[TestWith([1927, false])]
+    #[TestWith([1927, true])]
+    #[TestWith([2013, false])]
+    #[TestWith([2013, true])]
+    public function testWorkerResumesAfterAnUncertainCommitWithoutResending(int $code, bool $committed): void
+    {
+        [$email, $id] = $this->createUser(true);
+        [, $old] = $this->createToken($id, 'reinitialisation');
+        [, $otherId] = $this->createUser(true);
+        [, $otherToken] = $this->createToken($otherId, 'reinitialisation');
+        $db = $this->orm->connection();
+        $publisherStore = $this->storeWithFinalizationFailure();
+        $publisher = $publisherStore->connection();
+        $publisher->confirmationFailures = 3;
+        $publisher->armed = true;
+        $fault = new CommitLossMiddleware($code, $committed);
+        $store = $this->storeWithFinalizationFailure($fault);
+        $writer = $store->connection();
+        $directory = sys_get_temp_dir() . '/unishare-receipt-' . bin2hex(random_bytes(8));
+        $filesystem = new Filesystem();
+
+        try {
+            $reset = new PasswordReset(
+                $publisherStore,
+                $this->mailer,
+                $this->hashers,
+                $this->settings,
+                new AccountTokenFinalization($publisherStore, receiptDirectory: $directory),
+            );
+            self::assertTrue($reset->requestForEmail($email));
+            self::assertSame(3, $publisher->confirmationAttempts);
+            self::assertCount(1, $this->messages);
+            $token = $this->token('reset-mot-de-passe');
+            $replacement = $db->fetchOne('SELECT id FROM jeton_compte WHERE jeton_hash = ?', [hash('sha256', $token)]);
+            self::assertIsInt($replacement);
+            $receipt = $directory . '/' . $replacement . '.result';
+            self::assertSame('1', file_get_contents($receipt));
+            $receiptTime = filemtime($receipt);
+
+            $worker = new AccountTokenFinalization($store, receiptDirectory: $directory);
+            $worker->enqueue($db, $otherToken, $db->fetchOne('SELECT UTC_TIMESTAMP() - INTERVAL 1 MINUTE'));
+            $db->update('jeton_finalisation', ['envoye' => 1], ['jeton_id' => $otherToken]);
+            $lock = hash('sha256', $db->getDatabase() . ':account-token-finalization');
+            $session = (int) $writer->fetchOne('SELECT CONNECTION_ID()');
+            $fault->beforeCommit = static function () use ($db, $lock, $session): void {
+                self::assertSame($session, (int) $db->fetchOne('SELECT IS_USED_LOCK(?)', [$lock]));
+            };
+
+            try {
+                $worker->run();
+                self::fail('La perte pendant COMMIT doit interrompre le lot.');
+            } catch (ConnectionLost $error) {
+                self::assertSame($code, $error->getCode());
+                self::assertSame('Fixture commit connection loss', $error->getPrevious()?->getMessage());
+            }
+            self::assertFalse($writer->isConnected());
+            self::assertFalse($writer->isTransactionActive());
+            self::assertSame(0, $writer->rollbackAttempts);
+            self::assertSame(1, $writer->lockTimeoutWrites);
+            self::assertSame(1, (int) $db->fetchOne('SELECT GET_LOCK(?, 5)', [$lock]));
+            self::assertSame(1, (int) $db->fetchOne('SELECT RELEASE_LOCK(?)', [$lock]));
+            clearstatcache(true, $receipt);
+            self::assertSame($receiptTime, filemtime($receipt));
+            $sent = $db->fetchOne('SELECT envoye FROM jeton_finalisation WHERE jeton_id = ?', [$replacement]);
+            self::assertSame($committed ? 1 : null, $sent === null ? null : (int) $sent);
+            self::assertSame(
+                1,
+                (int) $db->fetchOne('SELECT envoye FROM jeton_finalisation WHERE jeton_id = ?', [$otherToken]),
+            );
+            self::assertNull($db->fetchOne('SELECT utilise_le FROM jeton_compte WHERE id = ?', [$old]));
+
+            $recovery = new AccountTokenFinalization($this->orm, receiptDirectory: $directory);
+            self::assertSame(['processed' => 2, 'deferred' => 0], $recovery->run());
+            self::assertFileDoesNotExist($receipt);
+            self::assertNotNull($db->fetchOne('SELECT utilise_le FROM jeton_compte WHERE id = ?', [$old]));
+            self::assertTrue($this->reset->reset($token, 'password-after-uncertain-commit'));
+            self::assertCount(1, $this->messages);
+        } finally {
+            $writer->close();
+            $publisher->close();
+            $filesystem->remove($directory);
+        }
+    }
+
+    #[TestWith([1927, false])]
+    #[TestWith([2013, true])]
+    public function testInitialSendKeepsTheReceiptWhenItsCommitOutcomeIsUncertain(int $code, bool $committed): void
+    {
+        [$email, $id] = $this->createUser(true);
+        [, $old] = $this->createToken($id, 'reinitialisation');
+        $db = $this->orm->connection();
+        $fault = new CommitLossMiddleware($code, $committed);
+        $store = $this->storeWithFinalizationFailure($fault);
+        $writer = $store->connection();
+        $directory = sys_get_temp_dir() . '/unishare-receipt-' . bin2hex(random_bytes(8));
+
+        try {
+            $reset = new PasswordReset(
+                $store,
+                $this->mailer,
+                $this->hashers,
+                $this->settings,
+                new AccountTokenFinalization($store, receiptDirectory: $directory),
+            );
+            $this->duringSend = static function () use ($fault, $writer): void {
+                self::assertFalse($writer->isTransactionActive());
+                $fault->beforeCommit = static fn() => null;
+            };
+            self::assertTrue($reset->requestForEmail($email));
+            self::assertFalse($writer->isConnected());
+            self::assertSame(0, $writer->rollbackAttempts);
+            self::assertCount(1, $this->messages);
+            $token = $this->token('reset-mot-de-passe');
+            $replacement = $db->fetchOne('SELECT id FROM jeton_compte WHERE jeton_hash = ?', [hash('sha256', $token)]);
+            self::assertIsInt($replacement);
+            $receipt = $directory . '/' . $replacement . '.result';
+            self::assertSame('1', file_get_contents($receipt));
+            $sent = $db->fetchOne('SELECT envoye FROM jeton_finalisation WHERE jeton_id = ?', [$replacement]);
+            self::assertSame($committed ? 1 : null, $sent === null ? null : (int) $sent);
+
+            $recovery = new AccountTokenFinalization($this->orm, receiptDirectory: $directory);
+            self::assertSame(['processed' => 1, 'deferred' => 0], $recovery->run());
+            self::assertFileDoesNotExist($receipt);
+            self::assertNotNull($db->fetchOne('SELECT utilise_le FROM jeton_compte WHERE id = ?', [$old]));
+            self::assertTrue($this->reset->reset($token, 'password-after-first-commit'));
+            self::assertCount(1, $this->messages);
+        } finally {
+            $writer->close();
+            (new Filesystem())->remove($directory);
+        }
+    }
+
     public function testContainerCommandRecoversThePrivateReceiptFromTheAccountService(): void
     {
         [$email, $id] = $this->createUser(true);
@@ -436,7 +641,8 @@ final class TokenLifecycleTest extends TestCase
         }
     }
 
-    public function testResetPreservesDeliveryAndReceiptWhenReleasingTheLockLosesTheConnection(): void
+    #[DataProvider('connectionLossCodes')]
+    public function testResetPreservesDeliveryAndReceiptWhenReleasingTheLockLosesTheConnection(int $code): void
     {
         [$email, $id] = $this->createUser(true);
         [, $old] = $this->createToken($id, 'reinitialisation');
@@ -445,7 +651,7 @@ final class TokenLifecycleTest extends TestCase
         $writer = $store->connection();
         $writer->confirmationFailures = 1;
         $writer->nonRetryableConfirmation = true;
-        $writer->releaseLockErrorCode = 2013;
+        $writer->releaseLockErrorCode = $code;
         $writer->armed = true;
         $db = $this->orm->connection();
         $reset = new PasswordReset(
@@ -460,7 +666,8 @@ final class TokenLifecycleTest extends TestCase
             self::assertFalse($writer->isConnected());
             self::assertSame(1, $writer->confirmationAttempts);
             $lock = hash('sha256', $db->getDatabase() . ':reset:' . $id);
-            self::assertSame(1, (int) $db->fetchOne('SELECT IS_FREE_LOCK(?)', [$lock]));
+            self::assertSame(1, (int) $db->fetchOne('SELECT GET_LOCK(?, 5)', [$lock]));
+            self::assertSame(1, (int) $db->fetchOne('SELECT RELEASE_LOCK(?)', [$lock]));
             $replacement = $db->fetchOne('SELECT id FROM jeton_compte WHERE utilisateur_id = ? AND jeton_hash = ?', [
                 $id,
                 hash('sha256', $this->token('reset-mot-de-passe')),
@@ -624,6 +831,52 @@ final class TokenLifecycleTest extends TestCase
         } finally {
             $locker->close();
             $db->executeStatement('SET SESSION innodb_lock_wait_timeout = ' . $originalTimeout);
+        }
+    }
+
+    #[DataProvider('connectionLossCodes')]
+    public function testResetDoesNotRestoreTheTimeoutOnALostSession(int $code): void
+    {
+        [$email, $id] = $this->createUser(true);
+        [, $tokenId] = $this->createToken($id, 'reinitialisation');
+        $db = $this->orm->connection();
+        $expiry = $db->fetchOne('SELECT UTC_TIMESTAMP() + INTERVAL 1 HOUR');
+        $db->update('jeton_compte', ['expire_le' => $expiry], ['id' => $tokenId]);
+        (new AccountTokenFinalization($this->orm))->enqueue($db, $tokenId, $expiry);
+
+        $store = $this->storeWithFinalizationFailure();
+        $writer = $store->connection();
+        $writer->lockedReadErrorCode = $code;
+        $reset = new PasswordReset(
+            $store,
+            $this->mailer,
+            $this->hashers,
+            $this->settings,
+            new AccountTokenFinalization($store),
+        );
+        try {
+            try {
+                $reset->requestForEmail($email);
+                self::fail('La coupure doit interrompre la demande.');
+            } catch (ConnectionLost $error) {
+                self::assertSame($code, $error->getCode());
+                self::assertSame('Fixture locked read error', $error->getPrevious()?->getMessage());
+            }
+            self::assertSame(1, $writer->lockTimeoutWrites);
+            self::assertFalse($writer->isConnected());
+            self::assertFalse($writer->isTransactionActive());
+            self::assertSame([], $this->messages);
+            self::assertCount(1, $this->orm->rows('jeton_compte', ['utilisateur_id' => $id]));
+            $lock = hash('sha256', $db->getDatabase() . ':reset:' . $id);
+            self::assertSame(1, (int) $db->fetchOne('SELECT GET_LOCK(?, 5)', [$lock]));
+            self::assertSame(1, (int) $db->fetchOne('SELECT RELEASE_LOCK(?)', [$lock]));
+
+            $writer->lockedReadErrorCode = null;
+            $db->update('jeton_finalisation', ['envoye' => 0], ['jeton_id' => $tokenId]);
+            self::assertTrue($reset->requestForUser($id));
+            self::assertCount(1, $this->messages);
+        } finally {
+            $writer->close();
         }
     }
 
@@ -988,6 +1241,7 @@ final class TokenLifecycleTest extends TestCase
     public static function connectionLossCodes(): iterable
     {
         yield 'serveur parti' => [2006];
+        yield 'session interrompue par MariaDB' => [1927];
         yield 'connexion perdue pendant la requête' => [2013];
         yield 'session déconnectée' => [4031];
     }
@@ -1046,11 +1300,15 @@ final class TokenLifecycleTest extends TestCase
         }
     }
 
-    private function storeWithFinalizationFailure(): OrmStore
+    private function storeWithFinalizationFailure(?Middleware $middleware = null): OrmStore
     {
         $params = $this->orm->connection()->getParams();
         $params['wrapperClass'] = FinalizationFailureConnection::class;
-        $db = DriverManager::getConnection($params, $this->orm->connection()->getConfiguration());
+        $dbalConfiguration = clone $this->orm->connection()->getConfiguration();
+        if ($middleware !== null) {
+            $dbalConfiguration->setMiddlewares([...$dbalConfiguration->getMiddlewares(), $middleware]);
+        }
+        $db = DriverManager::getConnection($params, $dbalConfiguration);
         self::assertStringEndsWith('_test', (string) $db->fetchOne('SELECT DATABASE()'));
         $configuration = clone $this->orm->manager()->getConfiguration();
         $configuration->setRepositoryFactory(
@@ -1327,9 +1585,14 @@ final class FinalizationFailureConnection extends Connection
     public int $confirmationFailures = 0;
     public bool $nonRetryableConfirmation = false;
     public ?int $releaseLockErrorCode = null;
+    public ?int $lockedReadErrorCode = null;
+    public int $lockTimeoutWrites = 0;
     public bool $failIntent = false;
     public ?\Closure $beforeSmtpSettings = null;
     public ?\Closure $afterResetSnapshot = null;
+    public ?\Closure $beforeConfirmation = null;
+    public ?int $confirmationErrorCode = null;
+    public int $rollbackAttempts = 0;
 
     public function fetchAllAssociative(string $query, array $params = [], array $types = []): array
     {
@@ -1347,6 +1610,14 @@ final class FinalizationFailureConnection extends Connection
         array $types = [],
         ?QueryCacheProfile $qcp = null,
     ): Result {
+        if (
+            $this->lockedReadErrorCode !== null &&
+            $sql === 'SELECT envoye FROM jeton_finalisation WHERE jeton_id = ? FOR UPDATE'
+        ) {
+            $error = new class ('Fixture locked read error', 'HY000', $this->lockedReadErrorCode) extends
+                AbstractException {};
+            throw $this->convertExceptionDuringQuery($error, $sql, $params, $types);
+        }
         if ($this->beforeSmtpSettings !== null && $params === ['mail_host']) {
             ($this->beforeSmtpSettings)();
             throw new class extends \RuntimeException implements Exception {};
@@ -1372,13 +1643,28 @@ final class FinalizationFailureConnection extends Connection
         return parent::fetchOne($query, $params, $types);
     }
 
+    public function rollBack(): void
+    {
+        ++$this->rollbackAttempts;
+        parent::rollBack();
+    }
+
     public function executeStatement(string $sql, array $params = [], array $types = []): int|string
     {
+        if (str_starts_with($sql, 'SET SESSION innodb_lock_wait_timeout = ')) {
+            ++$this->lockTimeoutWrites;
+        }
         if ($this->failIntent && str_starts_with($sql, 'INSERT INTO jeton_finalisation')) {
             throw new class extends \RuntimeException implements RetryableException {};
         }
-        if ($this->armed && str_starts_with($sql, 'UPDATE jeton_finalisation SET envoye')) {
-            if (++$this->confirmationAttempts <= $this->confirmationFailures) {
+        if (str_starts_with($sql, 'UPDATE jeton_finalisation SET envoye')) {
+            $this->beforeConfirmation?->__invoke();
+            if ($this->confirmationErrorCode !== null) {
+                $error = new class ('Fixture confirmation error', 'HY000', $this->confirmationErrorCode) extends
+                    AbstractException {};
+                throw $this->convertExceptionDuringQuery($error, $sql, $params, $types);
+            }
+            if ($this->armed && ++$this->confirmationAttempts <= $this->confirmationFailures) {
                 if ($this->nonRetryableConfirmation) {
                     throw new class extends \RuntimeException implements \Doctrine\DBAL\Exception {};
                 }
@@ -1396,5 +1682,50 @@ final class FinalizationFailureConnection extends Connection
         }
 
         return $affected;
+    }
+}
+
+final class CommitLossMiddleware implements Middleware
+{
+    public ?\Closure $beforeCommit = null;
+
+    public function __construct(public readonly int $code, public readonly bool $committed) {}
+
+    public function wrap(Driver $driver): Driver
+    {
+        return new class ($driver, $this) extends AbstractDriverMiddleware {
+            public function __construct(Driver $driver, private readonly CommitLossMiddleware $fault)
+            {
+                parent::__construct($driver);
+            }
+
+            public function connect(#[\SensitiveParameter] array $params): DriverConnection
+            {
+                return new class (parent::connect($params), $this->fault) extends AbstractConnectionMiddleware {
+                    public function __construct(
+                        DriverConnection $connection,
+                        private readonly CommitLossMiddleware $fault,
+                    ) {
+                        parent::__construct($connection);
+                    }
+
+                    public function commit(): void
+                    {
+                        if ($this->fault->beforeCommit === null) {
+                            parent::commit();
+                            return;
+                        }
+
+                        ($this->fault->beforeCommit)();
+                        $this->fault->beforeCommit = null;
+                        if ($this->fault->committed) {
+                            parent::commit();
+                        }
+                        throw new class ('Fixture commit connection loss', 'HY000', $this->fault->code) extends
+                            AbstractException {};
+                    }
+                };
+            }
+        };
     }
 }

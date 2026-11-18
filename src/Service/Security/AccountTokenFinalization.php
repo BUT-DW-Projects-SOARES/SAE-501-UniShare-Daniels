@@ -198,7 +198,7 @@ final class AccountTokenFinalization
             $stats = ['processed' => 0, 'deferred' => 0];
             return $this->withShortLockTimeout($db, function () use ($db, $stats): array {
                 $deadline = hrtime(true) + 30_000_000_000;
-                $this->restoreReceipts($deadline);
+                $this->restoreReceipts($db, $deadline);
                 $jobs = $db->fetchAllAssociative(
                     'SELECT jeton_id, envoye FROM jeton_finalisation
                      WHERE disponible_le <= UTC_TIMESTAMP() ORDER BY disponible_le, jeton_id LIMIT 20',
@@ -233,7 +233,7 @@ final class AccountTokenFinalization
         }) ?? ['processed' => 0, 'deferred' => 0];
     }
 
-    private function restoreReceipts(int|float $deadline): void
+    private function restoreReceipts(Connection $db, int|float $deadline): void
     {
         if ($this->receiptDirectory === null || !is_dir($this->receiptDirectory)) {
             return;
@@ -262,7 +262,11 @@ final class AccountTokenFinalization
             try {
                 $this->confirm($id, $sent);
                 $filesystem->remove($file->getPathname());
-            } catch (Exception | RetryableException | IOExceptionInterface) {
+            } catch (Exception | RetryableException | IOExceptionInterface $error) {
+                // Le verrou du lot appartenait à la session perdue.
+                if (!$db->isConnected()) {
+                    throw $error;
+                }
                 @touch($file->getPathname(), time() + 120);
                 $this->logger?->warning('Un résultat SMTP de secours reste à traiter.');
             }
@@ -276,7 +280,10 @@ final class AccountTokenFinalization
         try {
             return $operation();
         } finally {
-            $db->executeStatement('SET SESSION innodb_lock_wait_timeout = ' . $originalTimeout);
+            // Restaurer le délai sur une autre session provoquerait une reconnexion.
+            if ($db->isConnected()) {
+                $db->executeStatement('SET SESSION innodb_lock_wait_timeout = ' . $originalTimeout);
+            }
         }
     }
 
