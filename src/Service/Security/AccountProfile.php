@@ -184,7 +184,9 @@ final class AccountProfile
                         [$id],
                     )
                 ) {
-                    return false;
+                    throw new \DomainException(
+                        'Ce compte ne peut plus confirmer un changement d’adresse pour le moment.',
+                    );
                 }
                 $new = $db->fetchOne(
                     'SELECT nouvelle_adresse FROM changement_email WHERE utilisateur_id = ? AND jeton_hash = ?
@@ -252,6 +254,16 @@ final class AccountProfile
             throw new \DomainException('Cette image ne peut pas être enregistrée.');
         }
         $this->updateActiveProfile($id, ['avatar' => $png, 'avatar_mime' => 'image/png']);
+    }
+
+    public function changeTheme(int $id, string $theme): void
+    {
+        $this->updateActiveProfile($id, ['theme_preference' => $theme]);
+    }
+
+    public function changeCompatibility(int $id, int $morning, int $evening): void
+    {
+        $this->updateActiveProfile($id, ['attente_max_aller' => $morning, 'attente_max_retour' => $evening]);
     }
 
     private function updateActiveProfile(int $id, array $changes): void

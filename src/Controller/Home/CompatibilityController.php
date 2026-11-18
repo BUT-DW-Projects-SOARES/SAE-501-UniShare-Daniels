@@ -4,6 +4,7 @@ namespace App\Controller\Home;
 
 use App\Security\User;
 use App\Service\Security\CompatibilityPreferences;
+use Doctrine\DBAL\Exception\RetryableException;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -46,6 +47,8 @@ final class CompatibilityController
                 ->getSession()
                 ->getFlashBag()
                 ->add('account_success', 'Vos conseils de compatibilité ont été enregistrés.');
+        } catch (RetryableException) {
+            $request->getSession()->getFlashBag()->add('account_error', 'Le compte est occupé. Réessayez.');
         } catch (\DomainException $error) {
             $request->getSession()->getFlashBag()->add('account_error', $error->getMessage());
         }

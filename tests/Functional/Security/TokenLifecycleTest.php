@@ -7,10 +7,23 @@ use App\Security\User;
 use App\Service\Admin\AdminSettings;
 use App\Service\Notification\UniShareMailer;
 use App\Service\Persistence\OrmStore;
+use App\Service\Security\AccountTokenFinalization;
 use App\Service\Security\PasswordReset;
 use App\Service\Security\RegistrationService;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception\RetryableException;
+use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\EntityRepository;
+use Doctrine\ORM\Repository\RepositoryFactory;
+use Doctrine\Persistence\ManagerRegistry;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
@@ -28,6 +41,7 @@ final class TokenLifecycleTest extends TestCase
     private bool $fail = false;
     private array $emails = [];
     private $duringSend = null;
+    private ?\Closure $beforeMail = null;
     private UniShareMailer $mailer;
     private PasswordHasherFactory $hashers;
     private AdminSettings $settings;
@@ -42,6 +56,7 @@ final class TokenLifecycleTest extends TestCase
         $settings = new AdminSettings($this->orm, 'null://null', 'sender@example.invalid', 'fixture-secret');
         $transport = $this->createMock(MailerInterface::class);
         $transport->method('send')->willReturnCallback(function (Email $message): void {
+            $this->beforeMail?->__invoke();
             if ($this->fail) {
                 throw new TransportException('Fixture failure');
             }
@@ -67,8 +82,20 @@ final class TokenLifecycleTest extends TestCase
         $this->settings = $settings;
         $hashers = new PasswordHasherFactory([User::class => ['algorithm' => 'bcrypt', 'cost' => 4]]);
         $this->hashers = $hashers;
-        $this->registration = new RegistrationService($this->orm, $hashers, $mailer, $settings);
-        $this->reset = new PasswordReset($this->orm, $mailer, $hashers, $settings);
+        $this->registration = new RegistrationService(
+            $this->orm,
+            $hashers,
+            $mailer,
+            $settings,
+            new AccountTokenFinalization($this->orm),
+        );
+        $this->reset = new PasswordReset(
+            $this->orm,
+            $mailer,
+            $hashers,
+            $settings,
+            new AccountTokenFinalization($this->orm),
+        );
     }
 
     protected function tearDown(): void
@@ -77,9 +104,528 @@ final class TokenLifecycleTest extends TestCase
             $this->orm->connection()->rollBack();
         }
         foreach ($this->emails as $email) {
+            $this->orm->connection()->executeStatement(
+                'DELETE f FROM jeton_finalisation f JOIN jeton_compte j ON j.id = f.jeton_id
+                 JOIN utilisateur u ON u.id = j.utilisateur_id WHERE u.email = ?',
+                [$email],
+            );
             $this->orm->connection()->delete('utilisateur', ['email' => $email]);
         }
         $this->kernel->shutdown();
+    }
+
+    public static function mailFinalizationCases(): iterable
+    {
+        foreach ([1, 3] as $failures) {
+            yield "validation envoyée, $failures échec(s)" => [false, true, $failures];
+            yield "validation non envoyée, $failures échec(s)" => [false, false, $failures];
+            yield "réinitialisation envoyée, $failures échec(s)" => [true, true, $failures];
+            yield "réinitialisation non envoyée, $failures échec(s)" => [true, false, $failures];
+        }
+    }
+
+    #[DataProvider('mailFinalizationCases')]
+    public function testFinalizationRetriesWithoutSendingAnotherEmail(bool $reset, bool $delivered, int $failures): void
+    {
+        [$email, $id] = $this->createUser($reset);
+        $type = $reset ? 'reinitialisation' : 'validation_email';
+        [$old, $oldId] = $this->createToken($id, $type);
+        $oldHash = hash('sha256', $old);
+
+        $store = $this->storeWithFinalizationFailure();
+        $db = $store->connection();
+        $db->failures = $failures;
+        $db->confirmationFailures = 1;
+        $attempted = 0;
+        $this->fail = !$delivered;
+        $this->beforeMail = static function () use (&$attempted, $db): void {
+            ++$attempted;
+            self::assertFalse($db->isTransactionActive());
+            $db->armed = true;
+        };
+        try {
+            if ($reset) {
+                $service = new PasswordReset(
+                    $store,
+                    $this->mailer,
+                    $this->hashers,
+                    $this->settings,
+                    new AccountTokenFinalization($store),
+                );
+                self::assertSame($delivered, $service->requestForEmail($email));
+            } else {
+                $service = new RegistrationService(
+                    $store,
+                    $this->hashers,
+                    $this->mailer,
+                    $this->settings,
+                    new AccountTokenFinalization($store),
+                );
+                $service->resend($email);
+            }
+            self::assertSame(1, $attempted);
+            self::assertSame(2, $db->confirmationAttempts);
+            self::assertSame($failures === 3 ? 3 : 2, $db->finalizationAttempts);
+            $rows = static fn() => $db->fetchAllAssociative(
+                'SELECT id, jeton_hash, utilise_le FROM jeton_compte WHERE utilisateur_id = ? AND type = ? ORDER BY id',
+                [$id, $type],
+            );
+            $queue = static fn() => $db->fetchAssociative(
+                'SELECT f.jeton_id, f.envoye FROM jeton_finalisation f JOIN jeton_compte j ON j.id = f.jeton_id WHERE j.utilisateur_id = ?',
+                [$id],
+            );
+
+            if ($failures === 3) {
+                $before = $rows();
+                self::assertSame(1, $db->failuresAfterWrite);
+                self::assertCount(2, $before);
+                self::assertNull($before[0]['utilise_le']);
+                self::assertNull($before[1]['utilise_le']);
+                $jobId = (int) $before[1]['id'];
+                self::assertSame(['jeton_id' => $jobId, 'envoye' => (int) $delivered], $queue());
+                $this->assertCanConsumeWithoutChangingTokens(!$delivered, $reset, $old);
+
+                if (!$reset && $delivered) {
+                    $service->resend($email);
+                    self::assertSame(1, $attempted);
+                }
+
+                $laterHash = bin2hex(random_bytes(32));
+                $db->insert('jeton_compte', [
+                    'utilisateur_id' => $id,
+                    'type' => $type,
+                    'jeton_hash' => $laterHash,
+                    'expire_le' => gmdate('Y-m-d H:i:s', time() + 1800),
+                ]);
+                $db->update('jeton_finalisation', ['disponible_le' => '2000-01-01 00:00:00'], ['jeton_id' => $jobId]);
+                $worker = new AccountTokenFinalization($this->orm);
+                self::assertSame(['processed' => 1, 'deferred' => 0], $worker->run());
+                self::assertSame(['processed' => 0, 'deferred' => 0], $worker->run());
+                self::assertFalse(
+                    $db->fetchOne('SELECT jeton_id FROM jeton_finalisation WHERE jeton_id = ?', [$jobId]),
+                );
+                $after = $rows();
+                $later = array_pop($after);
+                self::assertSame($laterHash, $later['jeton_hash']);
+                self::assertNull($later['utilise_le']);
+            } else {
+                self::assertFalse($queue());
+                $after = $rows();
+            }
+
+            self::assertSame(1, $attempted);
+            self::assertSame($oldHash, $after[0]['jeton_hash']);
+            self::assertSame($oldId, $after[0]['id']);
+            if ($delivered) {
+                self::assertCount(2, $after);
+                self::assertNotNull($after[0]['utilise_le']);
+                self::assertNull($after[1]['utilise_le']);
+            } else {
+                self::assertCount(1, $after);
+                self::assertNull($after[0]['utilise_le']);
+            }
+        } finally {
+            $db->close();
+        }
+    }
+
+    public static function tokenTypes(): iterable
+    {
+        yield 'validation' => [false];
+        yield 'réinitialisation' => [true];
+    }
+
+    #[DataProvider('tokenTypes')]
+    public function testIntentWriteFailureRollsBackReplacementBeforeSmtp(bool $reset): void
+    {
+        [$email, $id] = $this->createUser($reset);
+        $type = $reset ? 'reinitialisation' : 'validation_email';
+        [, $old] = $this->createToken($id, $type);
+        $store = $this->storeWithFinalizationFailure();
+        $db = $store->connection();
+        $db->failIntent = true;
+        $service = $reset
+            ? new PasswordReset(
+                $store,
+                $this->mailer,
+                $this->hashers,
+                $this->settings,
+                new AccountTokenFinalization($store),
+            )
+            : new RegistrationService(
+                $store,
+                $this->hashers,
+                $this->mailer,
+                $this->settings,
+                new AccountTokenFinalization($store),
+            );
+        $this->beforeMail = static fn() => self::fail('SMTP doit attendre le commit des deux écritures.');
+        try {
+            try {
+                $reset ? $service->requestForEmail($email) : $service->resend($email);
+                self::fail('L’écriture de l’intention doit échouer.');
+            } catch (RetryableException) {
+                $inspection = $this->orm->connection();
+                self::assertSame(
+                    [$old],
+                    $inspection->fetchFirstColumn('SELECT id FROM jeton_compte WHERE utilisateur_id = ?', [$id]),
+                );
+                self::assertSame([], $this->messages);
+            }
+        } finally {
+            $db->close();
+        }
+    }
+
+    public static function receiptCases(): iterable
+    {
+        yield 'réinitialisation acceptée après trois échecs SQL' => [true, true, false];
+        yield 'réinitialisation refusée après erreur SQL non réessayable' => [true, false, true];
+        yield 'validation acceptée après trois échecs SQL' => [false, true, false];
+    }
+
+    #[DataProvider('receiptCases')]
+    public function testKnownOutcomeIsRecoveredFromPrivateReceipt(bool $reset, bool $sent, bool $nonRetryable): void
+    {
+        [$email, $id] = $this->createUser($reset);
+        $type = $reset ? 'reinitialisation' : 'validation_email';
+        [$oldToken, $old] = $this->createToken($id, $type);
+        [$newToken, $replacement] = $this->createToken($id, $type);
+        $receiptDirectory = sys_get_temp_dir() . '/unishare-receipt-' . bin2hex(random_bytes(8));
+        $store = $this->storeWithFinalizationFailure();
+        $writer = $store->connection();
+        $writer->confirmationFailures = 3;
+        $writer->nonRetryableConfirmation = $nonRetryable;
+        $writer->armed = true;
+        $db = $this->orm->connection();
+        $publisher = new AccountTokenFinalization($store, receiptDirectory: $receiptDirectory);
+        $worker = new AccountTokenFinalization($this->orm, receiptDirectory: $receiptDirectory);
+        $receipt = $receiptDirectory . '/' . $replacement . '.result';
+        try {
+            $publisher->enqueue(
+                $writer,
+                $replacement,
+                $db->fetchOne('SELECT expire_le FROM jeton_compte WHERE id = ?', [$replacement]),
+            );
+            $publisher->recordAndFinalize($replacement, $sent);
+            self::assertSame($nonRetryable ? 1 : 3, $writer->confirmationAttempts);
+            self::assertNull($db->fetchOne('SELECT envoye FROM jeton_finalisation WHERE jeton_id = ?', [$replacement]));
+            self::assertSame((string) (int) $sent, file_get_contents($receipt));
+
+            $db->beginTransaction();
+            try {
+                $db->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$id]);
+                $token = $sent ? $oldToken : $newToken;
+                self::assertFalse($worker->consume($db, $id, $type, hash('sha256', $token)));
+            } finally {
+                $db->rollBack();
+            }
+
+            if (!$reset) {
+                $db->update('jeton_finalisation', ['cree_le' => '2000-01-01 00:00:00'], ['jeton_id' => $replacement]);
+                $registration = new RegistrationService(
+                    $this->orm,
+                    $this->hashers,
+                    $this->mailer,
+                    $this->settings,
+                    $worker,
+                );
+                $this->beforeMail = static fn() => self::fail('Le reçu confirme déjà cet envoi.');
+                $registration->resend($email);
+            }
+
+            self::assertSame(['processed' => 1, 'deferred' => 0], $worker->run());
+            self::assertFileDoesNotExist($receipt);
+            self::assertFalse(
+                $db->fetchOne('SELECT envoye FROM jeton_finalisation WHERE jeton_id = ?', [$replacement]),
+            );
+            self::assertSame($sent, $db->fetchOne('SELECT utilise_le FROM jeton_compte WHERE id = ?', [$old]) !== null);
+            self::assertSame(
+                $sent,
+                $db->fetchOne('SELECT id FROM jeton_compte WHERE id = ?', [$replacement]) !== false,
+            );
+            self::assertSame([], $this->messages);
+        } finally {
+            $writer->close();
+            (new Filesystem())->remove($receiptDirectory);
+        }
+    }
+
+    #[DataProvider('tokenTypes')]
+    public function testConfirmationFailureLeavesAnIntentionAndAllowsManualRetryAfterCooldown(bool $reset): void
+    {
+        [$email, $id] = $this->createUser($reset);
+        $type = $reset ? 'reinitialisation' : 'validation_email';
+        [$old] = $this->createToken($id, $type);
+        $store = $this->storeWithFinalizationFailure();
+        $db = $store->connection();
+        $db->confirmationFailures = 3;
+        $request = $reset
+            ? (new PasswordReset(
+                $store,
+                $this->mailer,
+                $this->hashers,
+                $this->settings,
+                new AccountTokenFinalization($store),
+            ))->requestForEmail(...)
+            : (new RegistrationService(
+                $store,
+                $this->hashers,
+                $this->mailer,
+                $this->settings,
+                new AccountTokenFinalization($store),
+            ))->resend(...);
+        $inspection = $this->orm->connection();
+        $queued = static fn() => $inspection->fetchAssociative(
+            'SELECT f.jeton_id, f.envoye, f.disponible_le, f.cree_le, j.expire_le
+             FROM jeton_finalisation f JOIN jeton_compte j ON j.id = f.jeton_id
+             WHERE j.utilisateur_id = ? ORDER BY j.id DESC LIMIT 1',
+            [$id],
+        );
+        $attempted = 0;
+        $this->beforeMail = static function () use (&$attempted, $db, $queued): void {
+            ++$attempted;
+            self::assertFalse($db->isTransactionActive());
+            $job = $queued();
+            self::assertNull($job['envoye']);
+            self::assertNotNull($job['cree_le']);
+            self::assertSame($job['expire_le'], $job['disponible_le']);
+            $db->armed = true;
+        };
+        try {
+            $request($email);
+            self::assertSame(3, $db->confirmationAttempts);
+            self::assertSame(0, $db->finalizationAttempts);
+            self::assertSame(1, $attempted);
+            self::assertCount(1, $this->messages);
+            $replacement = $this->token($reset ? 'reset-mot-de-passe' : 'validation');
+            $job = $queued();
+            self::assertNull($job['envoye']);
+            $request($email);
+            self::assertSame(1, $attempted);
+
+            $worker = new AccountTokenFinalization($this->orm);
+            self::assertSame(['processed' => 0, 'deferred' => 0], $worker->run());
+            if ($reset) {
+                $inspection->executeStatement(
+                    'UPDATE jeton_compte SET expire_le = UTC_TIMESTAMP() + INTERVAL 30 MINUTE WHERE id = ?',
+                    [$job['jeton_id']],
+                );
+                $inspection->executeStatement(
+                    'UPDATE jeton_finalisation SET disponible_le = UTC_TIMESTAMP() + INTERVAL 30 MINUTE WHERE jeton_id = ?',
+                    [$job['jeton_id']],
+                );
+            } else {
+                $inspection->executeStatement(
+                    'UPDATE jeton_finalisation SET cree_le = UTC_TIMESTAMP() - INTERVAL 2 HOUR WHERE jeton_id = ?',
+                    [$job['jeton_id']],
+                );
+            }
+            $db->armed = false;
+            $this->fail = true;
+            $request($email);
+            self::assertSame(2, $attempted);
+            self::assertSame($job['jeton_id'], $queued()['jeton_id']);
+            self::assertNull($queued()['envoye']);
+            $this->assertCanConsumeWithoutChangingTokens(true, $reset, $old);
+
+            $inspection->executeStatement(
+                'UPDATE jeton_finalisation SET disponible_le = UTC_TIMESTAMP() - INTERVAL 1 SECOND WHERE jeton_id = ?',
+                [$job['jeton_id']],
+            );
+            self::assertSame(['processed' => 1, 'deferred' => 0], $worker->run());
+            self::assertFalse($queued());
+            self::assertTrue($this->consume($reset, $old));
+            self::assertFalse($this->consume($reset, $replacement));
+            self::assertSame(2, $attempted);
+        } finally {
+            $db->close();
+        }
+    }
+
+    #[DataProvider('tokenTypes')]
+    public function testConsumptionSeesSuccessConfirmedAfterItsTransactionSnapshot(bool $reset): void
+    {
+        [, $id] = $this->createUser($reset);
+        $type = $reset ? 'reinitialisation' : 'validation_email';
+        [$old] = $this->createToken($id, $type);
+        [$new, $newId] = $this->createToken($id, $type);
+        $db = $this->orm->connection();
+        $worker = new AccountTokenFinalization($this->orm);
+        $worker->enqueue($db, $newId, $db->fetchOne('SELECT expire_le FROM jeton_compte WHERE id = ?', [$newId]));
+        $sender = DriverManager::getConnection($db->getParams());
+        $db->executeStatement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        $db->beginTransaction();
+        try {
+            self::assertNull($db->fetchOne('SELECT envoye FROM jeton_finalisation WHERE jeton_id = ?', [$newId]));
+            $sender->executeStatement(
+                'UPDATE jeton_finalisation SET envoye = 1, disponible_le = UTC_TIMESTAMP() WHERE jeton_id = ?',
+                [$newId],
+            );
+            self::assertNull($db->fetchOne('SELECT envoye FROM jeton_finalisation WHERE jeton_id = ?', [$newId]));
+            self::assertFalse($this->consume($reset, $old));
+            self::assertTrue($this->consume($reset, $new));
+            self::assertFalse($this->consume($reset, $new));
+        } finally {
+            $db->rollBack();
+            $sender->close();
+        }
+    }
+
+    public static function replacementStates(): iterable
+    {
+        foreach (self::tokenTypes() as $type => [$reset]) {
+            foreach (['valide', 'expiré', 'consommé'] as $state) {
+                yield "$type, remplacement $state" => [$reset, $state];
+            }
+        }
+    }
+
+    #[DataProvider('replacementStates')]
+    public function testConfirmedRotationRequiresAUsableReplacementAndStaysInScope(bool $reset, string $state): void
+    {
+        [, $id] = $this->createUser($reset);
+        [, $otherId] = $this->createUser($reset);
+        $type = $reset ? 'reinitialisation' : 'validation_email';
+        $otherType = $reset ? 'validation_email' : 'reinitialisation';
+        [$old, $oldId] = $this->createToken($id, $type);
+        [, $otherUserToken] = $this->createToken($otherId, $type);
+        [, $otherTypeToken] = $this->createToken($id, $otherType);
+        [, $replacement] = $this->createToken($id, $type);
+        $db = $this->orm->connection();
+        if ($state === 'expiré') {
+            $db->update('jeton_compte', ['expire_le' => '2000-01-01 00:00:00'], ['id' => $replacement]);
+        } elseif ($state === 'consommé') {
+            $db->update('jeton_compte', ['utilise_le' => '2000-01-01 00:00:00'], ['id' => $replacement]);
+        }
+        $db->insert('jeton_finalisation', [
+            'jeton_id' => $replacement,
+            'envoye' => 1,
+            'disponible_le' => '2000-01-01 00:00:00',
+        ]);
+
+        $this->assertCanConsumeWithoutChangingTokens($state !== 'valide', $reset, $old);
+        $worker = new AccountTokenFinalization($this->orm);
+        self::assertSame(['processed' => 1, 'deferred' => 0], $worker->run());
+        self::assertNull($db->fetchOne('SELECT utilise_le FROM jeton_compte WHERE id = ?', [$otherUserToken]));
+        self::assertNull($db->fetchOne('SELECT utilise_le FROM jeton_compte WHERE id = ?', [$otherTypeToken]));
+        self::assertSame(
+            $state === 'valide',
+            $db->fetchOne('SELECT utilise_le FROM jeton_compte WHERE id = ?', [$oldId]) !== null,
+        );
+        self::assertSame($state !== 'valide', $this->consume($reset, $old));
+        self::assertFalse($db->fetchOne('SELECT jeton_id FROM jeton_finalisation WHERE jeton_id = ?', [$replacement]));
+    }
+
+    public function testWorkerPersistsThroughLocksAndProcessesTheOtherDueTask(): void
+    {
+        $email = $this->emails[] = bin2hex(random_bytes(8)) . '@example.invalid';
+        $healthyEmail = $this->emails[] = bin2hex(random_bytes(8)) . '@example.invalid';
+        $this->registration->register($email, 'Camille', 'Test', 'HAG-1', 'registration-password');
+        $this->registration->register($healthyEmail, 'Alex', 'Test', 'HAG-2', 'registration-password');
+        $user = $this->orm->one('utilisateur', ['email' => $email]);
+        $healthyId = $this->orm->one('utilisateur', ['email' => $healthyEmail])['id'];
+        $db = $this->orm->connection();
+        $tokenId = (int) $db->fetchOne('SELECT id FROM jeton_compte WHERE utilisateur_id = ?', [$user['id']]);
+        $healthyToken = (int) $db->fetchOne('SELECT id FROM jeton_compte WHERE utilisateur_id = ?', [$healthyId]);
+        $locker = DriverManager::getConnection($db->getParams());
+        self::assertStringEndsWith('_test', (string) $locker->fetchOne('SELECT DATABASE()'));
+        $originalTimeout = (int) $db->fetchOne('SELECT @@SESSION.innodb_lock_wait_timeout');
+        $worker = new AccountTokenFinalization($this->orm);
+        try {
+            $worker->enqueue(
+                $db,
+                $tokenId,
+                $db->fetchOne('SELECT expire_le FROM jeton_compte WHERE id = ?', [$tokenId]),
+            );
+            $locker->beginTransaction();
+            $locker->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$user['id']]);
+            $locker->fetchOne('SELECT id FROM jeton_compte WHERE id = ? FOR UPDATE', [$tokenId]);
+            $worker->recordAndFinalize($tokenId, false);
+            self::assertSame(
+                ['envoye' => 0],
+                $locker->fetchAssociative('SELECT envoye FROM jeton_finalisation WHERE jeton_id = ?', [$tokenId]),
+            );
+            self::assertSame($originalTimeout, (int) $db->fetchOne('SELECT @@SESSION.innodb_lock_wait_timeout'));
+            $db->update('jeton_finalisation', ['disponible_le' => '2000-01-01 00:00:00'], ['jeton_id' => $tokenId]);
+            $db->insert('jeton_finalisation', [
+                'jeton_id' => $healthyToken,
+                'envoye' => 0,
+                'disponible_le' => '2000-01-02 00:00:00',
+            ]);
+
+            $command = new CommandTester((new Application($this->kernel))->find('app:finalize-account-tokens'));
+            self::assertSame(0, $command->execute([]));
+            self::assertStringContainsString('traités=1 différés=1', $command->getDisplay());
+            self::assertSame($originalTimeout, (int) $db->fetchOne('SELECT @@SESSION.innodb_lock_wait_timeout'));
+            self::assertSame(
+                1,
+                (int) $db->fetchOne(
+                    'SELECT COUNT(*) FROM jeton_finalisation WHERE jeton_id = ? AND disponible_le > UTC_TIMESTAMP()',
+                    [$tokenId],
+                ),
+            );
+            self::assertNotFalse($db->fetchOne('SELECT id FROM jeton_compte WHERE id = ?', [$tokenId]));
+            self::assertFalse($db->fetchOne('SELECT id FROM jeton_compte WHERE id = ?', [$healthyToken]));
+            self::assertFalse(
+                $db->fetchOne('SELECT jeton_id FROM jeton_finalisation WHERE jeton_id = ?', [$healthyToken]),
+            );
+        } finally {
+            $locker->close();
+        }
+        self::assertSame(['processed' => 0, 'deferred' => 0], $worker->run());
+
+        $db->delete('jeton_compte', ['id' => $tokenId]);
+        try {
+            $db->update('jeton_finalisation', ['disponible_le' => '2000-01-01 00:00:00'], ['jeton_id' => $tokenId]);
+            self::assertSame(['processed' => 1, 'deferred' => 0], $worker->run());
+            self::assertFalse($db->fetchOne('SELECT jeton_id FROM jeton_finalisation WHERE jeton_id = ?', [$tokenId]));
+        } finally {
+            $db->delete('jeton_finalisation', ['jeton_id' => $tokenId]);
+        }
+    }
+
+    public function testRetryDoesNotReplayInsideAnOuterTransaction(): void
+    {
+        $db = $this->orm->connection();
+        $db->beginTransaction();
+        $attempts = 0;
+        $failure = new class extends \RuntimeException implements RetryableException {};
+        try {
+            $this->orm->transactionalWithRetry(static function () use (&$attempts, $failure): void {
+                ++$attempts;
+                throw $failure;
+            });
+            self::fail('L’exception doit remonter à la transaction englobante.');
+        } catch (RetryableException $error) {
+            self::assertSame($failure, $error);
+            self::assertSame(1, $attempts);
+            self::assertSame(1, $db->getTransactionNestingLevel());
+        } finally {
+            $db->rollBack();
+        }
+    }
+
+    private function storeWithFinalizationFailure(): OrmStore
+    {
+        $params = $this->orm->connection()->getParams();
+        $params['wrapperClass'] = FinalizationFailureConnection::class;
+        $db = DriverManager::getConnection($params, $this->orm->connection()->getConfiguration());
+        self::assertStringEndsWith('_test', (string) $db->fetchOne('SELECT DATABASE()'));
+        $configuration = clone $this->orm->manager()->getConfiguration();
+        $configuration->setRepositoryFactory(
+            new class implements RepositoryFactory {
+                public function getRepository(EntityManagerInterface $manager, string $name): EntityRepository
+                {
+                    return new EntityRepository($manager, $manager->getClassMetadata($name));
+                }
+            },
+        );
+        $manager = new EntityManager($db, $configuration);
+        $registry = $this->createStub(ManagerRegistry::class);
+        $registry->method('getManager')->willReturn($manager);
+
+        return new OrmStore($registry);
     }
 
     public function testValidationResendKeepsInitialExpiryAndOldLinkWhenSmtpFails(): void
@@ -176,7 +722,13 @@ final class TokenLifecycleTest extends TestCase
         $other->boot();
         try {
             $store = new OrmStore($other->getContainer()->get('doctrine'));
-            $registration = new RegistrationService($store, $this->hashers, $this->mailer, $this->settings);
+            $registration = new RegistrationService(
+                $store,
+                $this->hashers,
+                $this->mailer,
+                $this->settings,
+                new AccountTokenFinalization($store),
+            );
             $this->duringSend = function (Email $message) use ($email, $old, $store, $registration): void {
                 self::assertFalse($this->orm->connection()->isTransactionActive());
                 preg_match('~/validation/([a-f0-9]{64})~', $message->getTextBody(), $matches);
@@ -210,7 +762,13 @@ final class TokenLifecycleTest extends TestCase
         $other->boot();
         try {
             $store = new OrmStore($other->getContainer()->get('doctrine'));
-            $reset = new PasswordReset($store, $this->mailer, $this->hashers, $this->settings);
+            $reset = new PasswordReset(
+                $store,
+                $this->mailer,
+                $this->hashers,
+                $this->settings,
+                new AccountTokenFinalization($store),
+            );
             $this->duringSend = function (Email $message) use ($email, $store, $reset): void {
                 self::assertFalse($this->orm->connection()->isTransactionActive());
                 preg_match('~/reset-mot-de-passe/([a-f0-9]{64})~', $message->getTextBody(), $matches);
@@ -258,6 +816,57 @@ final class TokenLifecycleTest extends TestCase
         self::assertFalse($this->reset->reset($old, 'new-password-after-reset'));
     }
 
+    private function createUser(bool $reset): array
+    {
+        $email = $this->emails[] = bin2hex(random_bytes(8)) . '@example.invalid';
+        $id = $this->orm
+            ->insert('utilisateur', [
+                'email' => $email,
+                'prenom' => 'Camille',
+                'nom' => 'Test',
+                'role' => 'ROLE_ENSEIGNANT',
+                'mot_de_passe_hash' => 'fixture',
+                'cree_le' => '2020-01-01 00:00:00',
+                'email_verifie_le' => $reset ? '2020-01-01 00:00:00' : null,
+                'approuve_le' => $reset ? '2020-01-01 00:00:00' : null,
+            ])
+            ->getId();
+
+        return [$email, $id];
+    }
+
+    private function createToken(int $id, string $type): array
+    {
+        $token = bin2hex(random_bytes(32));
+        $entity = $this->orm->insert('jeton_compte', [
+            'utilisateur_id' => $id,
+            'type' => $type,
+            'jeton_hash' => hash('sha256', $token),
+            'expire_le' => $this->orm->connection()->fetchOne('SELECT UTC_TIMESTAMP() + INTERVAL 30 MINUTE'),
+        ]);
+
+        return [$token, $entity->getId()];
+    }
+
+    private function consume(bool $reset, string $token): bool
+    {
+        return $reset
+            ? $this->reset->reset($token, 'new-password-after-reset')
+            : $this->registration->verify($token, 'new-registration-password');
+    }
+
+    private function assertCanConsumeWithoutChangingTokens(bool $canConsume, bool $reset, string $token): void
+    {
+        $db = $this->orm->connection();
+        $db->beginTransaction();
+        try {
+            self::assertSame($canConsume, $this->consume($reset, $token));
+        } finally {
+            $db->rollBack();
+            $this->orm->manager()->clear();
+        }
+    }
+
     private function token(string $path): string
     {
         self::assertSame(
@@ -265,5 +874,55 @@ final class TokenLifecycleTest extends TestCase
             preg_match('~/' . $path . '/([a-f0-9]{64})~', end($this->messages)->getTextBody(), $matches),
         );
         return $matches[1];
+    }
+}
+
+final class FinalizationFailureConnection extends Connection
+{
+    public bool $armed = false;
+    public int $finalizationAttempts = 0;
+    public int $failures = 1;
+    public int $failuresAfterWrite = 0;
+    public int $confirmationAttempts = 0;
+    public int $confirmationFailures = 0;
+    public bool $nonRetryableConfirmation = false;
+    public bool $failIntent = false;
+
+    public function fetchOne(string $query, array $params = [], array $types = []): mixed
+    {
+        if ($this->armed && $query === 'SELECT id FROM utilisateur WHERE id = ? FOR UPDATE') {
+            ++$this->finalizationAttempts;
+            if ($this->finalizationAttempts <= $this->failures && $this->finalizationAttempts !== 3) {
+                throw new class extends \RuntimeException implements RetryableException {};
+            }
+        }
+
+        return parent::fetchOne($query, $params, $types);
+    }
+
+    public function executeStatement(string $sql, array $params = [], array $types = []): int|string
+    {
+        if ($this->failIntent && str_starts_with($sql, 'INSERT INTO jeton_finalisation')) {
+            throw new class extends \RuntimeException implements RetryableException {};
+        }
+        if ($this->armed && str_starts_with($sql, 'UPDATE jeton_finalisation SET envoye')) {
+            if (++$this->confirmationAttempts <= $this->confirmationFailures) {
+                if ($this->nonRetryableConfirmation) {
+                    throw new class extends \RuntimeException implements \Doctrine\DBAL\Exception {};
+                }
+                throw new class extends \RuntimeException implements RetryableException {};
+            }
+        }
+        $affected = parent::executeStatement($sql, $params, $types);
+        if (
+            $this->armed &&
+            $this->finalizationAttempts === 3 &&
+            str_starts_with($sql, 'DELETE FROM jeton_finalisation')
+        ) {
+            ++$this->failuresAfterWrite;
+            throw new class extends \RuntimeException implements RetryableException {};
+        }
+
+        return $affected;
     }
 }

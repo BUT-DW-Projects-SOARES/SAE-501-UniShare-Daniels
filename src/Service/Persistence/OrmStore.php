@@ -3,6 +3,7 @@
 namespace App\Service\Persistence;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\RetryableException;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 use Doctrine\Persistence\ManagerRegistry;
@@ -13,6 +14,7 @@ final class OrmStore
     private const ENTITIES = [
         'utilisateur' => \App\Entity\Utilisateur::class,
         'jeton_compte' => \App\Entity\JetonCompte::class,
+        'jeton_finalisation' => \App\Entity\JetonFinalisation::class,
         'calendrier_ade' => \App\Entity\CalendrierAde::class,
         'creneau_cours' => \App\Entity\CreneauCours::class,
         'trajet' => \App\Entity\Trajet::class,
@@ -43,6 +45,21 @@ final class OrmStore
         } catch (\Throwable $error) {
             $this->recover();
             throw $error;
+        }
+    }
+
+    public function transactionalWithRetry(callable $operation): mixed
+    {
+        // Une transaction englobante doit reprendre elle-même après un interblocage.
+        $nested = $this->connection()->isTransactionActive();
+        for ($attempt = 1; ; ++$attempt) {
+            try {
+                return $this->transactional($operation);
+            } catch (RetryableException $error) {
+                if ($nested || $attempt >= 3) {
+                    throw $error;
+                }
+            }
         }
     }
 

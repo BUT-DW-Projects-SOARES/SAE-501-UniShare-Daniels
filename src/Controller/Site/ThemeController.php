@@ -3,7 +3,8 @@
 namespace App\Controller\Site;
 
 use App\Security\User;
-use App\Service\Persistence\OrmStore;
+use App\Service\Security\AccountProfile;
+use Doctrine\DBAL\Exception\RetryableException;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -20,7 +21,7 @@ final class ThemeController
     public function change(
         Request $request,
         Security $security,
-        OrmStore $database,
+        AccountProfile $profile,
         CsrfTokenManagerInterface $csrf,
     ): RedirectResponse {
         $theme = $request->request->getString('theme');
@@ -29,10 +30,6 @@ final class ThemeController
             !in_array($theme, ['clair', 'sombre'], true)
         ) {
             throw new AccessDeniedHttpException();
-        }
-        $user = $security->getUser();
-        if ($user instanceof User) {
-            $database->update('utilisateur', ['theme_preference' => $theme], ['id' => $user->getId()]);
         }
         $target = $request->request->getString('target');
         if (
@@ -43,6 +40,20 @@ final class ThemeController
             $target = $request->getBaseUrl() . '/';
         }
         $response = new RedirectResponse($target, 303);
+        $user = $security->getUser();
+        if ($user instanceof User) {
+            try {
+                $profile->changeTheme($user->getId(), $theme);
+            } catch (RetryableException) {
+                $request->getSession()->getFlashBag()->add('account_error', 'Le compte est occupé. Réessayez.');
+
+                return $response;
+            } catch (\DomainException $error) {
+                $request->getSession()->getFlashBag()->add('account_error', $error->getMessage());
+
+                return $response;
+            }
+        }
         $response->headers->setCookie(
             Cookie::create('unishare_theme', $theme)
                 ->withPath($request->getBaseUrl() ?: '/')

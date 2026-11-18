@@ -19,6 +19,7 @@ final class PasswordReset
         private readonly UniShareMailer $mailer,
         private readonly PasswordHasherFactoryInterface $hashers,
         private readonly AdminSettings $settings,
+        private readonly AccountTokenFinalization $finalization,
     ) {
         $this->database = $orm->connection();
     }
@@ -56,45 +57,37 @@ final class PasswordReset
                 }
                 $token = bin2hex(random_bytes(32));
                 $expiry = (string) $db->fetchOne('SELECT UTC_TIMESTAMP() + INTERVAL 1 HOUR');
-                $this->orm->insert('jeton_compte', [
+                $entity = $this->orm->insert('jeton_compte', [
                     'utilisateur_id' => $id,
                     'type' => 'reinitialisation',
                     'jeton_hash' => hash('sha256', $token),
                     'expire_le' => $expiry,
                 ]);
-                return [$user['email'], $token];
+                $jetonId = $entity->getId();
+                $this->finalization->enqueue($db, $jetonId, $expiry);
+
+                return [$user['email'], $token, $jetonId];
             });
             if ($pending === null) {
                 return false;
             }
-            [$email, $token] = $pending;
-            $sent = false;
+            [$email, $token, $jetonId] = $pending;
             try {
-                $sent = $this->mailer->send(
-                    $email,
-                    'Réinitialisez votre mot de passe UniShare',
-                    'Vous avez une heure pour définir votre nouveau mot de passe.',
-                    $this->mailer->link('unishare_password_reset', ['token' => $token]),
-                    'Définir mon mot de passe',
-                );
-                return $sent;
-            } finally {
-                $this->orm->transactional(function (Connection $db) use ($id, $token, $sent): void {
-                    $db->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$id]);
-                    if ($sent) {
-                        $db->executeStatement(
-                            "UPDATE jeton_compte SET utilise_le = UTC_TIMESTAMP() WHERE utilisateur_id = ? AND type = 'reinitialisation' AND jeton_hash <> ? AND utilise_le IS NULL",
-                            [$id, hash('sha256', $token)],
-                        );
-                        $this->orm->manager()->clear();
-                    } else {
-                        $this->orm->delete('jeton_compte', [
-                            'jeton_hash' => hash('sha256', $token),
-                            'utilise_le' => null,
-                        ]);
-                    }
-                });
+                $url = $this->mailer->link('unishare_password_reset', ['token' => $token]);
+            } catch (\Throwable $error) {
+                $this->finalization->recordAndFinalize($jetonId, false);
+                throw $error;
             }
+            $sent = $this->mailer->send(
+                $email,
+                'Réinitialisez votre mot de passe UniShare',
+                'Vous avez une heure pour définir votre nouveau mot de passe.',
+                $url,
+                'Définir mon mot de passe',
+            );
+            $this->finalization->recordAndFinalize($jetonId, $sent);
+
+            return $sent;
         });
     }
 
@@ -123,19 +116,9 @@ final class PasswordReset
             ) {
                 return false;
             }
-            if (
-                !$db->executeStatement(
-                    "UPDATE jeton_compte SET utilise_le = UTC_TIMESTAMP() WHERE jeton_hash = ?
-                 AND expire_le > UTC_TIMESTAMP() AND utilise_le IS NULL",
-                    [$digest],
-                )
-            ) {
+            if (!$this->finalization->consume($db, $user, 'reinitialisation', $digest)) {
                 return false;
             }
-            $db->executeStatement(
-                "UPDATE jeton_compte SET utilise_le = UTC_TIMESTAMP() WHERE utilisateur_id = ? AND type = 'reinitialisation' AND utilise_le IS NULL",
-                [$user],
-            );
             $this->orm->update(
                 'utilisateur',
                 ['mot_de_passe_hash' => $this->hashers->getPasswordHasher(User::class)->hash($password)],
