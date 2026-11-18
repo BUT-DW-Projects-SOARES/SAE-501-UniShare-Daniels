@@ -344,6 +344,13 @@ final class CalendarImport
                 continue;
             }
             $from = $event->DTSTART->getDateTime($timezone)->setTimezone($timezone);
+            // Sabre laisse les exclusions des événements sans récurrence à l'appelant.
+            if (
+                !isset($event->{'RECURRENCE-ID'}) &&
+                isset(self::excludedDates($event, $timezone)[$from->getTimestamp()])
+            ) {
+                continue;
+            }
             $until = isset($event->DTEND)
                 ? $event->DTEND->getDateTime($timezone)->setTimezone($timezone)
                 : $from
@@ -384,12 +391,14 @@ final class CalendarImport
         foreach (['DTSTART', 'DTEND', 'RECURRENCE-ID', 'EXDATE', 'RDATE'] as $name) {
             foreach ($event->select($name) as $property) {
                 if (
-                    $name === 'RDATE' &&
+                    in_array($name, ['EXDATE', 'RDATE'], true) &&
                     $startDate instanceof CalendarDate &&
                     $startDate->hasTime() !==
                         ($property instanceof Period || ($property instanceof CalendarDate && $property->hasTime()))
                 ) {
-                    throw new InvalidDataException('Date de répétition iCal incompatible avec son début');
+                    throw new InvalidDataException(
+                        'Date de répétition ou d’exclusion iCal incompatible avec son début',
+                    );
                 }
                 if (isset($property['TZID'])) {
                     // Un fuseau inconnu ne doit pas hériter du réglage PHP.
@@ -486,11 +495,7 @@ final class CalendarImport
             if (isset($event->{'RECURRENCE-ID'})) {
                 $id = $event->{'RECURRENCE-ID'}->getDateTime($timezone)->getTimestamp();
                 $overrides[$uid][$id] = true;
-            } elseif (
-                isset($event->DTSTART) &&
-                $event->DTSTART->hasTime() &&
-                (isset($event->RDATE) || (isset($event->EXDATE) && !isset($event->RRULE)))
-            ) {
+            } elseif (isset($event->DTSTART, $event->RDATE) && $event->DTSTART->hasTime()) {
                 $masters[] = $event;
             }
         }
@@ -502,12 +507,7 @@ final class CalendarImport
                 ? $event->DTEND->getDateTime($timezone)->getTimestamp() - $masterStart->getTimestamp()
                 : 0;
             $duration = isset($event->DTEND) ? null : $event->DURATION?->getDateInterval();
-            $excluded = $overrides[(string) $event->UID] ?? [];
-            foreach ($event->select('EXDATE') as $exception) {
-                foreach ($exception->getDateTimes($timezone) as $date) {
-                    $excluded[$date->getTimestamp()] = true;
-                }
-            }
+            $excluded = ($overrides[(string) $event->UID] ?? []) + self::excludedDates($event, $timezone);
 
             $instances = [];
             foreach ($event->select('RDATE') as $explicit) {
@@ -535,7 +535,6 @@ final class CalendarImport
 
             // Sabre privilégie RDATE. Les exceptions explicites complètent la règle avec leur propre durée.
             unset($event->RDATE);
-            // Une règle d'une occurrence force aussi Sabre à appliquer EXDATE au seul départ.
             $event->RRULE ??= 'FREQ=DAILY;COUNT=1';
             $instances = array_diff_key($instances, $excluded);
             if (Settings::$maxRecurrences !== -1 && count($instances) > Settings::$maxRecurrences) {
@@ -559,6 +558,19 @@ final class CalendarImport
                 );
             }
         }
+    }
+
+    /** @return array<int, true> */
+    private static function excludedDates(VEvent $event, DateTimeZone $timezone): array
+    {
+        $excluded = [];
+        foreach ($event->select('EXDATE') as $exception) {
+            foreach ($exception->getDateTimes($timezone) as $date) {
+                $excluded[$date->getTimestamp()] = true;
+            }
+        }
+
+        return $excluded;
     }
 
     /** @return array{string, string} */
