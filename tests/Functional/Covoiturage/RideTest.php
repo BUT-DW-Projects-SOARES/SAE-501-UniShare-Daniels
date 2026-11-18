@@ -2,14 +2,21 @@
 
 namespace App\Tests\Functional\Covoiturage;
 
+use App\Command\SendRideMailsCommand;
 use App\Kernel;
 use App\Security\User;
 use App\Service\Covoiturage\RideService;
 use App\Service\Notification\NotificationService;
+use App\Service\Notification\RideMailQueue;
 use App\Service\Notification\UniShareMailer;
+use App\Service\Persistence\OrmStore;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
+use Symfony\Component\Mime\Email;
 
 final class RideTest extends TestCase
 {
@@ -73,9 +80,9 @@ final class RideTest extends TestCase
             self::assertSame($first, $presence['first']);
             self::assertSame($last, $presence['last']);
             foreach ($presence['blocks'] as $block) {
-                self::assertGreaterThanOrEqual(0, $block['width']);
-                self::assertGreaterThanOrEqual(0, $block['left']);
-                self::assertLessThanOrEqual(100, $block['left'] + $block['width']);
+                self::assertGreaterThanOrEqual(0, $block['start_minute']);
+                self::assertGreaterThanOrEqual($block['start_minute'], $block['end_minute']);
+                self::assertLessThanOrEqual(1440, $block['end_minute']);
             }
             self::assertSame(
                 $date . ' ' . $until,
@@ -92,15 +99,28 @@ final class RideTest extends TestCase
         $notifications = $services->get(NotificationService::class);
         $transport = $this->createMock(\Symfony\Component\Mailer\MailerInterface::class);
         $driverEmail = $this->database->fetchOne('SELECT email FROM utilisateur WHERE id = ?', [$driver]);
+        $observer = DriverManager::getConnection($this->database->getParams());
+        $trip = 0;
+        $attempts = [];
         $transport
-            ->expects(self::once())
+            ->expects(self::exactly(2))
             ->method('send')
-            ->with(
-                self::callback(
-                    static fn(\Symfony\Component\Mime\Email $mail): bool => $mail->getTo()[0]->getAddress() ===
-                        $driverEmail,
-                ),
-            );
+            ->willReturnCallback(function (Email $mail) use ($observer, &$attempts, &$trip, $driver): void {
+                $attempts[] = [
+                    'address' => $mail->getTo()[0]->getAddress(),
+                    'is_retry' => str_contains($mail->getTextBody(), 'Action enregistrée le '),
+                    'transaction' => $this->database->isTransactionActive(),
+                    'reservation' => $observer->fetchOne('SELECT statut FROM reservation WHERE trajet_id = ?', [$trip]),
+                    'status' => $observer->fetchOne(
+                        'SELECT m.etat FROM ride_mail_outbox m JOIN notification n ON n.id = m.notification_id
+                         WHERE n.utilisateur_id = ?',
+                        [$driver],
+                    ),
+                ];
+                if (count($attempts) === 1) {
+                    throw new UnexpectedResponseException('Temporary SMTP refusal', 451);
+                }
+            });
         $mailer = new UniShareMailer(
             $transport,
             new \Psr\Log\NullLogger(),
@@ -111,20 +131,60 @@ final class RideTest extends TestCase
             'https://example.invalid',
             'test',
         );
-        $rides = new RideService(
-            new \App\Service\Persistence\OrmStore($this->kernel->getContainer()->get('doctrine')),
-            $notifications,
-            $mailer,
-        );
+        $orm = new OrmStore($this->kernel->getContainer()->get('doctrine'));
+        $rides = new RideService($orm, $notifications, $mailer);
         $trip = $rides->propose($driver, $this->date, 'aller', '07:15', 2);
         $notifications->savePreferences($driver, false, true, false);
-        self::assertTrue($rides->changeReservation($passenger, $trip, true));
-        self::assertSame(0, $notifications->countUnread($driver));
-        self::assertSame(1, $notifications->countUnread($passenger));
-        $notifications->savePreferences($driver, false, false, true);
-        self::assertTrue($rides->changeReservation($passenger, $trip, false));
-        self::assertSame(0, $notifications->countUnread($driver));
-        self::assertSame(2, $notifications->countUnread($passenger));
+        $this->database->commit();
+        try {
+            self::assertTrue($rides->changeReservation($passenger, $trip, true));
+            self::assertCount(1, $attempts);
+            self::assertSame(0, $notifications->countUnread($driver));
+            self::assertSame(1, $notifications->countUnread($passenger));
+            $queued = $this->database->fetchAssociative(
+                'SELECT m.notification_id, m.etat, m.tentatives, disponible_le > UTC_TIMESTAMP() AS future
+                 FROM ride_mail_outbox m JOIN notification n ON n.id = m.notification_id WHERE n.utilisateur_id = ?',
+                [$driver],
+            );
+            self::assertSame('en_attente', $queued['etat']);
+            self::assertSame(1, (int) $queued['tentatives']);
+            self::assertSame(1, (int) $queued['future']);
+
+            $command = new CommandTester(new SendRideMailsCommand(new RideMailQueue($orm, $mailer)));
+            self::assertSame(0, $command->execute([]));
+            self::assertCount(1, $attempts);
+            $this->database->update(
+                'ride_mail_outbox',
+                ['disponible_le' => '2020-01-01 00:00:00'],
+                ['notification_id' => $queued['notification_id']],
+            );
+            self::assertSame(0, $command->execute([]));
+            self::assertStringContainsString('envoyés=1', $command->getDisplay());
+            $observed = [
+                'address' => $driverEmail,
+                'is_retry' => false,
+                'transaction' => false,
+                'reservation' => 'active',
+                'status' => 'en_cours',
+            ];
+            self::assertSame([$observed, array_replace($observed, ['is_retry' => true])], $attempts);
+            self::assertFalse(
+                $this->database->fetchOne('SELECT notification_id FROM ride_mail_outbox WHERE notification_id = ?', [
+                    $queued['notification_id'],
+                ]),
+            );
+
+            $notifications->savePreferences($driver, false, false, true);
+            self::assertTrue($rides->changeReservation($passenger, $trip, false));
+            self::assertSame(0, $notifications->countUnread($driver));
+            self::assertSame(2, $notifications->countUnread($passenger));
+        } finally {
+            $observer->close();
+            $this->database->delete('reservation', ['trajet_id' => $trip]);
+            $this->database->delete('trajet', ['id' => $trip]);
+            $this->database->delete('utilisateur', ['id' => $driver]);
+            $this->database->delete('utilisateur', ['id' => $passenger]);
+        }
     }
 
     public function testJoinedPresenceRowsReplaceRecommendationsWithoutChangingTheTimeline(): void
@@ -280,6 +340,38 @@ final class RideTest extends TestCase
 
         $this->expectException(\DomainException::class);
         $this->rides->changeReservation($passenger, $trip, true);
+    }
+
+    public function testDriverLosingAdePresenceKeepsExistingReservationAndBlocksNewJoins(): void
+    {
+        $driver = $this->teacher();
+        $booked = $this->teacher();
+        $newPassenger = $this->teacher();
+        $trip = $this->rides->propose($driver, $this->date, 'aller', '07:15', 2);
+        self::assertTrue($this->rides->changeReservation($booked, $trip, true));
+        $this->database->delete('calendrier_ade', ['utilisateur_id' => $driver]);
+
+        $offer = $this->rides->offers($this->date, $newPassenger)[0];
+        self::assertSame($trip, (int) $offer['id']);
+        self::assertFalse($offer['driver_has_presence']);
+        self::assertFalse($offer['can_join']);
+        self::assertFalse($offer['recommended']);
+
+        $browser = new KernelBrowser($this->kernel);
+        $browser->loginUser($this->securityUser($newPassenger));
+        $page = $browser->request('GET', '/calendrier?date=' . $this->date);
+        self::assertStringContainsString('Le conducteur n’a plus de cours', $page->text());
+        self::assertCount(0, $page->selectButton('Rejoindre'));
+
+        try {
+            $this->rides->changeReservation($newPassenger, $trip, true);
+            self::fail('Only existing reservations remain valid.');
+        } catch (\DomainException $error) {
+            self::assertStringContainsString('Le conducteur n’a plus de créneau ADE', $error->getMessage());
+        }
+        self::assertSame('active', $this->rides->myRides($booked)[0]['reservation_status']);
+        self::assertTrue($this->rides->changeReservation($booked, $trip, false));
+        self::assertSame('ouvert', $this->rides->myRides($driver)[0]['statut']);
     }
 
     public function testOneTripPerDirectionAndIndependentReturn(): void
@@ -765,6 +857,102 @@ final class RideTest extends TestCase
         self::assertSame('8 h', $label->invoke(null, 480));
         self::assertSame('17 h', $label->invoke(null, 1020));
         self::assertSame('24 h', $label->invoke(null, 1440));
+    }
+
+    public function testCalendarFocusesOnSelectedDayAndShowsDistinctCourseBlocks(): void
+    {
+        $viewer = $this->teacher();
+        $driver = $this->teacher();
+        $this->rides->propose($driver, $this->date, 'aller', '07:15', 2);
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($viewer));
+        $page = $browser->request('GET', '/calendrier?date=' . $this->date);
+        self::assertSame($this->date, $page->filter('#selected-date time')->attr('datetime'));
+        self::assertSame($this->date, $page->filter('.calendar-week-days button[aria-pressed="true"]')->attr('value'));
+        self::assertSame($this->date, $page->filter('[data-ride-day]')->attr('data-ride-day'));
+        $timeline = $page->filter('.presence-self .presence-track');
+        self::assertCount(1, $timeline->filter('.presence-span'));
+        $courses = $timeline->filter('.presence-course');
+        self::assertCount(2, $courses);
+        self::assertLessThan(
+            (float) $courses->eq(1)->attr('x'),
+            (float) $courses->eq(0)->attr('x') + (float) $courses->eq(0)->attr('width'),
+        );
+
+        $empty = $page->filter('.calendar-week-days button[aria-pressed="false"]')->first()->attr('value');
+        $page = $browser->request('GET', '/calendrier?date=' . $empty);
+        self::assertSame($empty, $page->filter('#selected-date time')->attr('datetime'));
+        self::assertStringContainsString(
+            'Aucune présence planifiée pour cette date',
+            $page->filter('#presence')->text(),
+        );
+        self::assertStringContainsString('Aucun covoiturage proposé pour cette date', $page->filter('#rides')->text());
+        self::assertCount(0, $page->filter('[data-propose]'));
+    }
+
+    public function testCalendarShowsOnlyActionsAvailableToTheViewer(): void
+    {
+        $viewer = $this->teacher();
+        $absent = $this->teacher(false);
+        $driver = $this->teacher();
+        $otherDriver = $this->teacher();
+        $accepted = $this->rides->propose($driver, $this->date, 'aller', '07:15', 2);
+        $this->rides->propose($otherDriver, $this->date, 'aller', '07:30', 2);
+        $this->rides->propose($otherDriver, $this->date, 'retour', '17:15', 2);
+        $this->rides->changeReservation($viewer, $accepted, true);
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($viewer));
+
+        $page = $browser->request('GET', '/calendrier?date=' . $this->date);
+        self::assertCount(1, $page->selectButton('Rejoindre'));
+        self::assertCount(1, $page->selectButton('Quitter le trajet'));
+        self::assertCount(1, $page->filter('[data-propose]'));
+        self::assertSame(
+            ['retour'],
+            $page->filter('#dialog option')->each(static fn($option) => $option->attr('value')),
+        );
+
+        $browser->loginUser($this->securityUser($absent));
+        $page = $browser->request('GET', '/calendrier?date=' . $this->date);
+        self::assertCount(0, $page->selectButton('Rejoindre'));
+        self::assertCount(0, $page->filter('[data-propose]'));
+    }
+
+    public function testClockRollbackKeepsFutureTripsJoinableUntilTheSecondOccurrence(): void
+    {
+        $this->date = '2026-10-25';
+        $now = new \DateTimeImmutable('2026-10-25T00:30:00Z');
+        $services = $this->kernel->getContainer()->get('test.service_container');
+        $rides = new RideService(
+            new \App\Service\Persistence\OrmStore($this->kernel->getContainer()->get('doctrine')),
+            $services->get(NotificationService::class),
+            $services->get(UniShareMailer::class),
+            static function () use (&$now): \DateTimeImmutable {
+                return $now;
+            },
+        );
+        $services->set(RideService::class, $rides);
+        $driver = $this->teacher();
+        $passenger = $this->teacher();
+        $trip = $rides->propose($driver, $this->date, 'aller', '02:15', 2);
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($passenger));
+        $page = $browser->request('GET', '/calendrier?date=' . $this->date);
+        self::assertCount(1, $page->selectButton('Rejoindre'));
+        self::assertTrue($rides->offers($this->date, $passenger)[0]['recommended']);
+        self::assertTrue($rides->changeReservation($passenger, $trip, true));
+        $page = $browser->request('GET', '/trajets');
+        self::assertCount(1, $page->selectButton('Confirmer mon départ'));
+
+        $now = new \DateTimeImmutable('2026-10-25T01:15:00Z');
+        self::assertFalse($rides->offers($this->date, $passenger)[0]['upcoming']);
+        $page = $browser->request('GET', '/calendrier?date=' . $this->date);
+        self::assertStringContainsString('Trajet terminé', $page->filter('#rides')->text());
+        $page = $browser->request('GET', '/trajets');
+        self::assertCount(0, $page->selectButton('Confirmer mon départ'));
     }
 
     private function securityUser(int $id): User

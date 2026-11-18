@@ -95,6 +95,8 @@ final class SeedDemoCommand extends Command
                         ['presence_iut_jusqua' => null, 'presence_lieu' => null, 'notifications_push' => 0],
                         ['id' => $demoId],
                     );
+                    $db->delete('changement_email_envoi', ['utilisateur_id' => $demoId]);
+                    $db->delete('changement_email', ['utilisateur_id' => $demoId]);
                 }
             }
             $db->executeStatement(

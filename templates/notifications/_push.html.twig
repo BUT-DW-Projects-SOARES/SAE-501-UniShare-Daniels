@@ -6,6 +6,7 @@
     data-push-csrf="{{ csrf_token('web_push') }}"
     data-push-enable-url="{{ path('unishare_push', {action: 'activer'}) }}"
     data-push-disable-url="{{ path('unishare_push', {action: 'desactiver'}) }}"
+    data-push-status-url="{{ path('unishare_push', {action: 'etat'}) }}"
     data-push-worker="{{ app.request.basePath }}/push-worker.js"
     data-push-scope="{{ app.request.basePath }}/"
 >

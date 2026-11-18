@@ -38,8 +38,25 @@ globalThis.getComputedStyle = window.getComputedStyle.bind(window);
 globalThis.matchMedia = () => Object.assign(new window.EventTarget(), { matches: true });
 Object.defineProperty(window, 'isSecureContext', { value: true });
 const { default: AppController } = await import('../../assets/js/controllers/app_controller.js');
-const fixture = () =>
-    `<div id="app-shell"><header class="topbar" tabindex="-1"></header><button id="menu-toggle">Menu</button><div class="sidebar"><button id="close-menu">Fermer</button><nav id="main-nav"><a href="/compte">Compte</a><a href="/trajets">Trajets</a></nav></div><button id="menu-backdrop"></button><details id="share-page"></details><input id="share-url"><p id="share-status"></p><button id="copy-share-url"></button><button id="back-to-top"></button><main id="app"></main></div>`;
+const fixture = () => `
+    <div id="app-shell">
+        <header class="topbar" tabindex="-1"></header>
+        <button id="menu-toggle">Menu</button>
+        <div class="sidebar">
+            <button id="close-menu">Fermer</button>
+            <nav id="main-nav"><a href="/compte">Compte</a><a href="/trajets">Trajets</a></nav>
+        </div>
+        <button id="menu-backdrop"></button>
+        <button id="back-to-top"></button>
+        <main id="app"></main>
+    </div>
+    <details id="share-page">
+        <summary>Partager</summary>
+        <input id="share-url">
+        <p id="share-status"></p>
+        <button id="copy-share-url">Copier le lien</button>
+    </details>
+`;
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 const find = (id) => document.getElementById(id);
 let app, errors, media;
@@ -128,4 +145,32 @@ test('Stimulus disconnect removes listeners and reconnect installs exactly one h
     find('menu-toggle').click();
     assertMenu(true);
     assert.equal(focusCalls, 2);
+});
+
+test('the shell remains interactive when the server omits the share controls', async () => {
+    document.body.removeAttribute('data-controller');
+    await flush();
+    find('share-page').remove();
+    document.body.dataset.controller = 'app';
+    await flush();
+
+    find('menu-toggle').click();
+    assertMenu(true);
+    key('Escape');
+    assertMenu(false);
+});
+
+test('the share controls copy the current URL on a standard page', async (context) => {
+    const copied = [];
+    Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async (value) => copied.push(value) },
+    });
+    context.after(() => delete navigator.clipboard);
+
+    find('copy-share-url').click();
+    await flush();
+
+    assert.deepEqual(copied, [location.href]);
+    assert.equal(find('share-status').textContent, 'Lien copié.');
 });

@@ -372,7 +372,9 @@ final class AdminController
         if (!($actor instanceof User)) {
             throw new AccessDeniedHttpException();
         }
-        if ($mail->transport() === 'null') {
+        if (User::isDemoAddress(mb_strtolower(trim($actor->getUserIdentifier())))) {
+            $this->flash($request, 'error', 'Cette adresse de démonstration ne reçoit pas de courriels de test.');
+        } elseif ($mail->transport() === 'null') {
             $this->flash($request, 'error', 'Le transport e-mail est désactivé dans cet environnement.');
         } elseif (
             $mail->send(

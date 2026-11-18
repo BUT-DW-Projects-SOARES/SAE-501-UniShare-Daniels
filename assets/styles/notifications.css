@@ -28,7 +28,7 @@
     padding: 2px 4px;
     place-items: center;
     color: #fff;
-    background: var(--blue);
+    background: var(--app-accent, #22398e);
     border-radius: 0;
     font:
         700 var(--small-text-size)/1 'Unistra A',

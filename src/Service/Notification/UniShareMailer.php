@@ -8,11 +8,15 @@ use App\Security\User;
 use Doctrine\DBAL\Exception as DatabaseException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\Mailer\Event\SentMessageEvent;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
+use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\Exception\ExceptionInterface as MimeException;
 use Symfony\Component\Mime\Exception\RuntimeException as MimeRuntimeException;
+use Symfony\Component\Mime\Header\IdentificationHeader;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Twig\Environment;
 use Twig\Error\Error as TwigError;
@@ -31,6 +35,7 @@ final class UniShareMailer
         #[Autowire('%kernel.environment%')] private readonly string $environment,
         private readonly ?AdminSettings $settings = null,
         #[Autowire('%kernel.project_dir%')] private readonly string $projectDirectory = '',
+        private readonly ?EventDispatcherInterface $dispatcher = null,
     ) {}
 
     public function sender(): string
@@ -73,32 +78,121 @@ final class UniShareMailer
         ?string $link = null,
         ?string $action = null,
     ): bool {
+        return match ($this->deliver($recipient, $subject, $message, $link, $action)) {
+            MailDeliveryOutcome::Sent, MailDeliveryOutcome::Skipped => true,
+            default => false,
+        };
+    }
+
+    /** Retourne null si l'acceptation SMTP n'a pas pu être déterminée. */
+    public function sendAccountLink(
+        string $recipient,
+        string $subject,
+        string $message,
+        string $link,
+        string $action,
+    ): ?bool {
+        return match ($this->deliver($recipient, $subject, $message, $link, $action)) {
+            MailDeliveryOutcome::Sent => true,
+            MailDeliveryOutcome::Uncertain => null,
+            default => false,
+        };
+    }
+
+    public function sendRideNotification(string $recipient, string $message): MailDeliveryOutcome
+    {
+        return $this->deliver($recipient, 'Votre covoiturage UniShare', $message);
+    }
+
+    private function deliver(
+        string $recipient,
+        string $subject,
+        string $message,
+        ?string $link = null,
+        ?string $action = null,
+    ): MailDeliveryOutcome {
         // Les trois adresses de démonstration ne correspondent pas à des boîtes réelles.
         if (User::isDemoAddress(mb_strtolower(trim($recipient)))) {
-            return true;
+            return MailDeliveryOutcome::Skipped;
         }
         try {
             if ($this->environment === 'prod' && !in_array($this->transport(), ['smtp', 'smtps'], true)) {
                 $this->logger->warning('Le transport SMTP UniShare est indisponible.');
 
-                return false;
+                return MailDeliveryOutcome::Retryable;
             }
 
             $email = $this->prepare($recipient, $subject, $message, $link, $action);
-        } catch (MimeException | TwigError | AdminOperationException | DatabaseException) {
+        } catch (MimeException | TwigError | AdminOperationException | DatabaseException $error) {
             $this->logger->warning('La préparation d’un courriel UniShare a échoué.');
 
-            return false;
+            return $error instanceof DatabaseException ? MailDeliveryOutcome::Retryable : MailDeliveryOutcome::Rejected;
+        }
+        return $this->handOff($email);
+    }
+
+    private function handOff(Email $email): MailDeliveryOutcome
+    {
+        $accepted = false;
+        $listener = null;
+        if ($this->dispatcher !== null) {
+            $id = $email->generateMessageId();
+            $email->getHeaders()->addIdHeader('Message-ID', $id);
+            $listener = static function (SentMessageEvent $event) use ($id, &$accepted): void {
+                $original = $event->getMessage()->getOriginalMessage();
+                $header = $original instanceof Email ? $original->getHeaders()->get('Message-ID') : null;
+                if ($header instanceof IdentificationHeader && $header->getId() === $id) {
+                    $accepted = true;
+                }
+            };
+            $this->dispatcher->addListener(SentMessageEvent::class, $listener, PHP_INT_MAX);
         }
         try {
             $this->mailer->send($email);
 
-            return true;
-        } catch (TransportExceptionInterface | AdminOperationException) {
+            return MailDeliveryOutcome::Sent;
+        } catch (\Throwable $error) {
+            // Le transport SMTP peut échouer en rouvrant sa connexion après la remise.
+            if ($accepted) {
+                $this->logger->warning('Le transport UniShare a échoué après avoir remis un courriel.');
+
+                return MailDeliveryOutcome::Sent;
+            }
+
+            return $this->failedDelivery($error);
+        } finally {
+            if ($listener !== null) {
+                $this->dispatcher->removeListener(SentMessageEvent::class, $listener);
+            }
+        }
+    }
+
+    private function failedDelivery(\Throwable $error): MailDeliveryOutcome
+    {
+        if ($error instanceof MailTransportConfigurationException || $error instanceof AdminOperationException) {
             $this->logger->warning('Le transport UniShare a refusé un courriel.');
 
-            return false;
+            return $error->getPrevious() instanceof DatabaseException
+                ? MailDeliveryOutcome::Retryable
+                : MailDeliveryOutcome::Rejected;
         }
+        if (!($error instanceof TransportExceptionInterface)) {
+            throw $error;
+        }
+        $code = (int) $error->getCode();
+        if (
+            !($error instanceof UnexpectedResponseException) ||
+            $code < 400 ||
+            $code >= 600 ||
+            ($this->environment === 'prod' && $this->dispatcher === null)
+        ) {
+            $this->logger->warning('L’acceptation SMTP d’un courriel reste indéterminée.');
+
+            return MailDeliveryOutcome::Uncertain;
+        }
+        $this->logger->warning('Le transport UniShare a refusé un courriel.');
+
+        return $code < 500 ? MailDeliveryOutcome::Retryable : MailDeliveryOutcome::Rejected;
     }
 
     private function prepare(string $recipient, string $subject, string $message, ?string $link, ?string $action): Email

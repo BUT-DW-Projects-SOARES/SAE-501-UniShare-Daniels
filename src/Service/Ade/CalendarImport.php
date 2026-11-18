@@ -208,6 +208,10 @@ final class CalendarImport
         $start = $start->setTimezone($timezone);
         $end = $end->setTimezone($timezone);
         $expansionStart = $start;
+        // Sabre peut accepter une fin de fichier sans END:VCALENDAR.
+        if (!preg_match('/\nEND:VCALENDAR[ \t\r\n]*\z/i', $contents)) {
+            throw new \UnexpectedValueException();
+        }
         $calendar = Reader::read($contents);
         if (!($calendar instanceof VCalendar)) {
             throw new \UnexpectedValueException();

@@ -26,7 +26,7 @@ Plateforme web de covoiturage des enseignants (Rotonde P+R ↔ IUT de Haguenau).
 
 - Windows : `php bin/console …` et `php tests/smoke.php`. Lancer `php bin/console importmap:install` après Composer.
 - Serveur de dev : `symfony server:start` (CLI Symfony, alias `serve`) ; avec le simple `php -S`, les assets Asset Mapper ne sont pas servis en dev (page sans CSS/JS).
-- CI GitLab : le job `test` (PHP 8.3, vérifications PHP/Symfony et Mailer) et `test:javascript` sont la porte CI ; le job `deploy` déploie **vraiment** uniquement sur le `main` du dépôt Main (gate `$CI_PROJECT_ID == "61343"`). Un job deploy vert confirme les contrôles de publication. Un job rouge signifie que la validation finale a échoué ; du code peut déjà avoir été publié et des migrations appliquées. Consulter les étapes du journal avant de décrire l’état du serveur.
+- CI GitLab : le job `test` (PHP 8.3, vérifications PHP/Symfony et Mailer) et `test:javascript` sont la porte CI ; le job `deploy` déploie **vraiment** uniquement sur le `main` du dépôt Main (gate `$CI_PROJECT_ID == "61343"`). Un job deploy vert confirme les contrôles de publication. Le journal distingue un refus de préparation, une restauration après activation et une restauration à reprendre. Les migrations appliquées restent en base.
 - Vérifications : `php tests/environment.php` contrôle les variables utilisées dans `config/` et les attributs d’injection de `src/`. Le modèle et ses cardinalités sont dans `docs/sql/README.md`.
 - PHPUnit : placer les tests unitaires et d’intégration par domaine. Exécuter les tests qui insèrent des données sur la base de test.
 - Bases locales : utiliser MySQL / MariaDB sous XAMPP et une base distincte pour les tests. BDD prod sur Plesk, identifiants hors dépôt.
@@ -59,7 +59,7 @@ Les pages partagent les variables de `base.css` : titres de page 36 px, sections
 
 ## Persistance et interactions
 
-Les douze tables sont mappées dans `src/Entity/` et `src/Repository/`. `src/Service/Persistence/OrmStore` conserve les tableaux métier, avec ORM pour les lectures et écritures ordinaires et DBAL pour agrégats, requêtes spécialisées et verrous. Utiliser sa connexion transactionnelle et son traitement des erreurs de flush ; ne pas utiliser `wrapInTransaction`. Les reprises de verrous restent limitées à trois tentatives hors transaction imbriquée. Les courriels de covoiturage partent après la transaction métier.
+Les quatorze tables sont mappées dans `src/Entity/`. Onze ont un repository dédié dans `src/Repository/`. `JetonFinalisation`, `ChangementEmailEnvoi` et `RideMailOutbox` utilisent le repository générique de Doctrine. `src/Service/Persistence/OrmStore` conserve les tableaux métier, avec ORM pour les lectures et écritures ordinaires et DBAL pour agrégats, requêtes spécialisées et verrous. Utiliser sa connexion transactionnelle et son traitement des erreurs de flush ; ne pas utiliser `wrapInTransaction`. Les reprises de verrous restent limitées à trois tentatives hors transaction imbriquée. La file des courriels de covoiturage est écrite dans la transaction métier. Les envois et les relances partent après commit. Seuls les refus temporaires certains sont relancés.
 
 L’administration délègue à `AdminDashboardService`, `AdminUserService`, `AdminTripService` et `AdminNotificationService`. Les réglages et le projectId sont dans `AdminSettings`, sans dépendance au mailer. Le transport configurable décore `mailer.transports` via `mailer.transport_factory`. La purge `app:purge-comptes-non-valides --dry-run` et son script `deploy/purge-cron.sh` conservent les comptes ambigus et les relations métier.
 
@@ -69,6 +69,6 @@ Stimulus est configuré explicitement dans `config/packages/stimulus.php`, avec 
 
 Les notifications Push possèdent leur préférence, leurs abonnements et leur file durable. Publier la notification et sa file dans la même transaction ; envoyer par `app:push:send` après commit, jamais depuis une réservation. Les clés VAPID restent dans `var/push/vapid.json`, hors dépôt et docroot ; ne jamais les régénérer au déploiement. Les endpoints sont validés et les alertes affichent les détails de l’événement demandés par l’utilisateur (nom, action, sens, date et heure), sans secrets ni liens ADE.
 
-`app:sync-calendriers-ade --dry-run` conserve les liens privés et les derniers cours valides. Le lot planifié vérifie ses snapshots après HTTP, pour ne jamais recréer un lien supprimé. Le crontab contient cinq marqueurs UniShare ; préserver les autres applications.
+`app:sync-calendriers-ade --dry-run` conserve les liens privés et les derniers cours valides. Le lot planifié vérifie ses snapshots après HTTP, pour ne jamais recréer un lien supprimé. Le crontab contient six marqueurs UniShare ; préserver les autres applications.
 
 Les propositions aller-retour sont liées par `groupe_aller_retour` et publiées atomiquement. Réservations et annulations restent séparées par sens. `CompatibilityScorer` applique les tolérances personnelles `attente_max_aller` et `attente_max_retour` (15 à 240 minutes, défaut 120). Le score ne bloque aucune réservation. Conserver la frise continue, les hachures dessous et les pourcentages à droite.

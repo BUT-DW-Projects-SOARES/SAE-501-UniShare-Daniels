@@ -4,6 +4,8 @@ namespace App\Service\Notification;
 
 use App\Service\Persistence\OrmStore;
 use App\Security\User;
+use Doctrine\DBAL\Exception;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Security\Http\Event\LogoutEvent;
 
@@ -11,7 +13,11 @@ final class PushService
 {
     public const ACTIVE = 'email_verifie_le IS NOT NULL AND approuve_le IS NOT NULL AND suspendu_le IS NULL AND anonymise_le IS NULL';
 
-    public function __construct(private readonly OrmStore $orm, private readonly PushConfiguration $configuration) {}
+    public function __construct(
+        private readonly OrmStore $orm,
+        private readonly PushConfiguration $configuration,
+        private readonly ?LoggerInterface $logger = null,
+    ) {}
 
     public function subscribe(int $id, array $input): void
     {
@@ -47,6 +53,15 @@ final class PushService
         });
     }
 
+    public function isSubscribed(int $id, string $endpointHash): bool
+    {
+        return (bool) $this->orm->connection()->fetchOne(
+            'SELECT s.id FROM push_subscription s JOIN utilisateur u ON u.id = s.utilisateur_id
+             WHERE s.utilisateur_id = ? AND s.endpoint_hash = ? AND u.notifications_push = 1 AND ' . self::ACTIVE,
+            [$id, $endpointHash],
+        );
+    }
+
     public function disable(int $id): void
     {
         $this->orm->transactional(function () use ($id): void {
@@ -64,7 +79,12 @@ final class PushService
         $request = $event->getRequest();
         $hash = $request->hasSession() ? $request->getSession()->get('push_subscription_hash') : null;
         if ($user instanceof User && is_string($hash)) {
-            $this->orm->delete('push_subscription', ['utilisateur_id' => $user->getId(), 'endpoint_hash' => $hash]);
+            try {
+                $this->orm->delete('push_subscription', ['utilisateur_id' => $user->getId(), 'endpoint_hash' => $hash]);
+            } catch (Exception) {
+                // Une panne du nettoyage Push ne doit pas empêcher la déconnexion.
+                $this->logger?->warning('Le retrait de l’abonnement Push à la déconnexion a échoué.');
+            }
         }
     }
 
@@ -72,9 +92,12 @@ final class PushService
     {
         $db = $this->orm->connection();
         if (
-            !$db->fetchOne('SELECT id FROM utilisateur WHERE id = ? AND notifications_push = 1 AND ' . self::ACTIVE, [
-                $id,
-            ])
+            !$db->fetchOne(
+                'SELECT id FROM utilisateur WHERE id = ? AND notifications_push = 1 AND ' .
+                    self::ACTIVE .
+                    ' FOR UPDATE',
+                [$id],
+            )
         ) {
             return;
         }

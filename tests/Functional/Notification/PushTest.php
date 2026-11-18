@@ -144,7 +144,7 @@ final class PushTest extends WebTestCase
         );
     }
 
-    public function testPublicationUsesTheCurrentSitePreferenceInsteadOfAnOlderTransactionSnapshot(): void
+    public function testPublicationUsesCurrentChannelPreferencesInsteadOfAnOlderTransactionSnapshot(): void
     {
         self::createClient();
         $owner = $this->account();
@@ -155,12 +155,26 @@ final class PushTest extends WebTestCase
                 1,
                 (int) $this->db->fetchOne('SELECT notifications_site FROM utilisateur WHERE id = ?', [$owner->getId()]),
             );
-            $otherConnection->update('utilisateur', ['notifications_site' => 0], ['id' => $owner->getId()]);
+            $otherConnection->transactional(function (Connection $db) use ($owner): void {
+                $db->update(
+                    'utilisateur',
+                    ['notifications_site' => 0, 'notifications_push' => 1],
+                    ['id' => $owner->getId()],
+                );
+                $db->insert(
+                    'push_subscription',
+                    PushValidator::validate($this->subscription()) + [
+                        'utilisateur_id' => $owner->getId(),
+                        'cree_le' => gmdate('Y-m-d H:i:s'),
+                    ],
+                );
+            });
             self::getContainer()
                 ->get(NotificationService::class)
                 ->publish($owner->getId(), 'reservation', 'Current preference');
             $this->db->commit();
             self::assertSame(0, self::getContainer()->get(NotificationService::class)->countUnread($owner->getId()));
+            self::assertSame(1, $this->rowCount('push_outbox'));
         } finally {
             if ($this->db->isTransactionActive()) {
                 $this->db->rollBack();
@@ -358,6 +372,72 @@ final class PushTest extends WebTestCase
         self::assertResponseRedirects();
         self::assertSame(1, $this->rowCount('push_subscription'));
         self::assertSame(1, (int) $this->preference($owner));
+    }
+
+    public function testStatusRejectsAStaleDeviceAndRecognizesAnOwnedSubscription(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        $owner = $this->account();
+        $other = $this->account();
+        $push = self::getContainer()->get(PushService::class);
+        $stale = $this->subscription();
+        $active = $this->subscription();
+        $foreign = $this->subscription();
+        $push->subscribe($owner->getId(), $stale);
+        $push->disable($owner->getId());
+        $push->subscribe($owner->getId(), $active);
+        $push->subscribe($other->getId(), $foreign);
+        $client->loginUser($owner);
+        $page = $client->request('GET', '/compte');
+        $panel = $page->filter('[data-web-push]');
+        $url = $panel->attr('data-push-status-url');
+        self::assertSame('/compte/push/etat', $url);
+
+        foreach ([[$stale, false], [$foreign, false], [$active, true]] as [$subscription, $expected]) {
+            $client->request('POST', $url, [
+                '_csrf_token' => $panel->attr('data-push-csrf'),
+                'subscription' => json_encode(['endpoint' => $subscription['endpoint']]),
+            ]);
+            self::assertResponseIsSuccessful();
+            self::assertSame(['registered' => $expected], json_decode($client->getResponse()->getContent(), true));
+        }
+        self::assertSame(2, $this->rowCount('push_subscription'));
+    }
+
+    public function testLogoutInvalidatesTheSessionWhenSubscriptionCleanupTimesOut(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        $owner = $this->account();
+        $client->loginUser($owner);
+        $page = $client->request('GET', '/compte');
+        $client->request('POST', '/compte/push/activer', [
+            '_csrf_token' => $page->filter('[data-web-push]')->attr('data-push-csrf'),
+            'subscription' => json_encode($this->subscription()),
+        ]);
+        self::assertResponseIsSuccessful();
+        $page = $client->request('GET', '/compte');
+        $form = $page->filter('form[action*="deconnexion"]')->first()->form();
+        $locker = DriverManager::getConnection($this->db->getParams());
+        $original = (int) $this->db->fetchOne('SELECT @@SESSION.innodb_lock_wait_timeout');
+        try {
+            self::assertStringEndsWith('_test', (string) $locker->fetchOne('SELECT DATABASE()'));
+            $locker->beginTransaction();
+            self::assertNotFalse(
+                $locker->fetchOne('SELECT id FROM push_subscription WHERE utilisateur_id = ? FOR UPDATE', [
+                    $owner->getId(),
+                ]),
+            );
+            $this->db->executeStatement('SET SESSION innodb_lock_wait_timeout = 1');
+            $client->submit($form);
+            self::assertResponseRedirects();
+            $client->request('GET', '/compte');
+            self::assertResponseRedirects('/connexion');
+        } finally {
+            $locker->close();
+            $this->db->executeStatement('SET SESSION innodb_lock_wait_timeout = ' . $original);
+        }
     }
 
     public function testRealTransportSignsAndEncryptsWithoutContactingProvider(): void

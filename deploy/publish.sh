@@ -7,7 +7,7 @@ revision="${3:?SHA du commit requis}"
 : "${RSYNC_RSH:?Commande SSH requise}"
 vhost="${app%/*}"
 
-if [[ ! "$app" =~ ^/[a-zA-Z0-9_./-]+/app-sae501-unishare$ || ! "$revision" =~ ^[0-9a-f]{40}$ ]]; then
+if [[ ! "$app" =~ ^(/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)+/app-sae501-unishare$ || ! "$revision" =~ ^[0-9a-f]{40}$ ]]; then
     echo "Cible ou SHA de déploiement invalide." >&2
     exit 1
 fi
@@ -24,20 +24,27 @@ if [[ ! "$prepared" =~ ^"$vhost"/\.unishare-prepare\.[a-zA-Z0-9]{8}$ ]]; then
     exit 1
 fi
 cleanup() {
-    $RSYNC_RSH "$target" "rm -rf -- '$prepared'"
+    if [ "$handed_off" = no ]; then
+        $RSYNC_RSH "$target" "rm -rf -- '$prepared'" || echo "Nettoyage distant à vérifier : $prepared" >&2
+    fi
 }
+handed_off=no
 trap cleanup EXIT
 
 excludes=(
     --exclude '/.git/' --exclude '/vendor/' --exclude '/var/'
     --exclude '/assets/vendor/' --exclude '/public/assets/'
-    --exclude '/.env*.local' --exclude '/.env.local.php' --exclude '/.env.prod'
+    --exclude '/.env.*'
     --exclude '/deploy.sh' --exclude '/deploy.log' --exclude '/.deployed-sha'
 )
 rsync -az --partial "${excludes[@]}" ./ "$target:$prepared/app/"
-$RSYNC_RSH "$target" "bash '$prepared/app/deploy/deploy.sh' --prepare '$app'"
-
-$RSYNC_RSH "$target" "mkdir -p '$app'"
-rsync -az --partial --delete-delay "${excludes[@]}" --exclude '/.env' ./ "$target:$app/"
-rsync -az --ignore-existing .env "$target:$app/"
-$RSYNC_RSH "$target" "cd '$app' && install -m 755 deploy/deploy.sh deploy.sh.new && mv deploy.sh.new deploy.sh && bash deploy.sh '$revision'"
+# Le processus distant possède le nettoyage dès qu'il peut modifier l'application.
+handed_off=yes
+$RSYNC_RSH "$target" "bash '$prepared/app/deploy/deploy.sh' --publish '$app' '$revision'" || {
+    result=$?
+    # L'autre processus obtient la garde du répertoire avant de l'utiliser.
+    $RSYNC_RSH "$target" "if mkdir -- '$prepared/.publication-claim' 2>/dev/null; then rm -rf -- '$prepared'; fi" ||
+        echo "Préparation distante à vérifier : $prepared" >&2
+    echo "Publication distante en échec. Consulter sa sortie et le journal privé de déploiement." >&2
+    exit "$result"
+}

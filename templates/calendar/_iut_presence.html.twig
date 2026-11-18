@@ -69,9 +69,9 @@
     </section>
     <section class="panel iut-presence-without-ade" aria-labelledby="iut-presence-list-title">
         <h2 id="iut-presence-list-title">Présences signalées maintenant</h2>
-        <p>Signalements actuels uniquement, indépendants de la semaine affichée et des compatibilités ADE.</p>
+        <p>Signalements actuels uniquement, indépendants de la date affichée et des compatibilités ADE.</p>
         <ul>
-            {% for teacher in currentSignals|default(withoutAde) %}
+            {% for teacher in currentSignals %}
                 <li data-presence-expiry="{{ teacher.until|date('U') }}">
                     {{ person(teacher.id, teacher.id == app.user.id ? 'Vous' : teacher.name, teacher.has_avatar) }}
                     <span class="iut-presence-badge">
@@ -83,7 +83,7 @@
         </ul>
         <p
             data-presence-empty
-            {% if currentSignals|default(withoutAde) %}
+            {% if currentSignals %}
                 hidden
             {% endif %}
         >

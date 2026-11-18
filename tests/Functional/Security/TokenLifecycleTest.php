@@ -40,6 +40,7 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Symfony\Component\Mailer\Mailer;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mailer\Transport;
@@ -77,7 +78,7 @@ final class TokenLifecycleTest extends TestCase
         $transport->method('send')->willReturnCallback(function (Email $message): void {
             $this->beforeMail?->__invoke();
             if ($this->fail) {
-                throw new TransportException('Fixture failure');
+                throw new UnexpectedResponseException('Fixture rejected by SMTP', 550);
             }
             $this->messages[] = $message;
             $callback = $this->duringSend;
@@ -1059,6 +1060,33 @@ final class TokenLifecycleTest extends TestCase
         } finally {
             $db->close();
         }
+    }
+
+    #[DataProvider('tokenTypes')]
+    public function testLostSmtpReplyLeavesBothAccountLinksUsable(bool $reset): void
+    {
+        [$email, $id] = $this->createUser($reset);
+        [$old] = $this->createToken($id, $reset ? 'reinitialisation' : 'validation_email');
+        $this->duringSend = static function (): never {
+            throw new TransportException('Connection closed while waiting for the reply');
+        };
+        if ($reset) {
+            self::assertFalse($this->reset->requestForEmail($email));
+        } else {
+            $this->registration->resend($email);
+        }
+
+        $new = $this->token($reset ? 'reset-mot-de-passe' : 'validation');
+        $job = $this->orm
+            ->connection()
+            ->fetchAssociative(
+                'SELECT f.envoye FROM jeton_finalisation f JOIN jeton_compte j ON j.id = f.jeton_id WHERE j.jeton_hash = ?',
+                [hash('sha256', $new)],
+            );
+        self::assertSame(['envoye' => null], $job);
+        $this->assertCanConsumeWithoutChangingTokens(true, $reset, $old);
+        self::assertTrue($this->consume($reset, $new));
+        self::assertFalse($this->consume($reset, $old));
     }
 
     #[DataProvider('tokenTypes')]

@@ -84,30 +84,32 @@ export function initShell(signal) {
     );
 
     const share = find('share-page');
-    const shareUrl = find('share-url');
-    const shareStatus = find('share-status');
-    share.addEventListener(
-        'toggle',
-        () => {
-            if (share.open) shareUrl.value = location.href;
-            shareStatus.textContent = '';
-        },
-        { signal },
-    );
-    find('copy-share-url').addEventListener(
-        'click',
-        async () => {
-            shareUrl.value = location.href;
-            try {
-                await navigator.clipboard.writeText(shareUrl.value);
-                shareStatus.textContent = 'Lien copié.';
-            } catch {
-                shareUrl.select();
-                shareStatus.textContent = 'Lien sélectionné. Vous pouvez le copier.';
-            }
-        },
-        { signal },
-    );
+    if (share) {
+        const shareUrl = find('share-url');
+        const shareStatus = find('share-status');
+        share.addEventListener(
+            'toggle',
+            () => {
+                if (share.open) shareUrl.value = location.href;
+                shareStatus.textContent = '';
+            },
+            { signal },
+        );
+        find('copy-share-url').addEventListener(
+            'click',
+            async () => {
+                shareUrl.value = location.href;
+                try {
+                    await navigator.clipboard.writeText(shareUrl.value);
+                    shareStatus.textContent = 'Lien copié.';
+                } catch {
+                    shareUrl.select();
+                    shareStatus.textContent = 'Lien sélectionné. Vous pouvez le copier.';
+                }
+            },
+            { signal },
+        );
+    }
     const backToTop = find('back-to-top');
     const topbar = shell.querySelector('.topbar');
     function updateBackToTop() {

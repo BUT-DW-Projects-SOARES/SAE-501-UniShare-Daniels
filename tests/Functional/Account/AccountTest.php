@@ -1175,32 +1175,124 @@ final class AccountTest extends WebTestCase
             $before = $this->database->fetchAssociative('SELECT * FROM changement_email WHERE utilisateur_id = ?', [
                 $user->getId(),
             ]);
-            foreach (
-                [\Symfony\Component\Mailer\Exception\TransportException::class, \RuntimeException::class]
-                as $exception
-            ) {
-                $failing = $this->emailProfile(static function () use ($exception): void {
-                    throw new $exception('Delivery failure');
-                });
-                try {
-                    $failing->requestEmail($user->getId(), 'profil-secret-12345', 'failed@example.invalid');
-                    self::fail('A failed delivery must be reported.');
-                } catch (\DomainException $error) {
-                    self::assertStringContainsString('n’a pas pu être envoyé', $error->getMessage());
-                }
-                self::assertSame(
-                    $before,
-                    $this->database->fetchAssociative('SELECT * FROM changement_email WHERE utilisateur_id = ?', [
-                        $user->getId(),
-                    ]),
-                );
+            $failing = $this->emailProfile(static function (): never {
+                throw new \Symfony\Component\Mailer\Exception\UnexpectedResponseException('SMTP rejection', 550);
+            });
+            try {
+                $failing->requestEmail($user->getId(), 'profil-secret-12345', 'failed@example.invalid');
+                self::fail('A rejected delivery must be reported.');
+            } catch (\DomainException $error) {
+                self::assertStringContainsString('n’a pas pu être envoyé', $error->getMessage());
             }
+            self::assertSame(
+                $before,
+                $this->database->fetchAssociative('SELECT * FROM changement_email WHERE utilisateur_id = ?', [
+                    $user->getId(),
+                ]),
+            );
+            self::assertFalse(
+                $this->database->fetchOne('SELECT jeton_hash FROM changement_email_envoi WHERE utilisateur_id = ?', [
+                    $user->getId(),
+                ]),
+            );
         }
         self::assertTrue($working->confirmEmail($user->getId(), $token));
         self::assertSame(
             'first@example.invalid',
             $this->database->fetchOne('SELECT email FROM utilisateur WHERE id = ?', [$user->getId()]),
         );
+    }
+
+    public function testEmailChangeLinkIsCommittedBeforeTransportReturns(): void
+    {
+        self::createClient();
+        $user = $this->account();
+        $profile = $this->emailProfile(static function (): never {
+            self::fail('Confirmation must not send mail.');
+        });
+        $token = '';
+        $request = $this->emailProfile(function (Email $mail) use ($user, $profile, &$token): void {
+            preg_match('~/compte/confirmer-email/([a-f0-9]{64})~', $mail->getTextBody(), $match);
+            $token = $match[1];
+            $observer = DriverManager::getConnection($this->database->getParams());
+            try {
+                self::assertSame(
+                    hash('sha256', $token),
+                    $observer->fetchOne('SELECT jeton_hash FROM changement_email_envoi WHERE utilisateur_id = ?', [
+                        $user->getId(),
+                    ]),
+                );
+            } finally {
+                $observer->close();
+            }
+            self::assertTrue($profile->confirmEmail($user->getId(), $token));
+        });
+        $request->requestEmail($user->getId(), 'profil-secret-12345', 'fast-confirm@example.invalid');
+        self::assertNotSame('', $token);
+        self::assertFalse($profile->confirmEmail($user->getId(), $token));
+    }
+
+    public function testLostSmtpReplyPreservesBothEmailChangeLinks(): void
+    {
+        self::createClient();
+        $user = $this->account();
+        $tokens = [];
+        $profile = $this->emailProfile(static function (Email $mail) use (&$tokens): void {
+            preg_match('~/compte/confirmer-email/([a-f0-9]{64})~', $mail->getTextBody(), $match);
+            $tokens[] = $match[1];
+            if (count($tokens) === 2) {
+                throw new \Symfony\Component\Mailer\Exception\TransportException('Lost SMTP reply');
+            }
+        });
+        $profile->requestEmail($user->getId(), 'profil-secret-12345', 'older@example.invalid');
+        try {
+            $profile->requestEmail($user->getId(), 'profil-secret-12345', 'uncertain@example.invalid');
+            self::fail('An uncertain delivery must be reported.');
+        } catch (\DomainException $error) {
+            self::assertStringContainsString('n’a pas pu être confirmé', $error->getMessage());
+        }
+        self::assertSame(
+            hash('sha256', $tokens[0]),
+            $this->database->fetchOne('SELECT jeton_hash FROM changement_email WHERE utilisateur_id = ?', [
+                $user->getId(),
+            ]),
+        );
+        self::assertTrue($profile->confirmEmail($user->getId(), $tokens[1]));
+        self::assertFalse($profile->confirmEmail($user->getId(), $tokens[0]));
+    }
+
+    public function testEmailChangeCanBeConfirmedAfterThePromotionWaitsForALock(): void
+    {
+        self::createClient();
+        $user = $this->account();
+        $locker = DriverManager::getConnection($this->database->getParams());
+        $timeout = (int) $this->database->fetchOne('SELECT @@SESSION.innodb_lock_wait_timeout');
+        $tokens = [];
+        $profile = $this->emailProfile(static function (Email $mail) use ($locker, $user, &$tokens): void {
+            preg_match('~/compte/confirmer-email/([a-f0-9]{64})~', $mail->getTextBody(), $match);
+            $tokens[] = $match[1];
+            $locker->beginTransaction();
+            $locker->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$user->getId()]);
+        });
+        try {
+            self::assertStringEndsWith('_test', (string) $locker->fetchOne('SELECT DATABASE()'));
+            $this->database->executeStatement('SET SESSION innodb_lock_wait_timeout = 1');
+            try {
+                $profile->requestEmail($user->getId(), 'profil-secret-12345', 'lock@example.invalid');
+                self::fail('Le verrou doit empêcher la promotion de la demande.');
+            } catch (\DomainException $error) {
+                self::assertStringContainsString('remis au service d’envoi', $error->getMessage());
+                self::assertInstanceOf(LockWaitTimeoutException::class, $error->getPrevious());
+            }
+            $locker->rollBack();
+            self::assertCount(1, $tokens);
+            self::assertTrue($profile->confirmEmail($user->getId(), $tokens[0]));
+            self::assertFalse($profile->confirmEmail($user->getId(), $tokens[0]));
+            self::assertCount(1, $tokens);
+        } finally {
+            $locker->close();
+            $this->database->executeStatement('SET SESSION innodb_lock_wait_timeout = ' . $timeout);
+        }
     }
 
     public function testSuccessfulEmailDeliveryReplacesOnlyThePreviousLink(): void
@@ -1257,7 +1349,7 @@ final class AccountTest extends WebTestCase
                     self::fail('An obsolete or failed delivery must be rejected.');
                 } catch (\DomainException $error) {
                     self::assertStringContainsString(
-                        $failure ? 'n’a pas pu être envoyé' : 'a changé',
+                        $failure ? 'n’a pas pu être confirmé' : 'a changé',
                         $error->getMessage(),
                     );
                 }

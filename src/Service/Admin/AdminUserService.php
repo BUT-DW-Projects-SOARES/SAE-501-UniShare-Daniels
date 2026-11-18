@@ -3,6 +3,7 @@
 namespace App\Service\Admin;
 
 use App\Service\Notification\NotificationService;
+use App\Service\Notification\RideMailQueue;
 use App\Service\Notification\UniShareMailer;
 use Doctrine\DBAL\Connection;
 use App\Service\Persistence\OrmStore;
@@ -13,13 +14,16 @@ final class AdminUserService
     private const ADMIN_ROLE = 'ROLE_ADMIN';
     private const PAGE_SIZE = 50;
     private readonly Connection $connection;
+    private readonly ?RideMailQueue $rideMail;
 
     public function __construct(
         private readonly OrmStore $orm,
         private readonly NotificationService $notifications,
-        private readonly ?UniShareMailer $mail = null,
+        ?UniShareMailer $mail = null,
+        ?RideMailQueue $rideMail = null,
     ) {
         $this->connection = $orm->connection();
+        $this->rideMail = $rideMail ?? ($mail === null ? null : new RideMailQueue($orm, $mail));
     }
 
     public function users(string $query, string $status, int $page): array
@@ -141,6 +145,8 @@ final class AdminUserService
             if (in_array($action, ['anonymiser', 'suspendre'], true)) {
                 $this->orm->update('utilisateur', ['notifications_push' => 0], ['id' => $id]);
                 $this->orm->delete('push_subscription', ['utilisateur_id' => $id]);
+                $connection->delete('changement_email_envoi', ['utilisateur_id' => $id]);
+                $this->notifications->discardPendingRideMail($id);
             }
 
             if ($action === 'anonymiser') {
@@ -204,9 +210,7 @@ final class AdminUserService
 
             return $change !== [] && $this->orm->update('utilisateur', $change, ['id' => $id]) > 0;
         });
-        foreach ($emails as [$recipients, $message]) {
-            $this->sendParticipants($recipients, $message);
-        }
+        $this->rideMail?->deliverCommitted($emails);
 
         return $changed;
     }
@@ -272,30 +276,16 @@ final class AdminUserService
             }
             $recipients = array_values(array_diff(array_unique($recipients), [$userId]));
             foreach ($recipients as $recipient) {
-                $this->notifications->publish($recipient, $type, $message);
+                $emails[] = $this->notifications->publish(
+                    $recipient,
+                    $type,
+                    $message,
+                    sendEmail: $this->rideMail !== null,
+                );
             }
-            $emails[] = [$recipients, $message];
         }
 
         return $emails;
-    }
-
-    private function sendParticipants(array $recipients, string $message): void
-    {
-        if ($this->mail === null) {
-            return;
-        }
-        foreach (array_unique($recipients) as $recipient) {
-            $user = $this->orm->one('utilisateur', ['id' => $recipient]);
-            if (
-                $user !== null &&
-                $user['email_verifie_le'] !== null &&
-                $user['notifications_email'] &&
-                $user['suspendu_le'] === null
-            ) {
-                $this->mail->send($user['email'], 'Votre covoiturage UniShare', $message);
-            }
-        }
     }
 
     private function isActive(array $user): bool

@@ -47,8 +47,7 @@ final class CalendarSyncTest extends TestCase
             for ($index = 0; $index < 230; ++$index) {
                 $contents .= "BEGIN:VEVENT\r\nUID:course-$index\r\nDTSTART:{$date}T070000Z\r\nDTEND:{$date}T080000Z\r\nLOCATION:IUT Haguenau\r\nEND:VEVENT\r\n";
             }
-            $contents .= "END:VCALENDAR\r\n";
-            $responses = [$contents, 'invalid calendar'];
+            $responses = [$contents . "END:VCALENDAR\r\n", $contents, 'invalid calendar'];
             $calls = 0;
             $http = new MockHttpClient(static function (string $method, string $url, array $options) use (
                 &$responses,
@@ -71,23 +70,25 @@ final class CalendarSyncTest extends TestCase
             self::assertSame('reussi', $success['statut_sync']);
             self::assertNotNull($success['derniere_reussite_le']);
             self::assertSame('https://adecons.unistra.fr/export?projectId=1', $import->link($user->getId()));
-            try {
-                $import->sync($user->getId(), 'https://adecons.unistra.fr/export?projectId=1');
-                self::fail('Invalid iCal must fail.');
-            } catch (\DomainException) {
-                self::assertSame(
-                    $rows,
-                    $orm->rows('creneau_cours', ['calendrier_id' => $calendar->getId()], ['id' => 'ASC']),
-                );
-                $failure = $orm->one('calendrier_ade', ['id' => $calendar->getId()]);
-                self::assertSame('echec', $failure['statut_sync']);
-                self::assertSame($success['derniere_reussite_le'], $failure['derniere_reussite_le']);
+            foreach (['Truncated', 'Invalid'] as $status) {
+                try {
+                    $import->sync($user->getId(), 'https://adecons.unistra.fr/export?projectId=1');
+                    self::fail($status . ' iCal must fail.');
+                } catch (\DomainException) {
+                    self::assertSame(
+                        $rows,
+                        $orm->rows('creneau_cours', ['calendrier_id' => $calendar->getId()], ['id' => 'ASC']),
+                    );
+                    $failure = $orm->one('calendrier_ade', ['id' => $calendar->getId()]);
+                    self::assertSame('echec', $failure['statut_sync']);
+                    self::assertSame($success['derniere_reussite_le'], $failure['derniere_reussite_le']);
+                }
             }
             try {
                 $import->sync($user->getId(), 'https://example.invalid/export');
                 self::fail('Foreign host must be refused.');
             } catch (\DomainException) {
-                self::assertSame(2, $calls);
+                self::assertSame(3, $calls);
             }
         } finally {
             if ($db->isTransactionActive()) {

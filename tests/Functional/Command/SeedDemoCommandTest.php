@@ -24,8 +24,19 @@ final class SeedDemoCommandTest extends TestCase
                     [$email],
                 );
             }
+            $demo = $db->fetchOne('SELECT id FROM utilisateur WHERE email = ?', ['florian.seitz@sae501.fr']);
+            $tokenHash = bin2hex(random_bytes(32));
+            $db->insert('changement_email_envoi', [
+                'utilisateur_id' => $demo,
+                'nouvelle_adresse' => 'demo-change@example.invalid',
+                'jeton_hash' => $tokenHash,
+                'expire_le' => '2099-01-01 00:00:00',
+            ]);
             $tester = new CommandTester(new SeedDemoCommand($db));
             self::assertSame(0, $tester->execute(['--reset' => true]));
+            self::assertFalse(
+                $db->fetchOne('SELECT jeton_hash FROM changement_email_envoi WHERE jeton_hash = ?', [$tokenHash]),
+            );
             $ids = json_decode($db->fetchOne("SELECT valeur FROM parametre WHERE cle = 'demo_trajets'"), true);
             self::assertSame(
                 [3, 2, 4, 1],
@@ -83,6 +94,13 @@ final class SeedDemoCommandTest extends TestCase
                 'cree_le' => gmdate('Y-m-d H:i:s'),
             ]);
             $user = (int) $db->lastInsertId();
+            $tokenHash = bin2hex(random_bytes(32));
+            $db->insert('changement_email_envoi', [
+                'utilisateur_id' => $user,
+                'nouvelle_adresse' => 'real-change@example.invalid',
+                'jeton_hash' => $tokenHash,
+                'expire_le' => '2099-01-01 00:00:00',
+            ]);
             $db->insert('calendrier_ade', [
                 'utilisateur_id' => $user,
                 'url_ical_chiffree' => 'real-encrypted-link',
@@ -128,6 +146,10 @@ final class SeedDemoCommandTest extends TestCase
                 $db->fetchOne('SELECT url_ical_chiffree FROM calendrier_ade WHERE id = ?', [$calendar]),
             );
             self::assertNotFalse($db->fetchOne('SELECT id FROM utilisateur WHERE id = ?', [$user]));
+            self::assertSame(
+                $tokenHash,
+                $db->fetchOne('SELECT jeton_hash FROM changement_email_envoi WHERE jeton_hash = ?', [$tokenHash]),
+            );
         } finally {
             $db->rollBack();
             $kernel->shutdown();

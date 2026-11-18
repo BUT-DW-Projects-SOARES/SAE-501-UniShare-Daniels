@@ -25,7 +25,7 @@ test:
     APP_DEBUG: '0'
     MAILER_DSN: 'null://null'
   before_script:
-    - apt-get update -qq && apt-get install -y -qq git unzip curl ca-certificates libonig-dev libicu-dev libpng-dev libjpeg62-turbo-dev libwebp-dev libcurl4-openssl-dev
+    - apt-get update -qq && apt-get install -y -qq git unzip curl ca-certificates libonig-dev libicu-dev libpng-dev libjpeg62-turbo-dev libwebp-dev libcurl4-openssl-dev rsync util-linux
     - docker-php-ext-configure gd --with-jpeg --with-webp
     - docker-php-ext-install pdo_mysql mbstring intl gd curl bcmath
     - curl -fsSL https://getcomposer.org/installer -o /tmp/composer-setup.php
@@ -51,6 +51,7 @@ test:
     - php bin/console doctrine:migrations:migrate --no-interaction
     - php bin/console doctrine:schema:validate
     - php bin/console app:finalize-account-tokens --no-interaction
+    - php bin/console app:ride-mails:send --no-interaction
     - php bin/console app:seed-users --no-interaction
     - php bin/console app:purge-comptes-non-valides --dry-run --no-interaction
     - php bin/console app:purge-presences --dry-run --no-interaction
@@ -71,7 +72,7 @@ test:javascript:
     - npm run test:javascript
     - find assets/js -name '*.js' -print0 | xargs -0 -r -I '{}' sh -c 'node --input-type=module --check < "$1"' sh '{}'
 
-deploy:
+.plesk:
   stage: deploy
   image: debian:bookworm
   resource_group: plesk-unishare
@@ -97,20 +98,28 @@ deploy:
         install -m 600 deploy/known_hosts ~/.ssh/known_hosts
       fi
       chmod 600 ~/.ssh/unishare ~/.ssh/known_hosts
+    - export RSYNC_RSH='ssh -i ~/.ssh/unishare -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20'
+
+deploy:
+  extends: .plesk
   script:
-    - |
-      set -eu
-      export RSYNC_RSH='ssh -i ~/.ssh/unishare -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20'
-      target="$PLESK_USER@$PLESK_HOST"
-      bash deploy/publish.sh "$target" "$REMOTE_APP" "$CI_COMMIT_SHA"
-      if [ "${UNISHARE_PROD_QA:-}" = "1" ]; then
-        test "${UNISHARE_PROD_QA_RESET:-}" = "keep-demo"
-        qa_email="$(printf '%s' "${UNISHARE_PROD_QA_EMAIL:?Adresse de test requise}" | base64 -w0)"
-        qa_ade="$(printf '%s' "${UNISHARE_PROD_QA_ADE_URL:?Lien ADE de test requis}" | base64 -w0)"
-        $RSYNC_RSH "$target" "export PATH='/var/www/vhosts/soares.etu.mmi-unistra.fr/.phpenv/shims:/usr/local/bin:/usr/bin:/bin'; cd '$REMOTE_APP' && APP_ENV=prod APP_DEBUG=0 php deploy/test-production.php all '$qa_email' reset-keep-demo '$qa_ade'"
-      fi
+    - bash deploy/publish.sh "$PLESK_USER@$PLESK_HOST" "$REMOTE_APP" "$CI_COMMIT_SHA"
   environment:
     name: production
     url: https://soares.etu.mmi-unistra.fr/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1/
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PROJECT_ID == "61343"'
+
+production:qa:
+  extends: .plesk
+  needs: [deploy]
+  script:
+    - |
+      set -eu
+      target="$PLESK_USER@$PLESK_HOST"
+      test "${UNISHARE_PROD_QA_RESET:-}" = "keep-demo"
+      qa_email="$(printf '%s' "${UNISHARE_PROD_QA_EMAIL:?Adresse de test requise}" | base64 -w0)"
+      qa_ade="$(printf '%s' "${UNISHARE_PROD_QA_ADE_URL:?Lien ADE de test requis}" | base64 -w0)"
+      $RSYNC_RSH "$target" "export PATH='/var/www/vhosts/soares.etu.mmi-unistra.fr/.phpenv/shims:/usr/local/bin:/usr/bin:/bin'; cd '$REMOTE_APP' && test ! -L ../.unishare-publish.lock && exec 9>>../.unishare-publish.lock && flock -n 9 && ! compgen -G '../.unishare-rollback.*' >/dev/null && test \"\$(cat .deployed-sha)\" = '$CI_COMMIT_SHA' && APP_ENV=prod APP_DEBUG=0 php deploy/test-production.php all '$qa_email' reset-keep-demo '$qa_ade'"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PROJECT_ID == "61343" && $UNISHARE_PROD_QA == "1"'

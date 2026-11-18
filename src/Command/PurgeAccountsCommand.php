@@ -28,6 +28,9 @@ final class PurgeAccountsCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $db = $this->orm->connection();
+        if (!$input->getOption('dry-run')) {
+            $db->executeStatement('DELETE FROM changement_email_envoi WHERE expire_le <= UTC_TIMESTAMP()');
+        }
         $candidates = $db->fetchFirstColumn(
             "SELECT id FROM utilisateur WHERE email_verifie_le IS NULL AND approuve_le IS NULL
              AND suspendu_le IS NULL AND anonymise_le IS NULL AND role = 'ROLE_ENSEIGNANT' ORDER BY id",
@@ -65,7 +68,8 @@ final class PurgeAccountsCommand extends Command
                      OR EXISTS(SELECT 1 FROM trajet WHERE conducteur_id = :id)
                      OR EXISTS(SELECT 1 FROM reservation WHERE passager_id = :id)
                      OR EXISTS(SELECT 1 FROM notification WHERE utilisateur_id = :id OR acteur_id = :id)
-                     OR EXISTS(SELECT 1 FROM changement_email WHERE utilisateur_id = :id)',
+                     OR EXISTS(SELECT 1 FROM changement_email WHERE utilisateur_id = :id)
+                     OR EXISTS(SELECT 1 FROM changement_email_envoi WHERE utilisateur_id = :id AND expire_le > UTC_TIMESTAMP())',
                     ['id' => $id],
                 );
                 if ($linked) {
