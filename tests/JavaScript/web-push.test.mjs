@@ -414,7 +414,7 @@ test('service worker shows distinct detailed messages and restricts clicks to it
 async function usePreferenceCheckbox() {
     document.dispatchEvent(new window.Event('turbo:before-cache'));
     panel().innerHTML =
-        '<p data-push-status></p><form><label><input type="checkbox" data-push-toggle>Browser</label><button type="submit">Save</button></form>';
+        '<p data-push-status></p><form><label><input type="checkbox" data-push-toggle>Browser</label><button type="button" data-push-retry hidden>Reactivate</button><button type="submit">Save</button></form>';
     const { initWebPush } = await import('../../assets/js/features/web-push.js');
     initWebPush(new AbortController().signal);
     await flush();
@@ -446,4 +446,37 @@ test('the notification checkbox restores the saved state when permission is deni
     assert.equal(toggle.checked, false);
     assert.equal(posts.length, 0);
     assert.equal(panel().querySelector('button[type="submit"]').disabled, false);
+});
+
+test('an account can disable Push from a device without a subscription or browser support', async () => {
+    panel().dataset.pushEnabled = '1';
+    delete window.PushManager;
+    const toggle = await usePreferenceCheckbox();
+    assert.equal(toggle.checked, true);
+    assert.equal(panel().querySelector('[data-push-retry]').hidden, true);
+    toggle.click();
+    await flush();
+    assert.equal(panel().dataset.pushEnabled, '0');
+    assert.equal(permissions, 0);
+    assert.deepEqual(
+        posts.map(({ url }) => url),
+        ['/unishare/compte/push/desactiver'],
+    );
+});
+
+test('an active account can reactivate a new device without toggling Push off', async () => {
+    panel().dataset.pushEnabled = '1';
+    const toggle = await usePreferenceCheckbox();
+    const retry = panel().querySelector('[data-push-retry]');
+    assert.equal(toggle.checked, true);
+    assert.equal(retry.hidden, false);
+    retry.click();
+    await flush();
+    assert.equal(permissions, 1);
+    assert.equal(toggle.checked, true);
+    assert.equal(retry.hidden, true);
+    assert.deepEqual(
+        posts.map(({ url }) => url),
+        ['/unishare/compte/push/activer'],
+    );
 });

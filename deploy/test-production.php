@@ -66,9 +66,10 @@ $dispatcher->addListener(Symfony\Component\Mailer\Event\SentMessageEvent::class,
     $ledger['smtp_accepted'] = ($ledger['smtp_accepted'] ?? 0) + 1;
     saveLedger();
 });
-$transportFactory = new Symfony\Component\Mailer\Transport(
-    Symfony\Component\Mailer\Transport::getDefaultFactories($dispatcher),
-);
+$transportFactory = new Symfony\Component\Mailer\Transport([
+    new App\Service\Notification\UniShareSmtpTransportFactory($dispatcher),
+    ...Symfony\Component\Mailer\Transport::getDefaultFactories($dispatcher),
+]);
 $buildServices = require __DIR__ . '/production-qa-services.php';
 [
     'orm' => $orm,

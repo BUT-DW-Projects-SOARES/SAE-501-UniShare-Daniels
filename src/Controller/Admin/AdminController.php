@@ -97,6 +97,8 @@ final class AdminController
             $this->flash($request, 'success', $changed ? 'Compte mis à jour.' : 'Le compte est déjà dans cet état.');
         } catch (AdminOperationException $exception) {
             $this->flash($request, 'error', $exception->getMessage());
+        } catch (RetryableException) {
+            $this->flash($request, 'error', 'Le compte est occupé. Réessayez dans un instant.');
         }
 
         return $this->redirect('unishare_admin_users');
@@ -275,6 +277,7 @@ final class AdminController
     ): Response {
         return $this->render($request, 'config', [
             'projectId' => $this->data->projectId(),
+            'adeRoomAliases' => $settings->text(AdminSettings::ADE_ROOM_ALIASES),
             'mailFrom' => $mail->sender(),
             'mailTransport' => $mail->transport(),
             'settings' => $settings->values(),
@@ -401,6 +404,23 @@ final class AdminController
         try {
             $this->data->changeProjectId(trim($request->request->getString('project_id')));
             $this->flash($request, 'success', 'Configuration enregistrée.');
+        } catch (AdminOperationException $exception) {
+            $this->flash($request, 'error', $exception->getMessage());
+        }
+
+        return $this->redirect('unishare_admin_config');
+    }
+
+    #[Route('/configuration/salles-ade', name: 'unishare_admin_ade_rooms_save', methods: ['POST'])]
+    public function saveAdeRooms(Request $request, AdminSettings $settings): Response
+    {
+        $this->checkToken($request, 'admin_ade_rooms');
+        if (!$request->request->has('ade_room_aliases')) {
+            throw new BadRequestHttpException('La liste des codes de salles ADE est manquante.');
+        }
+        try {
+            $settings->changeAdeRoomAliases($request->request->getString('ade_room_aliases'));
+            $this->flash($request, 'success', 'Codes de salles ADE enregistrés.');
         } catch (AdminOperationException $exception) {
             $this->flash($request, 'error', $exception->getMessage());
         }

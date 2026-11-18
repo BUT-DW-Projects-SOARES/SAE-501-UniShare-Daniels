@@ -3,6 +3,34 @@ set -Eeuo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 site="SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1"
+url="https://soares.etu.mmi-unistra.fr/$site"
+
+install_access_file() {
+    local source="$1" destination="$2" proof="${3:-}" temporary
+    temporary="$(mktemp "${destination}.unishare.XXXXXXXX")" || return 1
+    if ! {
+        [ -z "$proof" ] || cat <<APACHE
+ErrorDocument 503 default
+RewriteEngine On
+RewriteCond %{REQUEST_METHOD} !^GET$ [OR]
+RewriteCond %{QUERY_STRING} !(^|&)unishare_probe=$proof(&|$)
+RewriteRule ^ - [R=503,L]
+RewriteCond %{THE_REQUEST} !^GET[[:space:]]+/$site/(recherche|assets/styles/style-[a-zA-Z0-9_-]+[.]css)[?[:space:]]
+RewriteRule ^ - [R=503,L]
+APACHE
+    } >"$temporary" || ! { [ ! -f "$source" ] || cat -- "$source"; } >>"$temporary" ||
+        ! { if [ -f "$source" ]; then chmod --reference="$source" "$temporary"; else chmod 644 "$temporary"; fi; } ||
+        ! mv -fT -- "$temporary" "$destination"; then
+        rm -f -- "$temporary"
+        return 1
+    fi
+}
+
+ensure_activity_lock() {
+    local lock="$1"
+    [ ! -L "$lock" ] && { [ ! -e "$lock" ] || [ -f "$lock" ]; } &&
+        touch -- "$lock" && chmod 644 "$lock"
+}
 
 if [ "${1:-}" = --publish ]; then
     umask 077
@@ -13,6 +41,8 @@ if [ "${1:-}" = --publish ]; then
     staging="$(dirname -- "$prepared")"
     web="$vhost/httpdocs/$site"
     cache="$app/var/cache"
+    activity_lock="$vhost/.unishare-activity.lock"
+    maintenance="$vhost/.unishare-maintenance"
     if [[ "$app" != "$vhost/app-sae501-unishare" ||
         ! "$staging" =~ ^"$vhost"/\.unishare-prepare\.[a-zA-Z0-9]{8}$ ||
         "$prepared" != "$staging/app" || ! "$revision" =~ ^[0-9a-f]{40}$ ]]; then
@@ -30,8 +60,12 @@ if [ "${1:-}" = --publish ]; then
         --exclude '/.deployed-sha' --exclude '/deploy.sh')
     web_excludes=(--exclude '/.user.ini' --exclude '/.well-known/')
     cron_pattern=' # unishare-((accounts|presence)-purge|push-send|ade-sync|token-finalization|ride-mail-send)$'
+    cron_activity=" /bin/bash '$app/deploy/cron-activity.sh' "
+    proof="$revision-${staging##*.}"
     backup=''
     activation_started=no
+    maintenance_started=no
+    cron_touched=no
     had_env=no
     had_cache=no
     had_web=no
@@ -62,7 +96,7 @@ if [ "${1:-}" = --publish ]; then
     snapshot_tree() {
         local source="$1" destination="$2"
         shift 2
-        mkdir -- "$destination"
+        mkdir -- "$destination" || return 1
         if [ -d "$source" ]; then
             rsync -a "$@" "$source/" "$destination/" &&
                 verify_tree "$@" "$source/" "$destination/"
@@ -86,10 +120,60 @@ if [ "${1:-}" = --publish ]; then
         else
             cat -- "$backup/cron.current-other" "$backup/cron.unishare" >"$backup/cron.restore" || return 1
         fi
-        if ! cmp -s -- "$backup/cron.current" "$backup/cron.restore"; then
-            crontab "$backup/cron.restore" || return 1
+        replace_crontab "$backup/cron.current" "$backup/cron.restore"
+    }
+
+    replace_crontab() {
+        local before="$1" after="$2"
+        if cmp -s -- "$before" "$after"; then
+            return 0
         fi
-        read_crontab "$backup/cron.current" && cmp -s -- "$backup/cron.current" "$backup/cron.restore"
+        read_crontab "$backup/cron.check" && cmp -s -- "$before" "$backup/cron.check" || return 1
+        cron_touched=yes
+        crontab "$after" && read_crontab "$backup/cron.check" && cmp -s -- "$after" "$backup/cron.check"
+    }
+
+    remove_initial_environment() {
+        local candidate
+        if [ ! -f "$backup/env.initialized" ]; then return 0; fi
+        IFS= read -r candidate <"$backup/env.initialized" || return 1
+        if [ ! -L "$app" ] && [ ! -L "$app/.env" ] && [ "$candidate" -ef "$app/.env" ] &&
+            cmp -s -- "$prepared/.env" "$app/.env"; then
+            rm -- "$app/.env"
+        fi
+    }
+
+    reopen_web() {
+        if [ -f "$backup/web/.htaccess" ]; then
+            install_access_file "$backup/web/.htaccess" "$web/.htaccess"
+        else
+            rm -f -- "$web/.htaccess"
+        fi
+    }
+
+    legacy_cron_active() {
+        local process argument console job
+        for process in /proc/[0-9]*; do
+            [ -O "$process" ] && [ -r "$process/cmdline" ] || continue
+            console=no
+            job=no
+            while IFS= read -r -d '' argument; do
+                case "$argument" in
+                    "$app/deploy/"purge-cron.sh|"$app/deploy/"presence-cron.sh|"$app/deploy/"push-cron.sh|\
+                    "$app/deploy/"ade-sync-cron.sh|"$app/deploy/"token-finalization-cron.sh|"$app/deploy/"ride-mail-cron.sh)
+                        return 0 ;;
+                    bin/console) console=yes ;;
+                    app:purge-comptes-non-valides|app:purge-presences|app:push:send|app:sync-calendriers-ade|\
+                    app:finalize-account-tokens|app:ride-mails:send)
+                        job=yes ;;
+                esac
+            done 2>/dev/null <"$process/cmdline"
+            if [ "$console" = yes ] && [ "$job" = yes ] &&
+                [ "$(readlink -- "$process/cwd" 2>/dev/null)" = "$app" ]; then
+                return 0
+            fi
+        done
+        return 1
     }
 
     cleanup_publication() {
@@ -98,6 +182,10 @@ if [ "${1:-}" = --publish ]; then
         trap '' HUP INT TERM
         if [ "$result" -ne 0 ] && [ "$activation_started" = yes ]; then
             publication_log "Échec de publication ($revision). Restauration de la version précédente."
+            if ! remove_initial_environment; then
+                publication_log "Échec du retrait du fichier d’environnement initialisé par cette publication."
+                restore_failed=yes
+            fi
             if ! restore_tree "$backup/app" "$app" "${private_paths[@]}"; then
                 publication_log "Échec de restauration du code et des dépendances."
                 restore_failed=yes
@@ -108,28 +196,36 @@ if [ "${1:-}" = --publish ]; then
             elif [ "$had_cache" = no ]; then
                 rmdir -- "$cache" || true
             fi
-            if [ -L "$vhost/httpdocs" ] || ! restore_tree "$backup/web" "$web" "${web_excludes[@]}"; then
+            if [ -L "$vhost/httpdocs" ] ||
+                ! restore_tree "$backup/web" "$web" "${web_excludes[@]}" --exclude '/.htaccess'; then
                 publication_log "Échec de restauration du docroot."
                 restore_failed=yes
-            elif [ "$had_web" = no ]; then
-                rmdir -- "$web" 2>/dev/null || true
             fi
-            if ! restore_crontab; then
+        fi
+        if [ "$result" -ne 0 ] && [ "$maintenance_started" = yes ]; then
+            if [ "$restore_failed" = no ] &&
+                { [ "$cron_touched" = yes ] || [ -f "$backup/cron.installing" ]; } &&
+                ! restore_crontab; then
                 publication_log "Échec de restauration des tâches UniShare."
                 restore_failed=yes
             fi
-            if [ ! -L "$app" ] && [ -f "$backup/env.initialized" ] && [ ! -L "$app/.env" ] &&
-                cmp -s -- "$prepared/.env" "$app/.env"; then
-                if ! rm -f -- "$app/.env"; then
-                    publication_log "Échec du retrait du fichier d’environnement initialisé par cette publication."
-                    restore_failed=yes
-                fi
+            if [ "$restore_failed" = no ] && { ! reopen_web || ! rm -f -- "$maintenance"; }; then
+                publication_log "Échec du retrait du mode maintenance."
+                restore_failed=yes
+            fi
+            if [ "$restore_failed" = no ] && [ "$had_web" = no ]; then
+                rmdir -- "$web" 2>/dev/null || true
             fi
             if [ "$restore_failed" = yes ]; then
                 publication_log "Restauration incomplète ($revision). Sauvegarde privée conservée dans $backup."
                 result=2
-            else
+            elif [ "$activation_started" = yes ]; then
                 publication_log "Version précédente restaurée ($revision). Les migrations éventuelles restent appliquées."
+            fi
+        fi
+        if [ "$result" -eq 0 ] && [ -f "$backup/env.initialized" ]; then
+            if ! IFS= read -r path <"$backup/env.initialized" || ! rm -f -- "$path"; then
+                publication_log "Nettoyage du fichier d’environnement temporaire à vérifier."
             fi
         fi
         for path in "$staging" "$backup"; do
@@ -158,7 +254,7 @@ if [ "${1:-}" = --publish ]; then
         echo "Une publication UniShare est déjà en cours." >&2
         exit 1
     fi
-    if compgen -G "$vhost/.unishare-rollback.*" >/dev/null; then
+    if [ -e "$maintenance" ] || [ -L "$maintenance" ] || compgen -G "$vhost/.unishare-rollback.*" >/dev/null; then
         publication_log "Une sauvegarde de restauration UniShare est encore présente. Vérification manuelle requise."
         exit 1
     fi
@@ -168,21 +264,60 @@ if [ "${1:-}" = --publish ]; then
             exit 1
         fi
     done
+    if [ -L "$web/.htaccess" ] || { [ -e "$web/.htaccess" ] && [ ! -f "$web/.htaccess" ]; }; then
+        publication_log "Le fichier .htaccess actif ne peut pas être remplacé."
+        exit 1
+    fi
 
     backup="$(mktemp -d "$vhost/.unishare-rollback.XXXXXXXX")"
     [ ! -e "$app/.env" ] && [ ! -L "$app/.env" ] || had_env=yes
     [ ! -d "$cache" ] || had_cache=yes
     [ ! -d "$web" ] || had_web=yes
     if ! snapshot_tree "$app" "$backup/app" "${private_paths[@]}" ||
-        ! snapshot_tree "$cache" "$backup/cache" ||
         ! snapshot_tree "$web" "$backup/web" "${web_excludes[@]}" ||
         ! read_crontab "$backup/cron.original"; then
         publication_log "La version active n’a pas pu être sauvegardée et vérifiée. Publication arrêtée."
         exit 1
     fi
+    bash "$script_dir/deploy.sh" --prepare "$app"
+
+    # Le marqueur arrête les nouveaux processus qui connaissent le verrou. La
+    # règle Apache et la mise en pause des anciennes lignes couvrent la transition.
+    ensure_activity_lock "$activity_lock"
+    exec 8>>"$activity_lock"
+    [ -d "$web" ] || install -d -m 755 -- "$web"
+    maintenance_started=yes
+    : >"$maintenance"
+    access_template="$backup/web/.htaccess"
+    [ -f "$access_template" ] || access_template="$script_dir/.htaccess"
+    install_access_file "$access_template" "$web/.htaccess" "$proof"
+    test "$(curl -sS --max-time 15 -H 'Cache-Control: no-cache' -o /dev/null -w '%{http_code}' \
+        "$url/recherche?unishare_pause=$proof")" = 503
+    read_crontab "$backup/cron.original"
     awk -v pattern="$cron_pattern" '$0 ~ pattern' "$backup/cron.original" >"$backup/cron.unishare"
     awk -v pattern="$cron_pattern" '$0 !~ pattern' "$backup/cron.original" >"$backup/cron.other"
-    bash "$script_dir/deploy.sh" --prepare "$app"
+    awk -v pattern="$cron_pattern" -v activity="$cron_activity" \
+        '$0 ~ pattern && $0 !~ /^[[:space:]]*#/ && !index($0, activity) {$0 = "# Publication UniShare : " $0} {print}' \
+        "$backup/cron.original" >"$backup/cron.paused"
+    replace_crontab "$backup/cron.original" "$backup/cron.paused"
+    flock -x -w 60 8
+    if { [ -f "$backup/web/index.php" ] && ! grep -Fxq '// UniShare utilise un verrou d’activité partagé.' "$backup/web/index.php"; } ||
+        ! cmp -s -- "$backup/cron.original" "$backup/cron.paused"; then
+        publication_log "Attente pour les anciennes requêtes et tâches dépourvues de verrou d’activité."
+        sleep 65
+        deadline=$((SECONDS + 300))
+        while legacy_cron_active; do
+            if [ "$SECONDS" -ge "$deadline" ]; then
+                publication_log "Une ancienne tâche UniShare est toujours active. Publication arrêtée."
+                exit 1
+            fi
+            sleep 2
+        done
+    fi
+    if ! snapshot_tree "$cache" "$backup/cache"; then
+        publication_log "Le cache actif n’a pas pu être sauvegardé et vérifié."
+        exit 1
+    fi
 
     activation_started=yes
     publication_log "Début de la copie active ($revision)."
@@ -193,14 +328,20 @@ if [ "${1:-}" = --publish ]; then
         if [ "$had_env" = no ] && [ ! -e "$app/.env" ] && [ ! -L "$app/.env" ]; then
             env_candidate="$(mktemp "$app/.deployment-env.XXXXXXXX")"
             install -m 600 "$prepared/.env" "$env_candidate"
-            : >"$backup/env.initialized"
+            printf '%s\n' "$env_candidate" >"$backup/env.initialized"
             ln -- "$env_candidate" "$app/.env"
-            rm -- "$env_candidate"
         fi
         install -m 755 "$app/deploy/deploy.sh" "$app/deploy.sh.new"
         mv -f -- "$app/deploy.sh.new" "$app/deploy.sh"
-        bash "$app/deploy.sh" "$revision"
+        cron_touched_file="$backup/cron.installing" bash "$app/deploy.sh" "$revision" "$proof"
     )
+    trap '' HUP INT TERM
+    install_access_file "$app/deploy/.htaccess" "$web/.htaccess"
+    if ! rm -f -- "$maintenance"; then
+        install_access_file "$app/deploy/.htaccess" "$web/.htaccess" "$proof" ||
+            publication_log "La fermeture HTTP n’a pas pu être rétablie."
+        exit 1
+    fi
     exit 0
 fi
 
@@ -222,6 +363,7 @@ if [ "${1:-}" = --prepare ]; then
             install -m 600 "$live_app/$env_file" "$env_file"
         fi
     done
+    chmod 600 .env
     echo "Préparation des dépendances et du cache Symfony."
     composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
     if ! php bin/console cache:clear --no-warmup --no-interaction >/dev/null 2>&1; then
@@ -252,8 +394,9 @@ if [ "${1:-}" = --prepare ]; then
 fi
 
 revision="${1:?Le SHA du commit est requis}"
-if [[ ! "$revision" =~ ^[0-9a-f]{40}$ ]]; then
-    echo "SHA de déploiement invalide" >&2
+proof="${2:-}"
+if [[ "$#" -ne 2 || ! "$revision" =~ ^[0-9a-f]{40}$ || ! "$proof" =~ ^"$revision"-[a-zA-Z0-9]{8}$ ]]; then
+    echo "L’activation doit être lancée par la publication UniShare." >&2
     exit 1
 fi
 
@@ -269,9 +412,13 @@ fi
 
 vhost="$(dirname "$app")"
 web="$vhost/httpdocs/$site"
-url="https://soares.etu.mmi-unistra.fr/$site"
 export PATH="$vhost/.phpenv/shims:/usr/local/bin:/usr/bin:/bin"
 export APP_ENV=prod APP_DEBUG=0
+if [ ! -f "$vhost/.unishare-maintenance" ] || [ -L "$vhost/.unishare-maintenance" ] ||
+    [ ! /proc/self/fd/8 -ef "$vhost/.unishare-activity.lock" ] || ! flock -n -x 8; then
+    echo "Le verrou d’activité et le mode maintenance sont requis pour activer une publication." >&2
+    exit 1
+fi
 
 cd "$app"
 log() {
@@ -310,13 +457,15 @@ stage="$(mktemp -d "$app/var/docroot.XXXXXXXX")"
 trap 'rm -rf -- "$stage"' EXIT
 rsync -a "$app/public/" "$stage/"
 chmod 755 "$stage"
-proof="$revision-${stage##*.}"
 test "$(head -n 1 deploy/index.php | tr -d '\r')" = '<?php'
 {
     printf '<?php\n$publication = '\''%s'\'';\n' "$proof"
     cat <<'PHP'
 $check = $_GET['unishare_probe'] ?? null;
-if (is_string($check) && hash_equals($publication, $check)) {
+$probePath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
+if (is_string($check) && hash_equals($publication, $check) && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET'
+    && is_string($probePath) && str_ends_with($probePath, '/recherche')) {
+    define('UNISHARE_PUBLICATION_PROBE', true);
     header('X-UniShare-Publication: ' . $publication);
 }
 PHP
@@ -325,7 +474,9 @@ PHP
 chmod 644 "$stage/index.php"
 install -m 644 deploy/.htaccess "$stage/.htaccess"
 install -d "$web"
-rsync -ac --delete-delay --delay-updates --exclude '/.user.ini' --exclude '/.well-known/' "$stage/" "$web/"
+install_access_file "$stage/.htaccess" "$web/.htaccess" "$proof"
+rsync -ac --delete-delay --delay-updates --exclude '/.user.ini' --exclude '/.well-known/' \
+    --exclude '/.htaccess' "$stage/" "$web/"
 
 phase="vérification HTTP"
 page=""
@@ -354,5 +505,5 @@ phase="enregistrement de la version"
 marker="$(mktemp "$app/.deployed-sha.XXXXXXXX")"
 printf '%s\n' "$revision" >"$marker"
 chmod 644 "$marker"
-mv -f -- "$marker" "$app/.deployed-sha"
+mv -fT -- "$marker" "$app/.deployed-sha"
 log "Déploiement vérifié ($revision) : $url/"

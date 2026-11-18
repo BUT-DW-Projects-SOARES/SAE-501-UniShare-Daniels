@@ -5,12 +5,14 @@ project="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 fixture="$(mktemp -d "${TMPDIR:-/tmp}/unishare-cron-test.XXXXXXXX")"
 app="$fixture/app-sae501-unishare"
 cleanup() {
+    rm -f -- "$app/deploy/cron-activity.sh" "$fixture/.unishare-activity.lock" "$fixture/.unishare-maintenance"
     rm -f -- "$fixture/bin/crontab" "$fixture/bin/php" "$fixture/state" "$fixture/expected" "$app/deploy/install-cron.sh" "$app/deploy/cron-log.sh" "$app/deploy/token-finalization-cron.sh" "$app/deploy/ride-mail-cron.sh" "$app/var/crontab-before-unishare.latest" "$app/var/push.log" "$app/var/ade-sync.log" "$app/var/token-finalization.log" "$app/var/ride-mails.log"
     rmdir -- "$app/deploy" "$app/var" "$app" "$fixture/bin" "$fixture"
 }
 trap cleanup EXIT
 mkdir -p -- "$fixture/bin" "$app/deploy" "$app/var"
-cp -- "$project/deploy/install-cron.sh" "$project/deploy/cron-log.sh" "$project/deploy/token-finalization-cron.sh" "$project/deploy/ride-mail-cron.sh" "$app/deploy/"
+cp -- "$project/deploy/install-cron.sh" "$project/deploy/cron-log.sh" "$project/deploy/cron-activity.sh" \
+    "$project/deploy/token-finalization-cron.sh" "$project/deploy/ride-mail-cron.sh" "$app/deploy/"
 cat >"$fixture/bin/crontab" <<'SH'
 #!/usr/bin/env bash
 set -eu
@@ -67,6 +69,16 @@ case "$entry" in
 esac
 bash -c "$(cut -d ' ' -f6- <<< "$entry")"
 grep -Fxq 'Relance des courriels exécutée.' "$app/var/ride-mails.log"
+truncate -s 0 "$app/var/ride-mails.log"
+touch "$fixture/.unishare-maintenance"
+bash -c "$(cut -d ' ' -f6- <<< "$entry")"
+test ! -s "$app/var/ride-mails.log"
+rm -- "$fixture/.unishare-maintenance"
+exec 8<"$fixture/.unishare-activity.lock"
+flock -x 8
+bash -c "$(cut -d ' ' -f6- <<< "$entry")"
+test ! -s "$app/var/ride-mails.log"
+flock -u 8
 grep -F '# unishare-ade-sync' "$CRON_STATE" | grep -Fq '*/5 * * * *'
 if CRON_DENY=1 bash "$app/deploy/install-cron.sh"; then
     printf 'Une lecture refusée ne doit jamais remplacer les tâches.\n' >&2

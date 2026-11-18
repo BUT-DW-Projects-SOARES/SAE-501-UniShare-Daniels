@@ -530,6 +530,82 @@ final class AdminDataTest extends TestCase
         }
     }
 
+    public function testAccountSuspensionRetriesAndDeliversOnlyTheCommittedMail(): void
+    {
+        $actor = $this->insertUser('ROLE_ADMIN', true);
+        $recipient = $this->insertUser('ROLE_ENSEIGNANT', true);
+        $target = $this->insertUser('ROLE_ENSEIGNANT', true);
+        $this->connection->update('utilisateur', ['notifications_email' => 1], ['id' => $recipient]);
+        $trip = $this->insertTrip($recipient, $this->date('+2 days'));
+        $this->insertBooking($trip, $target);
+        $this->connection->commit();
+        $trigger = 'retry_admin_' . bin2hex(random_bytes(6));
+        $services = $this->kernel->getContainer()->get('test.service_container');
+        $mail = $this->createMock(\Symfony\Component\Mailer\MailerInterface::class);
+        $mail
+            ->expects(self::once())
+            ->method('send')
+            ->willReturnCallback(function ($email) use ($recipient): void {
+                self::assertFalse($this->connection->isTransactionActive());
+                self::assertStringContainsString('suspension', $email->getTextBody());
+                self::assertSame(
+                    1,
+                    (int) $this->connection->fetchOne('SELECT COUNT(*) FROM notification WHERE utilisateur_id = ?', [
+                        $recipient,
+                    ]),
+                );
+            });
+        $mailer = new \App\Service\Notification\UniShareMailer(
+            $mail,
+            new \Psr\Log\NullLogger(),
+            $services->get('router'),
+            $services->get('twig'),
+            'sender@example.invalid',
+            'null://null',
+            'https://example.invalid',
+            'test',
+        );
+        $service = new \App\Service\Admin\AdminUserService(
+            $services->get(\App\Service\Persistence\OrmStore::class),
+            $services->get(NotificationService::class),
+            $mailer,
+        );
+        try {
+            $this->connection->executeStatement('SET @unishare_admin_retry = 0');
+            $this->connection->executeStatement(
+                "CREATE TRIGGER $trigger BEFORE UPDATE ON utilisateur FOR EACH ROW
+                    BEGIN
+                        IF OLD.id = $target AND OLD.suspendu_le IS NULL AND NEW.suspendu_le IS NOT NULL THEN
+                            SET @unishare_admin_retry = @unishare_admin_retry + 1;
+                            IF @unishare_admin_retry < 3 THEN
+                                SIGNAL SQLSTATE 'HY000' SET MYSQL_ERRNO = 1205, MESSAGE_TEXT = 'Test lock timeout';
+                            END IF;
+                        END IF;
+                    END",
+            );
+            self::assertTrue($service->changeUser($actor, $target, 'suspendre'));
+            self::assertSame(3, (int) $this->connection->fetchOne('SELECT @unishare_admin_retry'));
+            self::assertSame(
+                'annulee',
+                $this->connection->fetchOne('SELECT statut FROM reservation WHERE trajet_id = ?', [$trip]),
+            );
+            self::assertSame(
+                0,
+                (int) $this->connection->fetchOne(
+                    'SELECT COUNT(*) FROM ride_mail_outbox m JOIN notification n ON n.id = m.notification_id WHERE n.utilisateur_id = ?',
+                    [$recipient],
+                ),
+            );
+        } finally {
+            $this->connection->executeStatement("DROP TRIGGER IF EXISTS $trigger");
+            $this->connection->delete('reservation', ['trajet_id' => $trip]);
+            $this->connection->delete('trajet', ['id' => $trip]);
+            foreach ([$target, $recipient, $actor] as $id) {
+                $this->connection->delete('utilisateur', ['id' => $id]);
+            }
+        }
+    }
+
     private function assertRejectedEdit(int $id, string $date, string $time, string $message): void
     {
         $trip = $this->connection->fetchAssociative('SELECT * FROM trajet WHERE id = ?', [$id]);

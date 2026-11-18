@@ -214,6 +214,25 @@
                     <button class="primary" type="submit">Enregistrer le réglage ADE</button>
                 </form>
             </section>
+            <section class="admin-card admin-config">
+                <h3>Salles ADE à Haguenau</h3>
+                <form action="{{ path('unishare_admin_ade_rooms_save') }}" method="post" class="admin-config">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_ade_rooms') }}">
+                    <label for="ade-room-aliases">Codes de salles supplémentaires (facultatif)</label>
+                    <textarea
+                        id="ade-room-aliases"
+                        name="ade_room_aliases"
+                        rows="4"
+                        maxlength="255"
+                        aria-describedby="ade-room-aliases-help"
+                    >{{ adeRoomAliases }}</textarea>
+                    <p id="ade-room-aliases-help">
+                        Indiquez un code exact par ligne, validé dans ADE pour l’IUT de Haguenau. Évitez les noms
+                        utilisés dans plusieurs campus. Les codes s’appliquent aux prochaines synchronisations.
+                    </p>
+                    <button class="primary" type="submit">Enregistrer les codes de salles</button>
+                </form>
+            </section>
             {% if examplesAvailable %}
                 <section class="admin-card admin-config">
                     <h3>Exemples</h3>

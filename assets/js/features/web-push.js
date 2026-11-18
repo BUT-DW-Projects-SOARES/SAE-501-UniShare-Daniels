@@ -57,6 +57,8 @@ export function initWebPush(signal) {
     const toggle = panel.querySelector('[data-push-toggle]');
     const enable = panel.querySelector('[data-push-enable]') || toggle;
     const disable = panel.querySelector('[data-push-disable]') || toggle;
+    const retry = panel.querySelector('[data-push-retry]');
+    const controls = new Set([toggle, enable, disable, retry].filter(Boolean));
     const status = panel.querySelector('[data-push-status]');
     const preferenceButtons = panel.querySelectorAll('button[type="submit"]');
     const lifetime = new AbortController();
@@ -98,11 +100,15 @@ export function initWebPush(signal) {
     const apply = (enabled, registered = enabled) => {
         panel.dataset.pushEnabled = enabled ? '1' : '0';
         deviceActive = enabled && registered;
-        if (toggle) toggle.checked = deviceActive;
-        else enable.textContent = enabled && !deviceActive ? 'Réactiver sur cet appareil' : 'Activer sur cet appareil';
+        if (toggle) toggle.checked = enabled;
+        if (retry) retry.hidden = !enabled || deviceActive || !supported() || !panel.dataset.pushKey;
+        if (!toggle)
+            enable.textContent = enabled && !deviceActive ? 'Réactiver sur cet appareil' : 'Activer sur cet appareil';
         if (!enabled) status.textContent = 'Notifications Push désactivées.';
         else if (deviceActive) status.textContent = 'Notifications Push activées sur cet appareil.';
-        else status.textContent = 'Push est activé pour votre compte, mais cet appareil doit être réactivé.';
+        else if (supported())
+            status.textContent = 'Push est activé pour votre compte, mais cet appareil doit être réactivé.';
+        else status.textContent = 'Push est activé pour votre compte. Cet appareil ne peut pas recevoir les alertes.';
     };
     const perform = async (activate) => {
         if (!alive() || busy) return;
@@ -116,7 +122,7 @@ export function initWebPush(signal) {
         }
         ++revision;
         busy = true;
-        enable.disabled = disable.disabled = true;
+        controls.forEach((control) => (control.disabled = true));
         preferenceButtons.forEach((button) => {
             button.disabled = true;
         });
@@ -210,7 +216,7 @@ export function initWebPush(signal) {
             toast(error.message || 'Connexion interrompue. Rechargez la page pour vérifier votre préférence Push.');
         } finally {
             busy = false;
-            enable.disabled = disable.disabled = false;
+            controls.forEach((control) => (control.disabled = false));
             preferenceButtons.forEach((button) => {
                 button.disabled = false;
             });
@@ -221,7 +227,7 @@ export function initWebPush(signal) {
             'change',
             () => {
                 void perform(toggle.checked).finally(() => {
-                    if (alive()) toggle.checked = deviceActive;
+                    if (alive()) toggle.checked = panel.dataset.pushEnabled === '1';
                 });
             },
             { signal: lifetime.signal },
@@ -230,6 +236,7 @@ export function initWebPush(signal) {
         enable.addEventListener('click', () => void perform(true), { signal: lifetime.signal });
         disable.addEventListener('click', () => void perform(false), { signal: lifetime.signal });
     }
+    retry?.addEventListener('click', () => void perform(true), { signal: lifetime.signal });
     const dispose = () => {
         lifetime.abort();
         signal.removeEventListener('abort', dispose);

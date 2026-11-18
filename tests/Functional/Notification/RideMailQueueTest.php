@@ -112,6 +112,70 @@ final class RideMailQueueTest extends TestCase
         self::assertCount(3, $called);
     }
 
+    public function testRetrySchedulePreservesTheTimeAndAnonymizedTextOfTheOriginalAction(): void
+    {
+        $recipient = $this->account();
+        $actor = $this->account();
+        $now = strtotime('2026-07-01 10:19:00 UTC');
+        $id = null;
+        $messages = [];
+        $worker = $this->worker(static function (Email $message) use (&$messages): never {
+            $messages[] = $message->getTextBody();
+            throw new UnexpectedResponseException('SMTP temporary refusal', 451);
+        });
+        try {
+            $this->db->executeStatement('SET timestamp = ' . $now);
+            $id = $this->notifications->publish(
+                $recipient,
+                'reservation',
+                'Camille Test a rejoint le trajet.',
+                $actor,
+                sendEmail: true,
+                sitePrefix: 'Votre place est réservée. ',
+            );
+            self::assertIsInt($id);
+            $this->db->update('notification', ['cree_le' => '2026-07-01 10:15:00'], ['id' => $id]);
+
+            foreach ([60, 120, 240, 480] as $index => $delay) {
+                self::assertSame(1, $worker->run()['retry']);
+                $job = $this->db->fetchAssociative(
+                    'SELECT etat, tentatives, disponible_le FROM ride_mail_outbox WHERE notification_id = ?',
+                    [$id],
+                );
+                self::assertSame('en_attente', $job['etat']);
+                self::assertSame($index + 1, (int) $job['tentatives']);
+                self::assertSame(gmdate('Y-m-d H:i:s', $now + $delay), $job['disponible_le']);
+                if ($index === 0) {
+                    $this->db->update(
+                        'notification',
+                        ['acteur_id' => null, 'contenu' => 'Un enseignant a rejoint votre covoiturage.'],
+                        ['id' => $id],
+                    );
+                }
+                $this->db->executeStatement('SET timestamp = ' . ($now + $delay - 1));
+                self::assertSame(0, array_sum($worker->run()));
+                $now += $delay;
+                $this->db->executeStatement('SET timestamp = ' . $now);
+            }
+            self::assertSame(1, $worker->run()['rejected']);
+            self::assertFalse(
+                $this->db->fetchOne('SELECT etat FROM ride_mail_outbox WHERE notification_id = ?', [$id]),
+            );
+            self::assertCount(5, $messages);
+            self::assertStringContainsString('Camille Test a rejoint le trajet.', $messages[0]);
+            self::assertStringNotContainsString('Votre place est réservée.', $messages[0]);
+            self::assertStringNotContainsString('Action enregistrée le', $messages[0]);
+            foreach (array_slice($messages, 1) as $message) {
+                self::assertStringContainsString(
+                    'Un enseignant a rejoint votre covoiturage. Action enregistrée le 01/07/2026 à 12:15.',
+                    $message,
+                );
+            }
+        } finally {
+            $this->db->executeStatement('SET timestamp = 0');
+        }
+    }
+
     public function testPreferencesPreventReschedulingAnInFlightRefusalAndDemoIsNeverQueued(): void
     {
         $user = $this->account();

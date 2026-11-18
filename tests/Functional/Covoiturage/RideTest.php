@@ -102,10 +102,12 @@ final class RideTest extends TestCase
         $observer = DriverManager::getConnection($this->database->getParams());
         $trip = 0;
         $attempts = [];
+        $bodies = [];
         $transport
-            ->expects(self::exactly(2))
+            ->expects(self::exactly(3))
             ->method('send')
-            ->willReturnCallback(function (Email $mail) use ($observer, &$attempts, &$trip, $driver): void {
+            ->willReturnCallback(function (Email $mail) use ($observer, &$attempts, &$bodies, &$trip, $driver): void {
+                $bodies[] = $mail->getTextBody();
                 $attempts[] = [
                     'address' => $mail->getTo()[0]->getAddress(),
                     'is_retry' => str_contains($mail->getTextBody(), 'Action enregistrée le '),
@@ -178,6 +180,18 @@ final class RideTest extends TestCase
             self::assertTrue($rides->changeReservation($passenger, $trip, false));
             self::assertSame(0, $notifications->countUnread($driver));
             self::assertSame(2, $notifications->countUnread($passenger));
+
+            $notifications->savePreferences($passenger, true, true, false);
+            self::assertTrue($rides->changeReservation($passenger, $trip, true));
+            self::assertSame(
+                $this->database->fetchOne('SELECT email FROM utilisateur WHERE id = ?', [$passenger]),
+                $attempts[2]['address'],
+            );
+            self::assertStringContainsString(
+                "Camille Test a rejoint le trajet aller du {$this->date} à 07:15.",
+                $bodies[2],
+            );
+            self::assertStringNotContainsString('Votre place est réservée.', $bodies[2]);
         } finally {
             $observer->close();
             $this->database->delete('reservation', ['trajet_id' => $trip]);
