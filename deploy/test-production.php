@@ -176,9 +176,20 @@ function makeAccount(string $email, string $role = 'ROLE_ENSEIGNANT'): int
 }
 $mode = $argv[1] ?? 'report';
 $failed = false;
+$fixtureAttempted = false;
+$fixturesStarted = false;
+$demo = ['admin@sae501.fr', 'florian.seitz@sae501.fr', 'daniels.soares@sae501.fr'];
 try {
+    if (in_array($mode, ['account', 'all'], true)) {
+        check(
+            'Adresse de test initialement disponible',
+            !$db->fetchOne('SELECT id FROM utilisateur WHERE email=?', [$recipient]),
+        );
+    }
     if (in_array($mode, ['prepare', 'all'], true)) {
-        if (!is_file($dir . '/before.bin')) {
+        // Une réservation et son trajet doivent provenir du même instantané.
+        $db->executeStatement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+        $snapshot = $db->transactional(static function (\Doctrine\DBAL\Connection $db): array {
             $snapshot = [];
             foreach ($db->fetchFirstColumn('SHOW TABLES') as $table) {
                 $rows = $db->fetchAllAssociative('SELECT * FROM `' . $table . '`');
@@ -192,9 +203,17 @@ try {
                 unset($row, $value);
                 $snapshot[$table] = $rows;
             }
-            file_put_contents($dir . '/before.bin', serialize($snapshot));
+            return $snapshot;
+        });
+        $backup = serialize($snapshot);
+        check('Sauvegarde privée avant tests', file_put_contents($dir . '/before.bin', $backup) === strlen($backup));
+        unset($backup);
+        if ($mode === 'all') {
+            $preserved = array_values(
+                array_filter($snapshot['utilisateur'], static fn($row) => in_array($row['email'], $demo, true)),
+            );
+            check('Trois comptes démo sauvegardés avant nettoyage', count($preserved) === 3);
         }
-        check('Sauvegarde privée avant tests', is_file($dir . '/before.bin'));
         check('Transport SMTP réel', in_array($mailer->transport(), ['smtp', 'smtps'], true));
         check(
             'E-mail IUT de diagnostic accepté par SMTP',
@@ -208,14 +227,20 @@ try {
         );
     }
     if (in_array($mode, ['account', 'all'], true)) {
-        check(
-            'Adresse de test initialement disponible',
-            !$db->fetchOne('SELECT id FROM utilisateur WHERE email=?', [$recipient]),
-        );
         $ledger['password'] = bin2hex(random_bytes(18));
         saveLedger();
-        $registration->register($recipient, 'Vérification', 'Production', 'QA-PRODUCTION', $ledger['password']);
-        $id = (int) $db->fetchOne('SELECT id FROM utilisateur WHERE email=?', [$recipient]);
+        $fixtureAttempted = true;
+        try {
+            $registration->register($recipient, 'Vérification', 'Production', 'QA-PRODUCTION', $ledger['password']);
+        } finally {
+            // Le secret aléatoire distingue le compte QA d’une inscription concurrente.
+            $created = $db->fetchAssociative('SELECT id, mot_de_passe_hash FROM utilisateur WHERE email=?', [
+                $recipient,
+            ]);
+            $fixturesStarted =
+                $created !== false && password_verify($ledger['password'], $created['mot_de_passe_hash']);
+        }
+        $id = $fixturesStarted ? (int) $created['id'] : 0;
         $ledger['owner'] = $id;
         saveLedger();
         check(
@@ -700,15 +725,13 @@ try {
     saveLedger();
     echo 'ERROR ' . get_class($error) . "\n";
     $failed = true;
+    // Aucune restauration n'est nécessaire avant la première écriture.
+    if (!$fixtureAttempted && is_file($dir . '/before.bin')) {
+        unlink($dir . '/before.bin');
+    }
 }
-if ($mode === 'all') {
+if ($mode === 'all' && $fixturesStarted) {
     try {
-        $snapshot = unserialize(file_get_contents($dir . '/before.bin'), ['allowed_classes' => false]);
-        $demo = ['admin@sae501.fr', 'florian.seitz@sae501.fr', 'daniels.soares@sae501.fr'];
-        $preserved = array_values(
-            array_filter($snapshot['utilisateur'], static fn($row) => in_array($row['email'], $demo, true)),
-        );
-        check('Trois comptes démo sauvegardés avant nettoyage', count($preserved) === 3);
         $db->transactional(function () use ($db, $demo, $preserved, $snapshot): void {
             foreach (
                 [

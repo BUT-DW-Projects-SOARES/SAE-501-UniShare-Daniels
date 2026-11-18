@@ -9,7 +9,13 @@ use Doctrine\DBAL\Exception\ConnectionLost;
 use App\Service\Admin\AdminSettings;
 use App\Service\Persistence\OrmStore;
 use Sabre\VObject\Component\VCalendar;
+use Sabre\VObject\DateTimeParser;
+use Sabre\VObject\InvalidDataException;
+use Sabre\VObject\Property\ICalendar\Period;
 use Sabre\VObject\Reader;
+use Sabre\VObject\Recur\MaxInstancesExceededException;
+use Sabre\VObject\Settings;
+use Sabre\VObject\TimeZoneUtil;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -254,13 +260,20 @@ final class CalendarImport
         }
 
         foreach ($calendar->select('VEVENT') as $event) {
+            if (strtoupper((string) ($event->{'RECURRENCE-ID'}['RANGE'] ?? '')) === 'THISANDFUTURE') {
+                throw new InvalidDataException('Unsupported recurrence range THISANDFUTURE');
+            }
             if (isset($event->DTSTART, $event->DURATION) && !isset($event->DTEND)) {
-                // L'expansion retire les fuseaux, mais P1D suit le jour civil du départ.
-                $event->{'X-UNISHARE-DURATION-TIMEZONE'} = $event->DTSTART
-                    ->getDateTime($timezone)
-                    ->getTimezone()
-                    ->getName();
+                $from = $event->DTSTART->getDateTime($timezone);
                 $duration = $event->DURATION->getDateInterval();
+                if (isset($event->{'RECURRENCE-ID'}) && $event->DTSTART->hasTime()) {
+                    // Sabre préfiltre les exceptions avec la durée du master si DTEND manque.
+                    $event->DTEND = $from->add($duration)->setTimezone($utc)->format('Ymd\THis\Z');
+                    unset($event->DURATION);
+                    continue;
+                }
+                // L'expansion retire les fuseaux, mais P1D suit le jour civil du départ.
+                $event->{'X-UNISHARE-DURATION-TIMEZONE'} = $from->getTimezone()->getName();
                 if (!$duration->invert && $duration->d > 0) {
                     // Sabre préfiltre les récurrences avec la durée réelle du premier cours.
                     $expansionStart = min($expansionStart, $start->sub($duration)->modify('-1 day'));
@@ -272,6 +285,7 @@ final class CalendarImport
             array_map(self::normalizeRoom(...), [...self::HAGUENAU_ROOM_ALIASES, ...$additionalRoomAliases]),
             static fn(string $alias): bool => $alias !== '',
         );
+        self::normalizeExplicitDates($calendar, $timezone, $utc);
         $rows = [];
         foreach ($calendar->expand($expansionStart, $end, $timezone)->select('VEVENT') as $event) {
             if (
@@ -316,6 +330,95 @@ final class CalendarImport
         }
 
         return array_values($rows);
+    }
+
+    private static function normalizeExplicitDates(VCalendar $calendar, DateTimeZone $timezone, DateTimeZone $utc): void
+    {
+        $masters = $overrides = [];
+        foreach ($calendar->select('VEVENT') as $event) {
+            $uid = (string) $event->UID;
+            if (isset($event->{'RECURRENCE-ID'})) {
+                $id = $event->{'RECURRENCE-ID'}->getDateTime($timezone)->getTimestamp();
+                $overrides[$uid][$id] = true;
+            } elseif (isset($event->DTSTART, $event->RDATE) && $event->DTSTART->hasTime()) {
+                $masters[] = $event;
+            }
+        }
+        foreach ($masters as $event) {
+            $masterStart = $event->DTSTART->getDateTime($timezone);
+            $seconds = isset($event->DTEND)
+                ? $event->DTEND->getDateTime($timezone)->getTimestamp() - $masterStart->getTimestamp()
+                : 0;
+            $duration = isset($event->DTEND) ? null : $event->DURATION?->getDateInterval();
+            $excluded = $overrides[(string) $event->UID] ?? [];
+            foreach ($event->select('EXDATE') as $exception) {
+                foreach ($exception->getDateTimes($timezone) as $date) {
+                    $excluded[$date->getTimestamp()] = true;
+                }
+            }
+
+            $instances = [];
+            foreach ($event->select('RDATE') as $explicit) {
+                if ($explicit instanceof Period) {
+                    $zone = isset($explicit['TZID'])
+                        ? TimeZoneUtil::getTimeZone((string) $explicit['TZID'], $calendar)
+                        : $timezone;
+                    foreach ($explicit->getParts() as $part) {
+                        [$from, $until] = self::readPeriod($part, $zone);
+                        $instances[$from->getTimestamp()] = [$from, $until];
+                    }
+                    continue;
+                }
+                foreach ($explicit->getDateTimes($timezone) as $from) {
+                    $until =
+                        $duration === null
+                            ? $from->setTimestamp($from->getTimestamp() + $seconds)
+                            : $from->setTimezone($masterStart->getTimezone())->add($duration);
+                    $instances[$from->getTimestamp()] ??= [$from, $until];
+                }
+            }
+
+            // Sabre privilégie RDATE. Les exceptions explicites complètent la règle avec leur propre durée.
+            unset($event->RDATE);
+            $event->RRULE ??= 'FREQ=DAILY;COUNT=1';
+            $instances = array_diff_key($instances, $excluded);
+            if (Settings::$maxRecurrences !== -1 && count($instances) > Settings::$maxRecurrences) {
+                throw new MaxInstancesExceededException(
+                    'Recurring events are only allowed to generate ' . Settings::$maxRecurrences,
+                );
+            }
+            foreach ($instances as [$from, $until]) {
+                $start = $from->setTimezone($utc)->format('Ymd\THis\Z');
+                $calendar->add(
+                    'VEVENT',
+                    [
+                        'UID' => (string) $event->UID,
+                        'RECURRENCE-ID' => $start,
+                        'DTSTART' => $start,
+                        'DTEND' => $until->setTimezone($utc)->format('Ymd\THis\Z'),
+                        'LOCATION' => (string) $event->LOCATION,
+                        'STATUS' => (string) $event->STATUS,
+                    ],
+                    false,
+                );
+            }
+        }
+    }
+
+    /** @return array{DateTimeImmutable, DateTimeImmutable} */
+    private static function readPeriod(string $period, DateTimeZone $zone): array
+    {
+        $parts = explode('/', $period, 2);
+        if (count($parts) !== 2) {
+            throw new InvalidDataException('Malformed RDATE period');
+        }
+        [$start, $end] = $parts;
+        $from = DateTimeParser::parseDateTime($start, $zone);
+        $until = preg_match('/^[+-]?P/', $end)
+            ? $from->add(DateTimeParser::parseDuration($end))
+            : DateTimeParser::parseDateTime($end, $zone);
+
+        return [$from, $until];
     }
 
     private function sourceUrl(string $url): string

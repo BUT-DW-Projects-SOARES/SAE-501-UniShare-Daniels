@@ -1439,6 +1439,41 @@ final class TokenLifecycleTest extends TestCase
         self::assertCount(3, $this->messages);
     }
 
+    public function testPasswordRecoveryRevokesBothStatesOfEmailChangeLinks(): void
+    {
+        $email = $this->emails[] = bin2hex(random_bytes(8)) . '@example.invalid';
+        $user = $this->orm->insert('utilisateur', [
+            'email' => $email,
+            'prenom' => 'Camille',
+            'nom' => 'Test',
+            'role' => 'ROLE_ENSEIGNANT',
+            'mot_de_passe_hash' => 'fixture',
+            'cree_le' => '2020-01-01 00:00:00',
+            'email_verifie_le' => '2020-01-01 00:00:00',
+            'approuve_le' => '2020-01-01 00:00:00',
+        ]);
+        $db = $this->orm->connection();
+        $tables = ['changement_email', 'changement_email_envoi'];
+        foreach ($tables as $table) {
+            $db->insert($table, [
+                'utilisateur_id' => $user->getId(),
+                'nouvelle_adresse' => $table . '@example.invalid',
+                'jeton_hash' => bin2hex(random_bytes(32)),
+                'expire_le' => $db->fetchOne('SELECT UTC_TIMESTAMP() + INTERVAL 1 HOUR'),
+            ]);
+        }
+
+        self::assertTrue($this->reset->requestForEmail($email));
+        self::assertTrue($this->reset->reset($this->token('reset-mot-de-passe'), 'new-password-after-recovery'));
+        foreach ($tables as $table) {
+            self::assertSame(
+                0,
+                (int) $db->fetchOne('SELECT COUNT(*) FROM ' . $table . ' WHERE utilisateur_id = ?', [$user->getId()]),
+                $table,
+            );
+        }
+    }
+
     public function testResendIsCommittedAndDoesNotBlockVerificationOrCompetingRequestsDuringSmtp(): void
     {
         $email = $this->emails[] = bin2hex(random_bytes(8)) . '@example.invalid';

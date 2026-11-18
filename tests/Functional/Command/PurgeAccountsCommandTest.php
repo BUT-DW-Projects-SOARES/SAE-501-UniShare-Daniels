@@ -10,6 +10,62 @@ use Symfony\Component\Console\Tester\CommandTester;
 
 final class PurgeAccountsCommandTest extends TestCase
 {
+    public function testPurgeRemovesExpiredEmailChangeRequestsFromVerifiedAccounts(): void
+    {
+        $kernel = new Kernel('test', false);
+        $kernel->boot();
+        $orm = new OrmStore($kernel->getContainer()->get('doctrine'));
+        $db = $orm->connection();
+        self::assertStringEndsWith('_test', $db->fetchOne('SELECT DATABASE()'));
+        $db->beginTransaction();
+        try {
+            $requests = [];
+            foreach (['2020-01-01 00:00:00', '2099-01-01 00:00:00'] as $expiration) {
+                $user = $orm->insert('utilisateur', [
+                    'email' => bin2hex(random_bytes(8)) . '@example.invalid',
+                    'prenom' => 'Camille',
+                    'nom' => 'Purge',
+                    'mot_de_passe_hash' => 'fixture',
+                    'role' => 'ROLE_ENSEIGNANT',
+                    'cree_le' => '2020-01-01 00:00:00',
+                    'email_verifie_le' => '2020-01-01 00:00:00',
+                    'approuve_le' => '2020-01-01 00:00:00',
+                ]);
+                foreach (['changement_email', 'changement_email_envoi'] as $table) {
+                    $hash = bin2hex(random_bytes(32));
+                    $db->insert($table, [
+                        'utilisateur_id' => $user->getId(),
+                        'nouvelle_adresse' => 'next@example.invalid',
+                        'jeton_hash' => $hash,
+                        'expire_le' => $expiration,
+                    ]);
+                    $requests[] = [$table, $hash, $expiration];
+                }
+            }
+            $command = new CommandTester(new PurgeAccountsCommand($orm));
+            self::assertSame(0, $command->execute(['--dry-run' => true]));
+            foreach ($requests as [$table, $hash, $expiration]) {
+                self::assertSame(
+                    $expiration,
+                    $db->fetchOne('SELECT expire_le FROM ' . $table . ' WHERE jeton_hash = ?', [$hash]),
+                );
+            }
+
+            self::assertSame(0, $command->execute([]));
+            foreach ($requests as [$table, $hash, $expiration]) {
+                self::assertSame(
+                    $expiration === '2020-01-01 00:00:00' ? false : $expiration,
+                    $db->fetchOne('SELECT expire_le FROM ' . $table . ' WHERE jeton_hash = ?', [$hash]),
+                );
+            }
+        } finally {
+            if ($db->isTransactionActive()) {
+                $db->rollBack();
+            }
+            $kernel->shutdown();
+        }
+    }
+
     public function testPurgeAndSimulationShareTheConservativeSelection(): void
     {
         $kernel = new Kernel('test', false);

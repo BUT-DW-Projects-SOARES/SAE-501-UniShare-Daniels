@@ -6,9 +6,200 @@ use App\Service\Ade\CalendarImport;
 use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\TestCase;
+use Sabre\VObject\InvalidDataException;
 
 final class CalendarImportTest extends TestCase
 {
+    public function testExplicitDatesCompleteTheRecurrenceRuleWithoutDuplicatingOrRestoringExceptions(): void
+    {
+        $calendar = <<<'ICS'
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        PRODID:-//UniShare//FR
+        BEGIN:VTIMEZONE
+        TZID:UniShare-Haguenau
+        X-LIC-LOCATION:Europe/Paris
+        BEGIN:STANDARD
+        DTSTART:19961027T030000
+        TZOFFSETFROM:+0200
+        TZOFFSETTO:+0100
+        RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU
+        END:STANDARD
+        BEGIN:DAYLIGHT
+        DTSTART:19960331T020000
+        TZOFFSETFROM:+0100
+        TZOFFSETTO:+0200
+        RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU
+        END:DAYLIGHT
+        END:VTIMEZONE
+        BEGIN:VEVENT
+        UID:combined
+        DTSTAMP:20261001T090000Z
+        DTSTART;TZID=UniShare-Haguenau:20261019T090000
+        DTEND;TZID=UniShare-Haguenau:20261019T100000
+        RRULE:FREQ=WEEKLY;COUNT=5
+        RDATE;TZID=UniShare-Haguenau:20261026T090000,20261027T090000,20261028T090000,20261103T090000
+        EXDATE;TZID=UniShare-Haguenau:20261027T090000,20261109T090000
+        LOCATION:IUT de Haguenau
+        END:VEVENT
+        BEGIN:VEVENT
+        UID:combined
+        DTSTAMP:20261001T090000Z
+        RECURRENCE-ID;TZID=UniShare-Haguenau:20261103T090000
+        DTSTART;TZID=UniShare-Haguenau:20261104T113000
+        DTEND;TZID=UniShare-Haguenau:20261104T123000
+        LOCATION:IUT de Haguenau
+        END:VEVENT
+        END:VCALENDAR
+        ICS;
+
+        $start = new DateTimeImmutable('2026-10-19T00:00:00+02:00');
+        $end = new DateTimeImmutable('2026-11-17T00:00:00+01:00');
+        $rows = CalendarImport::parse($calendar, $start, $end);
+        $times = array_column($rows, 'debut_utc');
+        sort($times);
+        self::assertSame(
+            [
+                '2026-10-19 07:00:00',
+                '2026-10-26 08:00:00',
+                '2026-10-28 08:00:00',
+                '2026-11-02 08:00:00',
+                '2026-11-04 10:30:00',
+                '2026-11-16 08:00:00',
+            ],
+            $times,
+        );
+
+        $explicitOnly = preg_replace('/^RRULE:FREQ=WEEKLY;COUNT=5\R/m', '', $calendar);
+        $times = array_column(CalendarImport::parse($explicitOnly, $start, $end), 'debut_utc');
+        sort($times);
+        self::assertSame(
+            ['2026-10-19 07:00:00', '2026-10-26 08:00:00', '2026-10-28 08:00:00', '2026-11-04 10:30:00'],
+            $times,
+        );
+    }
+
+    public function testExplicitDatesUseTheirOwnTimezonesAndPeriodDurations(): void
+    {
+        $calendar = <<<'ICS'
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        PRODID:-//UniShare//FR
+        BEGIN:VEVENT
+        UID:explicit
+        DTSTAMP:20261001T090000Z
+        DTSTART;TZID=Europe/Paris:20261102T090000
+        DTEND;TZID=Europe/Paris:20261102T100000
+        RRULE:FREQ=WEEKLY;COUNT=2
+        RDATE;TZID=Europe/Paris:20261207T100000,20261104T100000,20261106T110000
+        RDATE;TZID=America/New_York:20261105T100000
+        RDATE;VALUE=PERIOD:20261106T100000Z/20261106T120000Z,20261107T100000Z/PT2H30M
+        RDATE;VALUE=PERIOD:20261109T080000Z/PT3H,20261110T100000Z/PT2H,20261111T100000Z/PT4H
+        EXDATE:20261110T100000Z
+        LOCATION:IUT de Haguenau
+        END:VEVENT
+        BEGIN:VEVENT
+        UID:explicit
+        DTSTAMP:20261001T090000Z
+        RECURRENCE-ID:20261111T100000Z
+        DTSTART:20261112T100000Z
+        DTEND:20261112T110000Z
+        LOCATION:IUT de Haguenau
+        END:VEVENT
+        END:VCALENDAR
+        ICS;
+
+        $rows = CalendarImport::parse(
+            $calendar,
+            new DateTimeImmutable('2026-11-01T00:00:00+01:00'),
+            new DateTimeImmutable('2026-12-01T00:00:00+01:00'),
+        );
+        $times = array_column($rows, 'fin_utc', 'debut_utc');
+        self::assertCount(count($times), $rows);
+        self::assertSame(
+            [
+                '2026-11-02 08:00:00' => '2026-11-02 09:00:00',
+                '2026-11-04 09:00:00' => '2026-11-04 10:00:00',
+                '2026-11-05 15:00:00' => '2026-11-05 16:00:00',
+                '2026-11-06 10:00:00' => '2026-11-06 12:00:00',
+                '2026-11-07 10:00:00' => '2026-11-07 12:30:00',
+                '2026-11-09 08:00:00' => '2026-11-09 11:00:00',
+                '2026-11-12 10:00:00' => '2026-11-12 11:00:00',
+            ],
+            $times,
+        );
+    }
+
+    public function testRescheduledCourseUsesItsOwnDurationToOverlapTheStartOfTheWindow(): void
+    {
+        $calendar = <<<'ICS'
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        PRODID:-//UniShare//FR
+        BEGIN:VEVENT
+        UID:rescheduled
+        DTSTAMP:20261001T090000Z
+        DTSTART;TZID=Europe/Paris:20261102T090000
+        DTEND;TZID=Europe/Paris:20261102T100000
+        RRULE:FREQ=WEEKLY;COUNT=2
+        LOCATION:IUT de Haguenau
+        END:VEVENT
+        BEGIN:VEVENT
+        UID:rescheduled
+        DTSTAMP:20261001T090000Z
+        RECURRENCE-ID;TZID=Europe/Paris:20261102T090000
+        DTSTART;TZID=Europe/Paris:20261031T230000
+        DURATION:PT3H
+        LOCATION:IUT de Haguenau
+        END:VEVENT
+        END:VCALENDAR
+        ICS;
+
+        $rows = CalendarImport::parse(
+            $calendar,
+            new DateTimeImmutable('2026-11-01T00:30:00+01:00'),
+            new DateTimeImmutable('2026-11-03T00:00:00+01:00'),
+        );
+
+        self::assertSame(['2026-11-01'], array_column($rows, 'date_locale'));
+        self::assertSame(['2026-10-31 23:30:00'], array_column($rows, 'debut_utc'));
+        self::assertSame(['2026-11-01 01:00:00'], array_column($rows, 'fin_utc'));
+    }
+
+    public function testUnsupportedRecurrenceRangeFailsInsteadOfKeepingOutdatedOccurrences(): void
+    {
+        $calendar = <<<'ICS'
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        PRODID:-//UniShare//FR
+        BEGIN:VEVENT
+        UID:range
+        DTSTAMP:20261101T090000Z
+        DTSTART:20261102T090000Z
+        DTEND:20261102T100000Z
+        RRULE:FREQ=WEEKLY;COUNT=4
+        LOCATION:IUT Haguenau
+        END:VEVENT
+        BEGIN:VEVENT
+        UID:range
+        DTSTAMP:20261101T090000Z
+        RECURRENCE-ID;RANGE=THISANDFUTURE:20261109T090000Z
+        DTSTART:20261109T110000Z
+        DTEND:20261109T120000Z
+        LOCATION:IUT Haguenau
+        END:VEVENT
+        END:VCALENDAR
+        ICS;
+
+        $this->expectException(InvalidDataException::class);
+        $this->expectExceptionMessage('Unsupported recurrence range THISANDFUTURE');
+        CalendarImport::parse(
+            $calendar,
+            new DateTimeImmutable('2026-11-01T00:00:00Z'),
+            new DateTimeImmutable('2026-12-01T00:00:00Z'),
+        );
+    }
+
     public function testTruncatedExportIsDifferentFromACompleteEmptyCalendar(): void
     {
         $start = new DateTimeImmutable('2026-11-01T00:00:00+01:00');
