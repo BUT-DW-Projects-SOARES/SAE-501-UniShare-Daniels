@@ -137,9 +137,13 @@ final class AccountTokenFinalization
             $sent = $token['envoye'];
             if ($sent === null) {
                 // Le cron peut confirmer le résultat puis retirer le reçu après le snapshot.
-                $job = $db->fetchAssociative('SELECT envoye FROM jeton_finalisation WHERE jeton_id = ? FOR UPDATE', [
-                    $token['jeton_id'],
-                ]);
+                $job = $this->withShortLockTimeout(
+                    $db,
+                    static fn(): array|false => $db->fetchAssociative(
+                        'SELECT envoye FROM jeton_finalisation WHERE jeton_id = ? FOR UPDATE',
+                        [$token['jeton_id']],
+                    ),
+                );
                 if ($job === false) {
                     return true;
                 }

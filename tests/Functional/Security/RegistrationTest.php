@@ -12,6 +12,24 @@ final class RegistrationTest extends WebTestCase
     private Connection $connection;
     private string $email;
 
+    public function testRegistrationLinksToTheOpenAdeGuide(): void
+    {
+        $client = self::createClient();
+        $page = $client->request('GET', '/inscription');
+        self::assertResponseIsSuccessful();
+        $link = $page->filter('.registration-ade-heading a');
+        self::assertCount(1, $link);
+        self::assertSame('_blank', $link->attr('target'));
+        self::assertSame('/aide?rubrique=ade#guide-ade', $link->attr('href'));
+        $client->click($link->link());
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('#guide-ade[open]', 'resources=');
+
+        $client->request('GET', '/aide');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('#guide-ade:not([open])');
+    }
+
     public function testAnEnrolleeConfirmsTheirAddressBeforeTheAdminCanApprove(): void
     {
         $client = self::createClient();

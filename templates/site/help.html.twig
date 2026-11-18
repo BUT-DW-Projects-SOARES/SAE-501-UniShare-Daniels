@@ -14,7 +14,12 @@
                     Haguenau.
                 </p>
             </details>
-            <details>
+            <details
+                id="guide-ade"
+                {% if app.request.query.all.rubrique|default('') == 'ade' %}
+                    open
+                {% endif %}
+            >
                 <summary>Comment trouver son numéro ADE et ajouter son planning ?</summary>
                 <ol>
                     <li>

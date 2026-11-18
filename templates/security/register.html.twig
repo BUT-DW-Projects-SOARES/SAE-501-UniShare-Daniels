@@ -51,7 +51,17 @@
                     maxlength="180"
                     required
                 >
-                <label for="registration-ade">Identifiant ADE</label>
+                <div class="registration-ade-heading">
+                    <label for="registration-ade">Identifiant ADE</label>
+                    <a
+                        class="link-button outline"
+                        href="{{ path('unishare_help', { rubrique: 'ade', _fragment: 'guide-ade' }) }}"
+                        target="_blank"
+                        rel="noopener"
+                        aria-label="Trouver mon numéro ADE (nouvel onglet)"
+                        >Trouver mon numéro ADE</a
+                    >
+                </div>
                 <input id="registration-ade" name="ade_identifier" value="{{ adeIdentifier }}" maxlength="100" required>
                 <label for="registration-password">Mot de passe</label>
                 <input
