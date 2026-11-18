@@ -35,6 +35,15 @@ final class PurgeAccountsCommand extends Command
                 'DELETE c FROM changement_email c JOIN utilisateur u ON u.id = c.utilisateur_id
                  WHERE c.expire_le <= UTC_TIMESTAMP() AND u.email_verifie_le IS NOT NULL',
             );
+            // Une tâche de finalisation conserve son jeton jusqu'au passage du worker.
+            $this->orm->transactionalWithRetry(
+                static fn(Connection $db): int|string => $db->executeStatement(
+                    "DELETE j FROM jeton_compte j JOIN utilisateur u ON u.id = j.utilisateur_id
+                 LEFT JOIN jeton_finalisation f ON f.jeton_id = j.id
+                 WHERE j.type = 'reinitialisation' AND j.expire_le <= UTC_TIMESTAMP()
+                   AND u.email_verifie_le IS NOT NULL AND f.jeton_id IS NULL",
+                ),
+            );
         }
         $candidates = $db->fetchFirstColumn(
             "SELECT id FROM utilisateur WHERE email_verifie_le IS NULL AND approuve_le IS NULL

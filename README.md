@@ -263,6 +263,8 @@ Pour un changement d’adresse, l’empreinte et la nouvelle adresse sont enregi
 
 Simulation locale sur la base de test : `php bin/console app:purge-comptes-non-valides --env=test --dry-run`. La même sélection est utilisée pour la suppression sans `--dry-run` : compte enseignant non vérifié, non approuvé, non suspendu, non anonymisé, avec au moins un jeton de validation et tous les jetons de validation expirés. Les jetons remplacés n’empêchent pas la purge après expiration. Les comptes démo, sans jeton, avec un jeton récent ou de réinitialisation, et toute relation métier (calendrier, trajet, réservation, notification comme destinataire ou acteur, changement d’adresse) sont conservés. Les comptes puis leurs jetons sont verrouillés et recontrôlés avant suppression.
 
+La tâche retire aussi les empreintes de réinitialisation expirées des comptes déjà vérifiés lorsque leur finalisation est terminée. En simulation, cette opération ne modifie pas la base.
+
 Le déploiement installe six tâches via `deploy/install-cron.sh` avec le même exécutable PHP. Le script utilise le verrou de publication, conserve les autres tâches de l’utilisateur et sauvegarde le crontab précédent dans `var/`. Un échec de lecture du crontab bloque l’installation. Les outils externes qui modifient la même crontab, dont Plesk, doivent intervenir en dehors des publications et installations de tâches. `bash tests/Shell/install-cron.sh` vérifie le verrou, la conservation, l’idempotence et le refus d’accès avec un crontab factice.
 
 | Tâche | Fréquence | Journal privé |
