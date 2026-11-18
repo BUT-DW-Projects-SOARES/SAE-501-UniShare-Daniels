@@ -182,9 +182,14 @@ final class AdminSettingsTest extends TestCase
                 'mail_port' => $values['mail_port'],
                 'mail_user' => 'user',
             ]);
-            $effective = \Symfony\Component\Mailer\Transport\Dsn::fromString($settings->mailerDsn());
-            self::assertSame('smtps', $effective->getScheme());
-            self::assertSame((int) (parse_url($dsn, PHP_URL_PORT) ?: 465), $effective->getPort());
+            self::assertSame($dsn, $settings->mailerDsn());
+            self::assertNull($settings->mailOverrideDsn());
+            $effective = (new \App\Service\Notification\UniShareSmtpTransportFactory())->create(
+                \Symfony\Component\Mailer\Transport\Dsn::fromString($settings->mailerDsn()),
+            );
+            self::assertInstanceOf(\App\Service\Notification\UniShareSmtpTransport::class, $effective);
+            self::assertTrue($effective->getStream()->isTLS());
+            self::assertSame((int) (parse_url($dsn, PHP_URL_PORT) ?: 465), $effective->getStream()->getPort());
             $this->database->delete('parametre', ['cle' => 'mail_host']);
             $this->database->delete('parametre', ['cle' => 'mail_port']);
         }

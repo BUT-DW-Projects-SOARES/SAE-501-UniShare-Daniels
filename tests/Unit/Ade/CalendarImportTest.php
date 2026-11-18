@@ -268,6 +268,7 @@ final class CalendarImportTest extends TestCase
         yield 'rule until' => [$validTimes . "RRULE:FREQ=DAILY;UNTIL=20261131T080000Z\r\n"];
         yield 'exclusion' => [$validTimes . "EXDATE:20261120T080000Z,20261131T080000Z\r\n"];
         yield 'explicit start' => [$validTimes . "RDATE:20261131T080000Z\r\n"];
+        yield 'date-only recurrence of timed course' => [$validTimes . "RDATE;VALUE=DATE:20261120\r\n"];
         yield 'period start' => [$validTimes . "RDATE;VALUE=PERIOD:20261131T080000Z/PT1H\r\n"];
         yield 'period end' => [$validTimes . "RDATE;VALUE=PERIOD:20261120T080000Z/20261131T090000Z\r\n"];
         yield 'reversed end' => [$validStart . "DTEND:20261119T070000Z\r\n"];
@@ -279,6 +280,47 @@ final class CalendarImportTest extends TestCase
         yield 'negative duration' => [$validStart . "DURATION:-PT1H\r\n"];
         yield 'all-day duration in hours' => ["DTSTART;VALUE=DATE:20261119\r\nDURATION:PT24H\r\n"];
         yield 'reversed period' => [$validTimes . "RDATE;VALUE=PERIOD:20261120T080000Z/20261120T070000Z\r\n"];
+    }
+
+    public function testExclusionRemovesTheOnlyOccurrenceOfACourse(): void
+    {
+        $calendar = <<<'ICS'
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        PRODID:-//UniShare//FR
+        BEGIN:VEVENT
+        UID:excluded
+        DTSTART:20261119T080000Z
+        DTEND:20261119T090000Z
+        EXDATE;TZID=Europe/Paris:20261119T090000
+        LOCATION:Haguenau
+        END:VEVENT
+        END:VCALENDAR
+        ICS;
+        self::assertSame(
+            [],
+            CalendarImport::parse(
+                $calendar,
+                new DateTimeImmutable('2026-11-19T00:00:00+01:00'),
+                new DateTimeImmutable('2026-11-20T00:00:00+01:00'),
+            ),
+        );
+    }
+
+    public function testDuplicateMastersWithTheSameUidAreRejected(): void
+    {
+        $calendar = "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//UniShare//FR\n";
+        foreach (['20261119', '20261120'] as $date) {
+            $calendar .=
+                "BEGIN:VEVENT\nUID:duplicated-master\nDTSTART:${date}T080000Z\nDTEND:${date}T090000Z\n" .
+                "RRULE:FREQ=DAILY;COUNT=2\nLOCATION:Haguenau\nEND:VEVENT\n";
+        }
+        $this->expectException(InvalidDataException::class);
+        CalendarImport::parse(
+            $calendar . "END:VCALENDAR\n",
+            new DateTimeImmutable('2026-11-19T00:00:00+01:00'),
+            new DateTimeImmutable('2026-11-20T00:00:00+01:00'),
+        );
     }
 
     public function testDefinedButUnresolvableTimezoneDoesNotUseTheRuntimeTimezone(): void

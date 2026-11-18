@@ -2,6 +2,7 @@
 
 namespace App\Service\Admin;
 
+use App\Service\Covoiturage\RideService;
 use App\Service\Notification\NotificationService;
 use Doctrine\DBAL\Connection;
 use App\Service\Persistence\OrmStore;
@@ -13,8 +14,11 @@ final class AdminUserService
     private const PAGE_SIZE = 50;
     private readonly Connection $connection;
 
-    public function __construct(private readonly OrmStore $orm, private readonly NotificationService $notifications)
-    {
+    public function __construct(
+        private readonly OrmStore $orm,
+        private readonly NotificationService $notifications,
+        private readonly RideService $rides,
+    ) {
         $this->connection = $orm->connection();
     }
 
@@ -200,18 +204,21 @@ final class AdminUserService
 
     private function cancelFutureActivities(int $userId, string $reason = 'suppression'): void
     {
-        $now = (new \DateTimeImmutable('now', new \DateTimeZone('Europe/Paris')))->format('Y-m-d H:i:s');
+        $now = $this->rides->now();
         $trips = $this->connection->fetchAllAssociative(
             "SELECT t.id, t.conducteur_id, t.date_locale, t.sens, t.heure_depart
              FROM trajet t
-             WHERE t.statut = 'ouvert' AND CONCAT(t.date_locale, ' ', t.heure_depart) >= ?
+             WHERE t.statut = 'ouvert' AND t.date_locale >= ?
                AND (t.conducteur_id = ? OR EXISTS (
                  SELECT 1 FROM reservation r WHERE r.trajet_id = t.id AND r.passager_id = ? AND r.statut = 'active'
                ))
              ORDER BY t.id FOR UPDATE",
-            [$now, $userId, $userId],
+            [$now->format('Y-m-d'), $userId, $userId],
         );
         foreach ($trips as $trip) {
+            if (!$this->rides->isUpcoming($trip['date_locale'], $trip['heure_depart'], $now)) {
+                continue;
+            }
             if ((int) $trip['conducteur_id'] === $userId) {
                 $recipients = array_map(
                     'intval',

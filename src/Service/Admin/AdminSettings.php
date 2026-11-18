@@ -64,7 +64,7 @@ final class AdminSettings
         $relay = $this->smtpRelay($smtp, $default);
         $defaults = self::DEFAULTS + [
             'mail_from' => $this->defaultSender,
-            'mail_host' => $default['host'],
+            'mail_host' => '',
             'mail_port' => (string) $default['port'],
             'mail_user' => $default['user'],
         ];
