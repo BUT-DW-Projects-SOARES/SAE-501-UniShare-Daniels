@@ -180,6 +180,7 @@
 {% endblock %}
 {% block dialogs %}
     {% if day.proposalDirections %}
+        {% set returnOnly = 'aller' not in day.proposalDirections %}
         <dialog id="dialog" aria-labelledby="dialog-title">
             <form id="form" action="{{ path('unishare_trip_propose') }}" method="post">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_propose') }}">
@@ -199,13 +200,24 @@
                         {% endif %}
                     </select></label
                 >
-                <label
-                    ><span id="departure-label">Heure de départ</span
-                    ><input name="departure" type="time" value="{{ defaultDeparture }}" required
-                ></label>
-                <label id="return-time-field" hidden
-                    >Heure de départ du retour<input name="return_time" type="time" value="{{ defaultReturn }}" disabled
-                ></label>
+                <label id="departure-time-field" {{ returnOnly ? 'hidden' }}>
+                    <span id="departure-label">Heure de départ</span>
+                    <input
+                        name="departure"
+                        type="time"
+                        value="{{ defaultDeparture }}"
+                        {{ returnOnly ? 'disabled' : 'required' }}
+                    >
+                </label>
+                <label id="return-time-field" {{ returnOnly ? '' : 'hidden' }}>
+                    Heure de départ du retour
+                    <input
+                        name="{{ returnOnly ? 'departure' : 'return_time' }}"
+                        type="time"
+                        value="{{ defaultReturn }}"
+                        {{ returnOnly ? 'required' : 'disabled' }}
+                    >
+                </label>
                 <p>Chaque sens se réserve et s’annule séparément.</p>
                 <label
                     >Places disponibles<input name="capacity" type="number" min="1" max="8" value="2" required

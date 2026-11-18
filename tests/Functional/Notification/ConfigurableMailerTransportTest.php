@@ -29,7 +29,7 @@ final class ConfigurableMailerTransportTest extends TestCase
         try {
             $factory = $kernel->getContainer()->get('test.service_container')->get('mailer.transport_factory');
             $smtp = $factory->fromString('smtp://fixture:secret@smtp.example.invalid:587?require_tls=true');
-            $smtps = $factory->fromString('smtps://smtp.example.invalid');
+            $smtps = $factory->fromString('smtps://0:0@smtp.example.invalid');
 
             self::assertInstanceOf(UniShareSmtpTransport::class, $smtp);
             self::assertInstanceOf(UniShareSmtpTransport::class, $smtps);
@@ -39,6 +39,8 @@ final class ConfigurableMailerTransportTest extends TestCase
             self::assertSame('fixture', $smtp->getUsername());
             self::assertSame(587, $smtp->getStream()->getPort());
             self::assertTrue($smtps->getStream()->isTLS());
+            self::assertSame('0', $smtps->getUsername());
+            self::assertSame('0', $smtps->getPassword());
             self::assertSame(465, $smtps->getStream()->getPort());
         } finally {
             $kernel->shutdown();
@@ -79,7 +81,7 @@ final class ConfigurableMailerTransportTest extends TestCase
                 new Transport([$factory, new \Symfony\Component\Mailer\Transport\NullTransportFactory($dispatcher)]),
             );
             $settings = $container->get(AdminSettings::class);
-            $settings->save(['mail_host' => 'first.example.invalid', 'mail_user' => 'fixture']);
+            $settings->save(['mail_host' => 'first.example.invalid', 'mail_user' => '']);
             $mailer = $container->get(UniShareMailer::class);
             self::assertTrue($mailer->send('recipient@example.invalid', 'First', 'Test'));
             self::assertTrue($mailer->send('recipient@example.invalid', 'Reused', 'Test'));
@@ -149,7 +151,7 @@ final class ConfigurableMailerTransportTest extends TestCase
                 ->subject('Fixture')
                 ->text('Test');
             $transport->send($email);
-            $settings->save(['mail_host' => 'next.example.invalid']);
+            $settings->save(['mail_host' => 'next.example.invalid', 'mail_password' => 'next-fixture-password']);
             self::assertNotSame($first, $transport->effectiveTransport());
             $transport->send($email);
             self::assertSame(

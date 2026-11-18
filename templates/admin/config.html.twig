@@ -160,7 +160,7 @@
                     >
                     <p id="smtp-password-help">
                         {{ settings.smtp_configured ? 'Un mot de passe est configuré.' : 'Aucun mot de passe enregistré.' }}
-                        Laissez vide pour conserver le secret actuel.
+                        Laissez vide pour conserver le secret du même serveur, port et identifiant.
                     </p>
                     <label for="mail-greeting">Accueil des e-mails</label>
                     <input id="mail-greeting" name="mail_accueil" value="{{ settings.mail_accueil }}" maxlength="255">

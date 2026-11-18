@@ -21,8 +21,8 @@ final class Version20261117220000 extends AbstractMigration
 
     public function up(Schema $schema): void
     {
-        $this->addSql('ALTER TABLE trajet ADD groupe_aller_retour VARCHAR(32) DEFAULT NULL');
-        $this->addSql('CREATE INDEX ix_trajet_groupe_aller_retour ON trajet (groupe_aller_retour)');
+        $this->addSql('ALTER TABLE trajet ADD COLUMN IF NOT EXISTS groupe_aller_retour VARCHAR(32) DEFAULT NULL');
+        $this->addSql('CREATE INDEX IF NOT EXISTS ix_trajet_groupe_aller_retour ON trajet (groupe_aller_retour)');
     }
 
     public function down(Schema $schema): void

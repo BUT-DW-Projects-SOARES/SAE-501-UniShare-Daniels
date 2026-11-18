@@ -19,7 +19,7 @@ UniShare reprend la logique métier, l’organisation des dossiers, les commande
 
 Le calendrier et Mes trajets lisent les données MariaDB. Les propositions et réservations sont contrôlées côté serveur. Un verrou sur le trajet protège la dernière place disponible, et chaque sens se réserve séparément. Les événements importants génèrent une notification et un e-mail si le compte a activé ce canal.
 
-L’import iCal ADE conserve chaque bloc de cours et regroupe la présence par date Europe/Paris. Il combine les règles de récurrence et les dates explicites, avec leurs exclusions, leurs fuseaux et les durées propres aux occurrences. Une modification `THISANDFUTURE` non interprétable déclenche une erreur de lecture et conserve les derniers créneaux valides. Il reconnaît le nom Haguenau et les codes courts de salles déjà identifiés dans les exports ADE. Les lieux vides ou inconnus ne permettent pas de déduire une présence sur site. Dans Administration → Configuration → Salles ADE à Haguenau, ajoutez les codes de salles exacts validés dans ADE. Ils seront pris en compte dès la prochaine synchronisation. La fenêtre importée couvre le mois précédent et les six mois suivants.
+L’import iCal ADE conserve chaque bloc de cours et regroupe la présence par date Europe/Paris. Il combine les règles de récurrence et les dates explicites, avec leurs exclusions, leurs fuseaux et les durées propres aux occurrences. Un export invalide ou une modification `THISANDFUTURE` non interprétable déclenche une erreur de lecture et conserve les derniers créneaux valides. Un calendrier valide sans cours remplace les anciens créneaux. L’import reconnaît le nom Haguenau et les codes courts de salles déjà identifiés dans les exports ADE. Les lieux vides ou inconnus ne permettent pas de déduire une présence sur site. Dans Administration → Configuration → Salles ADE à Haguenau, ajoutez les codes de salles exacts validés dans ADE. Ils seront pris en compte dès la prochaine synchronisation. La fenêtre importée couvre le mois précédent et les six mois suivants.
 
 ### Technologies
 
@@ -142,7 +142,7 @@ Dans Utilisateurs, « Consulter le planning » permet aux administrateurs de vé
 
 La couleur d’apparence s’applique à l’application et aux e-mails, y compris les cases à cocher, les avatars avec initiales et les états de navigation. Réinitialiser restaure le bleu Unistra et le logo par défaut. Le thème clair ou sombre reste un choix individuel.
 
-Le compte Admin ouvre la section **Admin**. Les rubriques Général, Sécurité, Courriels, Apparence et ADE reprennent les réglages du projet de référence. Les mots de passe SMTP sont chiffrés et restent vides à l’affichage. Les trois comptes accèdent à leur historique via la cloche. Sur mobile, la cloche apparaît dans la barre et le menu.
+Le compte Admin ouvre la section **Admin**. Les rubriques Général, Sécurité, Courriels, Apparence et ADE reprennent les réglages du projet de référence. Les mots de passe SMTP sont chiffrés et restent vides à l’affichage. Pour modifier l’hôte, le port ou l’identifiant d’un relais authentifié, renseignez le mot de passe du relais de destination. Les trois comptes accèdent à leur historique via la cloche. Sur mobile, la cloche apparaît dans la barre et le menu.
 
 ## Synchronisation automatique ADE
 
@@ -186,7 +186,7 @@ Le déploiement se lance après les tests sur la branche par défaut du dépôt 
 
 Le [modèle de données](docs/sql/README.md) décrit le MCD, le schéma SQL et les migrations.
 
-Les essais réels de production sont facultatifs et distincts de PHPUnit. Le job séparé `production:qa` dépend du déploiement réussi. Il utilise les variables CI de l’environnement production, prend le verrou de publication sur Plesk et vérifie l’absence de restauration en attente ainsi que le SHA actif. Ils s’activent uniquement sur le Main avec les variables de pipeline `UNISHARE_PROD_QA=1`, `UNISHARE_PROD_QA_RESET=keep-demo`, `UNISHARE_PROD_QA_EMAIL` et `UNISHARE_PROD_QA_ADE_URL`. Le contrôle CLI vérifie la base cible, sauvegarde un instantané cohérent de la base en lecture seule dans `var/` hors du docroot, utilise des comptes temporaires et teste les formulaires HTTPS avec le SMTP réel. Après confirmation de la création du compte réservé au test, le nettoyage final vide les données métier, conserve les trois comptes démo et restaure les réglages sauvegardés. Un refus lors des vérifications préalables, notamment une adresse indisponible ou un relais SMTP en échec, laisse les données métier intactes et retire la sauvegarde de cet essai. Une fois les écritures QA commencées, la sauvegarde privée reste disponible pour une restauration manuelle. Les mots de passe et liens de confirmation ne sont pas affichés dans le journal CI. Un déploiement ordinaire ne lance pas ces essais.
+La recette HTTPS facultative `qa:isolated` dépend du déploiement réussi. Elle exige une installation séparée de même SHA sur Plesk, avec son propre hôte HTTPS, ses secrets, sa base suffixée par `_qa` et les trois comptes de démonstration. Le job utilise les identifiants SSH accessibles à l’environnement GitLab `qa`. Définir `UNISHARE_QA=1`, `UNISHARE_QA_RESET=keep-demo`, `UNISHARE_QA_APP_DIR` (chemin physique absolu du dossier `app-sae501-unishare-qa`), `UNISHARE_QA_PUBLIC_URL`, `UNISHARE_QA_DATABASE`, `UNISHARE_QA_EMAIL` et `UNISHARE_QA_ADE_URL`. L’installation QA utilise cette même URL dans `APP_PUBLIC_URL` et réserve le SMTP aux adresses de recette. Laisser les tâches planifiées désactivées sur cette installation. La recette déclenche elle-même le traitement de la file de courriels pour en vérifier le contenu et l’envoi. Le contrôle vérifie le répertoire, le SHA, l’hôte et la base avant les essais. Le nettoyage vide les données métier de la base QA, garde les trois comptes démo et restaure les réglages sauvegardés. L’instantané privé de la base QA reste disponible après le début des écritures.
 
 ```sh
 composer validate --strict
@@ -263,7 +263,9 @@ Pour un changement d’adresse, l’empreinte et la nouvelle adresse sont enregi
 
 Simulation locale sur la base de test : `php bin/console app:purge-comptes-non-valides --env=test --dry-run`. La même sélection est utilisée pour la suppression sans `--dry-run` : compte enseignant non vérifié, non approuvé, non suspendu, non anonymisé, avec au moins un jeton de validation et tous les jetons de validation expirés. Les jetons remplacés n’empêchent pas la purge après expiration. Les comptes démo, sans jeton, avec un jeton récent ou de réinitialisation, et toute relation métier (calendrier, trajet, réservation, notification comme destinataire ou acteur, changement d’adresse) sont conservés. Les comptes puis leurs jetons sont verrouillés et recontrôlés avant suppression.
 
-Le déploiement installe six tâches via `deploy/install-cron.sh` avec le même exécutable PHP. Il conserve les autres tâches de l’utilisateur et sauvegarde le crontab précédent dans `var/`. Un échec de lecture du crontab bloque l’installation. `bash tests/Shell/install-cron.sh` vérifie la conservation, l’idempotence et le refus d’accès avec un crontab factice.
+La tâche retire aussi les empreintes de réinitialisation expirées des comptes déjà vérifiés lorsque leur finalisation est terminée. En simulation, cette opération ne modifie pas la base.
+
+Le déploiement installe six tâches via `deploy/install-cron.sh` avec le même exécutable PHP. Le script utilise le verrou de publication, conserve les autres tâches de l’utilisateur et sauvegarde le crontab précédent dans `var/`. Un échec de lecture du crontab bloque l’installation. Les outils externes qui modifient la même crontab, dont Plesk, doivent intervenir en dehors des publications et installations de tâches. `bash tests/Shell/install-cron.sh` vérifie le verrou, la conservation, l’idempotence et le refus d’accès avec un crontab factice.
 
 | Tâche | Fréquence | Journal privé |
 | --- | --- | --- |
@@ -272,11 +274,11 @@ Le déploiement installe six tâches via `deploy/install-cron.sh` avec le même 
 | Envoi Push | Toutes les minutes | `var/push.log` |
 | Synchronisation ADE | Toutes les cinq minutes | `var/ade-sync.log` |
 | Finalisation des liens de compte | Toutes les minutes | `var/token-finalization.log` |
-| Relance des courriels de covoiturage | Toutes les minutes | `var/ride-mails.log` |
+| Envoi et relance des courriels de covoiturage | Toutes les minutes | `var/ride-mails.log` |
 
 ## Relance des courriels de covoiturage
 
-La notification et son envoi sont mis en file dans la même transaction que l’action métier. L’envoi immédiat et les relances passent après le commit. Chaque tentative vérifie de nouveau le compte, l’adresse et la préférence e-mail. Les adresses de démonstration sont ignorées.
+La notification et son envoi sont enregistrés dans la même transaction que l’action métier. La tâche planifiée traite la file des courriels après validation de la transaction, chaque minute. La réponse web ne dépend donc pas de l’état du relais SMTP. Chaque tentative vérifie de nouveau le compte, l’adresse et la préférence e-mail. Les adresses de démonstration sont ignorées.
 
 La tâche `app:ride-mails:send` tourne chaque minute et traite au maximum 20 courriels par passage. Après un refus SMTP temporaire confirmé, y compris à l’authentification, ou une coupure avant que le transport tente d’envoyer le terminateur SMTP, elle programme un nouvel essai après 1, 2, 4 puis 8 minutes, pour cinq tentatives au total. Les courriels relancés indiquent quand l’action a eu lieu, car un changement ultérieur peut être reçu avant eux. Elle ne relance pas un refus définitif ni un résultat SMTP incertain. Un envoi interrompu en cours de remise devient incertain afin d’éviter un doublon. La file expire à 24 heures et ne contient pas d’adresse e-mail. Le journal privé indique seulement les compteurs et tourne à 1 Mio. Le nettoyage administratif de toutes les notifications efface aussi les envois encore en file. Vider son historique personnel conserve les autres canaux.
 
@@ -310,6 +312,8 @@ Dans le calendrier, « Proposer une voiture » permet de choisir « Aller et ret
 ### Envoi local et comptes de démonstration
 
 `symfony server:start` lance aussi la surveillance Push déclarée dans `.symfony.local.yaml`. Elle consulte la file toutes les deux secondes. Avec un autre serveur local, lancer séparément `php bin/console app:push:send --env=dev --watch` et garder ce processus ouvert. En production, le cron effectue un passage chaque minute ; aucun processus de surveillance local n’y est nécessaire.
+
+Pour vérifier les courriels de covoiturage en local, effectuer l’action dans l’interface, puis lancer `php bin/console app:ride-mails:send --env=dev` pour traiter les nouveaux envois et relances arrivés à échéance avec le transport configuré en développement.
 
 Les trois adresses de démonstration `admin@sae501.fr`, `florian.seitz@sae501.fr` et `daniels.soares@sae501.fr` ne déclenchent aucun envoi SMTP. Les notifications dans le site et les Push restent actifs selon les préférences. Les véritables adresses conservent leur configuration et leur envoi normal.
 

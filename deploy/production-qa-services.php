@@ -8,6 +8,7 @@ use App\Service\Notification\ConfigurableMailerTransport;
 use App\Service\Notification\NotificationService;
 use App\Service\Notification\PushConfiguration;
 use App\Service\Notification\PushService;
+use App\Service\Notification\RideMailQueue;
 use App\Service\Notification\UniShareMailer;
 use App\Service\Persistence\OrmStore;
 use App\Service\Security\AccountProfile;
@@ -58,7 +59,8 @@ return static function (
         $publicUrl,
     );
     $notifications = new NotificationService($orm, new PushService($orm, $pushConfiguration));
-    $rides = new RideService($orm, $notifications, $mailer);
+    $rides = new RideService($orm, $notifications);
+    $rideMails = new RideMailQueue($orm, $mailer);
     $profile = new AccountProfile($orm, $hashers, $mailer, $settings);
     $finalization = new AccountTokenFinalization(
         $orm,
@@ -76,6 +78,7 @@ return static function (
         'pushConfiguration',
         'notifications',
         'rides',
+        'rideMails',
         'profile',
         'registration',
         'reset',

@@ -100,6 +100,70 @@ final class AdminSettingsTest extends TestCase
         self::assertSame('secret', $transport->getPassword());
     }
 
+    public function testZeroSmtpUsernameIsRejectedWithoutChangingSettingsAndZeroPasswordRemainsValid(): void
+    {
+        $this->settings->save([
+            'mail_host' => 'smtp.example.invalid',
+            'mail_port' => '465',
+            'mail_user' => 'fixture',
+            'mail_password' => '0',
+        ]);
+        $before = $this->database->fetchAllKeyValue('SELECT cle, valeur FROM parametre ORDER BY cle');
+        $dsn = \Symfony\Component\Mailer\Transport\Dsn::fromString($this->settings->mailerDsn());
+        self::assertSame('0', $dsn->getPassword());
+
+        try {
+            $this->settings->save([
+                'mail_from' => 'another@example.invalid',
+                'mail_host' => 'other.example.invalid',
+                'mail_user' => '0',
+                'mail_password' => 'different-password',
+            ]);
+            self::fail('L’identifiant SMTP 0 doit être refusé.');
+        } catch (AdminOperationException $exception) {
+            self::assertStringContainsString('mail_user', $exception->getMessage());
+        }
+        self::assertSame($before, $this->database->fetchAllKeyValue('SELECT cle, valeur FROM parametre ORDER BY cle'));
+    }
+
+    public function testAuthenticatedOverrideRequiresTlsAndDoesNotReuseAnotherEndpointIdentityOptions(): void
+    {
+        $defaultDsn =
+            'smtp://fallback:secret@smtp.example.invalid:587?auto_tls=false&require_tls=false' .
+            '&verify_peer=false&peer_fingerprint=fixture&local_domain=iut.example.invalid';
+        $settings = new AdminSettings(
+            new \App\Service\Persistence\OrmStore($this->kernel->getContainer()->get('doctrine')),
+            $defaultDsn,
+            'sender@example.invalid',
+            'unit-test-application-secret',
+        );
+        self::assertSame($defaultDsn, $settings->mailerDsn());
+        $settings->save([
+            'mail_host' => 'smtp.example.invalid',
+            'mail_port' => '587',
+            'mail_user' => 'fallback',
+        ]);
+        $sameRelay = \Symfony\Component\Mailer\Transport\Dsn::fromString($settings->mailerDsn());
+        self::assertSame('fixture', $sameRelay->getOption('peer_fingerprint'));
+        self::assertFalse($sameRelay->getBooleanOption('verify_peer', true));
+
+        foreach (
+            [
+                ['mail_host' => 'smtp.example.invalid', 'mail_port' => '2525'],
+                ['mail_host' => 'other.example.invalid', 'mail_port' => '587'],
+            ]
+            as $relay
+        ) {
+            $settings->save($relay + ['mail_password' => 'new-password']);
+            $changed = \Symfony\Component\Mailer\Transport\Dsn::fromString($settings->mailerDsn());
+            self::assertTrue($changed->getBooleanOption('auto_tls'));
+            self::assertTrue($changed->getBooleanOption('require_tls'));
+            self::assertNull($changed->getOption('peer_fingerprint'));
+            self::assertTrue($changed->getBooleanOption('verify_peer', true));
+            self::assertSame('iut.example.invalid', $changed->getOption('local_domain'));
+        }
+    }
+
     public function testImplicitTlsAndItsDefaultPortSurviveSavingMailSettings(): void
     {
         foreach (
@@ -124,6 +188,61 @@ final class AdminSettingsTest extends TestCase
             $this->database->delete('parametre', ['cle' => 'mail_host']);
             $this->database->delete('parametre', ['cle' => 'mail_port']);
         }
+    }
+
+    public function testEnvironmentPasswordOnlyAppliesToItsRelayAndAccount(): void
+    {
+        foreach (
+            [
+                ['mail_host' => 'other.example.invalid'],
+                ['mail_host' => 'smtp.example.invalid', 'mail_port' => '2525'],
+                ['mail_host' => 'smtp.example.invalid', 'mail_user' => 'other-account'],
+            ]
+            as $change
+        ) {
+            try {
+                $this->settings->save($change + ['mail_password' => '']);
+                self::fail('A changed authenticated relay requires its own password.');
+            } catch (AdminOperationException $error) {
+                self::assertStringContainsString('Renseignez le mot de passe SMTP', $error->getMessage());
+            }
+            self::assertSame('', $this->settings->text('mail_host'));
+        }
+
+        $this->database->insert('parametre', ['cle' => 'mail_host', 'valeur' => 'other.example.invalid']);
+        self::assertFalse($this->settings->values()['smtp_configured']);
+        self::assertSame('smtp', $this->settings->mailerScheme());
+        $this->expectException(AdminOperationException::class);
+        $this->settings->mailerDsn();
+    }
+
+    public function testExistingStoredPasswordIsBoundToItsCurrentRelay(): void
+    {
+        $this->settings->save([
+            'mail_host' => 'local.example.invalid',
+            'mail_port' => '587',
+            'mail_user' => 'local-user',
+            'mail_password' => 'local-password',
+        ]);
+        $this->database->delete('parametre', ['cle' => 'mail_password_relay']);
+        $expected = 'smtp://local-user:local-password@local.example.invalid:587?auto_tls=true&require_tls=true';
+        self::assertSame($expected, $this->settings->mailerDsn());
+
+        try {
+            $this->settings->save(['mail_host' => 'other.example.invalid', 'mail_password' => '']);
+            self::fail('A legacy password must stay bound to its original relay.');
+        } catch (AdminOperationException) {
+            self::assertSame($expected, $this->settings->mailerDsn());
+        }
+
+        $this->settings->save(['mail_password' => '']);
+        self::assertNotSame('', $this->settings->text('mail_password_relay'));
+        self::assertSame($expected, $this->settings->mailerDsn());
+        $this->settings->save(['mail_host' => 'other.example.invalid', 'mail_password' => 'different-password']);
+        self::assertSame(
+            'smtp://local-user:different-password@other.example.invalid:587?auto_tls=true&require_tls=true',
+            $this->settings->mailerDsn(),
+        );
     }
 
     public function testUnauthenticatedRelayDoesNotIncludeAPreviousPasswordInItsDsn(): void

@@ -565,11 +565,9 @@ final class AdminDataTest extends TestCase
             'https://example.invalid',
             'test',
         );
-        $service = new \App\Service\Admin\AdminUserService(
-            $services->get(\App\Service\Persistence\OrmStore::class),
-            $services->get(NotificationService::class),
-            $mailer,
-        );
+        $orm = $services->get(\App\Service\Persistence\OrmStore::class);
+        $service = new \App\Service\Admin\AdminUserService($orm, $services->get(NotificationService::class));
+        $mailQueue = new \App\Service\Notification\RideMailQueue($orm, $mailer);
         try {
             $this->connection->executeStatement('SET @unishare_admin_retry = 0');
             $this->connection->executeStatement(
@@ -589,13 +587,14 @@ final class AdminDataTest extends TestCase
                 'annulee',
                 $this->connection->fetchOne('SELECT statut FROM reservation WHERE trajet_id = ?', [$trip]),
             );
-            self::assertSame(
-                0,
-                (int) $this->connection->fetchOne(
-                    'SELECT COUNT(*) FROM ride_mail_outbox m JOIN notification n ON n.id = m.notification_id WHERE n.utilisateur_id = ?',
-                    [$recipient],
-                ),
+            $queued = $this->connection->fetchAllAssociative(
+                'SELECT m.etat, m.tentatives FROM ride_mail_outbox m
+                 JOIN notification n ON n.id = m.notification_id WHERE n.utilisateur_id = ?',
+                [$recipient],
             );
+            self::assertSame([['etat' => 'en_attente', 'tentatives' => 0]], $queued);
+            self::assertSame(1, $mailQueue->run()['sent']);
+            self::assertSame(0, $mailQueue->run()['sent']);
         } finally {
             $this->connection->executeStatement("DROP TRIGGER IF EXISTS $trigger");
             $this->connection->delete('reservation', ['trajet_id' => $trip]);

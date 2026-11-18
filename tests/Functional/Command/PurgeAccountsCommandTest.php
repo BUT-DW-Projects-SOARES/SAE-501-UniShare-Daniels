@@ -66,6 +66,83 @@ final class PurgeAccountsCommandTest extends TestCase
         }
     }
 
+    public function testPurgeRemovesOnlyExpiredResetTokensWithoutFinalization(): void
+    {
+        $kernel = new Kernel('test', false);
+        $kernel->boot();
+        $orm = new OrmStore($kernel->getContainer()->get('doctrine'));
+        $db = $orm->connection();
+        self::assertStringEndsWith('_test', $db->fetchOne('SELECT DATABASE()'));
+        $db->beginTransaction();
+        try {
+            $user = $orm->insert('utilisateur', [
+                'email' => bin2hex(random_bytes(8)) . '@example.invalid',
+                'prenom' => 'Camille',
+                'nom' => 'Purge',
+                'mot_de_passe_hash' => 'fixture',
+                'role' => 'ROLE_ENSEIGNANT',
+                'cree_le' => '2020-01-01 00:00:00',
+                'email_verifie_le' => '2020-01-01 00:00:00',
+                'approuve_le' => '2020-01-01 00:00:00',
+            ]);
+            $expired = '2020-01-01 00:00:00';
+            $future = '2099-01-01 00:00:00';
+            $ids = [];
+            foreach (
+                [
+                    'expired' => ['reinitialisation', $expired],
+                    'pending' => ['reinitialisation', $expired],
+                    'confirmed' => ['reinitialisation', $expired],
+                    'valid' => ['reinitialisation', $future],
+                    'validation' => ['validation_email', $expired],
+                ]
+                as $case => [$type, $expires]
+            ) {
+                $ids[$case] = $orm
+                    ->insert('jeton_compte', [
+                        'utilisateur_id' => $user->getId(),
+                        'type' => $type,
+                        'jeton_hash' => bin2hex(random_bytes(32)),
+                        'expire_le' => $expires,
+                    ])
+                    ->getId();
+            }
+            $db->insert('jeton_finalisation', [
+                'jeton_id' => $ids['pending'],
+                'envoye' => null,
+                'disponible_le' => $expired,
+            ]);
+            $db->insert('jeton_finalisation', [
+                'jeton_id' => $ids['confirmed'],
+                'envoye' => 1,
+                'disponible_le' => $expired,
+            ]);
+            $tokens = fn(): array => $db->fetchFirstColumn(
+                'SELECT id FROM jeton_compte WHERE utilisateur_id = ? ORDER BY id',
+                [$user->getId()],
+            );
+            $jobs = fn(): array => $db->fetchAllAssociative(
+                'SELECT jeton_id, envoye, disponible_le FROM jeton_finalisation WHERE jeton_id IN (?, ?) ORDER BY jeton_id',
+                [$ids['pending'], $ids['confirmed']],
+            );
+            $initialJobs = $jobs();
+            $command = new CommandTester(new PurgeAccountsCommand($orm));
+            self::assertSame(0, $command->execute(['--dry-run' => true]));
+            self::assertSame(array_values($ids), $tokens());
+            self::assertSame($initialJobs, $jobs());
+
+            self::assertSame(0, $command->execute([]));
+            unset($ids['expired']);
+            self::assertSame(array_values($ids), $tokens());
+            self::assertSame($initialJobs, $jobs());
+        } finally {
+            if ($db->isTransactionActive()) {
+                $db->rollBack();
+            }
+            $kernel->shutdown();
+        }
+    }
+
     public function testPurgeAndSimulationShareTheConservativeSelection(): void
     {
         $kernel = new Kernel('test', false);

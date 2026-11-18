@@ -25,10 +25,10 @@ final class ConfigurableMailerTransport implements TransportInterface
 
     public function effectiveTransport(): TransportInterface
     {
-        if ($this->settings->text('mail_host') === '') {
+        $dsn = $this->settings->mailOverrideDsn();
+        if ($dsn === null) {
             return $this->defaultTransport;
         }
-        $dsn = $this->settings->mailerDsn();
         if ($dsn !== $this->cachedDsn) {
             $this->cachedTransport = $this->factory->fromString($dsn);
             $this->cachedDsn = $dsn;

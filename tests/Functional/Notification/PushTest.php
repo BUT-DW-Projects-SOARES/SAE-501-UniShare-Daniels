@@ -726,11 +726,9 @@ final class PushTest extends WebTestCase
             'https://example.invalid',
             'test',
         );
-        $rides = new \App\Service\Covoiturage\RideService(
-            $services->get(OrmStore::class),
-            $services->get(NotificationService::class),
-            $mailer,
-        );
+        $orm = $services->get(OrmStore::class);
+        $rides = new \App\Service\Covoiturage\RideService($orm, $services->get(NotificationService::class));
+        $mailQueue = new \App\Service\Notification\RideMailQueue($orm, $mailer);
         $date = (new \DateTimeImmutable('tomorrow', new \DateTimeZone('Europe/Paris')))->format('Y-m-d');
         try {
             for ($channels = 0; $channels < 8; ++$channels) {
@@ -774,14 +772,17 @@ final class PushTest extends WebTestCase
                 );
                 self::assertSame($count + 2, $this->rowCount('notification'));
                 self::assertSame($outbox + (int) $preferences['notifications_push'], $this->rowCount('push_outbox'));
-                self::assertSame($mailCount + (int) $preferences['notifications_email'], count($messages));
+                self::assertCount($mailCount, $messages);
+                self::assertSame((int) $preferences['notifications_email'], $mailQueue->run()['sent']);
+                self::assertCount($mailCount + (int) $preferences['notifications_email'], $messages);
                 if ($preferences['notifications_email']) {
                     self::assertStringContainsString($expected, $messages[array_key_last($messages)]);
                 }
                 self::assertFalse($rides->cancel($driver->getId(), $trip));
                 self::assertSame($count + 2, $this->rowCount('notification'));
                 self::assertSame($outbox + (int) $preferences['notifications_push'], $this->rowCount('push_outbox'));
-                self::assertSame($mailCount + (int) $preferences['notifications_email'], count($messages));
+                self::assertSame(0, $mailQueue->run()['sent']);
+                self::assertCount($mailCount + (int) $preferences['notifications_email'], $messages);
                 if ($preferences['notifications_push']) {
                     $history = [];
                     $handler = \GuzzleHttp\HandlerStack::create(

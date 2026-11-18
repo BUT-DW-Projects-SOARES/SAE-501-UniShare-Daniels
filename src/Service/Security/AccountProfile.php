@@ -99,6 +99,7 @@ final class AccountProfile
             }
             // Le verrou du hash reste détenu jusqu'à l'invalidation des anciens liens.
             $this->orm->delete('jeton_compte', ['utilisateur_id' => $id, 'type' => 'reinitialisation']);
+            $db->delete('changement_email', ['utilisateur_id' => $id]);
             $db->delete('changement_email_envoi', ['utilisateur_id' => $id]);
         });
     }
