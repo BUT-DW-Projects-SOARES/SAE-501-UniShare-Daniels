@@ -259,6 +259,10 @@ final class CalendarImportTest extends TestCase
         yield 'impossible start' => ["DTSTART:20261131T080000Z\r\nDTEND:20261131T090000Z\r\n"];
         yield 'impossible end' => [$validStart . "DTEND:20261131T090000Z\r\n"];
         yield 'out of range hour' => [$validStart . "DTEND:20261119T240000Z\r\n"];
+        yield 'unknown start timezone' => ["DTSTART;TZID=UniShare-Unknown:20261119T080000\r\n" . $validEnd];
+        yield 'unknown explicit period timezone' => [
+            $validTimes . "RDATE;VALUE=PERIOD;TZID=UniShare-Unknown:20261120T080000/PT1H\r\n",
+        ];
         yield 'all-day date' => ["DTSTART;VALUE=DATE:20260229\r\nDTEND;VALUE=DATE:20260302\r\n"];
         yield 'recurrence ID' => [$validTimes . "RECURRENCE-ID;TZID=Europe/Paris:20261131T080000\r\n"];
         yield 'rule until' => [$validTimes . "RRULE:FREQ=DAILY;UNTIL=20261131T080000Z\r\n"];
@@ -275,6 +279,61 @@ final class CalendarImportTest extends TestCase
         yield 'negative duration' => [$validStart . "DURATION:-PT1H\r\n"];
         yield 'all-day duration in hours' => ["DTSTART;VALUE=DATE:20261119\r\nDURATION:PT24H\r\n"];
         yield 'reversed period' => [$validTimes . "RDATE;VALUE=PERIOD:20261120T080000Z/20261120T070000Z\r\n"];
+    }
+
+    public function testDefinedButUnresolvableTimezoneDoesNotUseTheRuntimeTimezone(): void
+    {
+        $calendar = <<<'ICS'
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        PRODID:-//UniShare//FR
+        BEGIN:VTIMEZONE
+        TZID:UniShare-Unresolvable
+        X-LIC-LOCATION:UniShare-Unknown
+        END:VTIMEZONE
+        BEGIN:VEVENT
+        UID:unknown-zone
+        DTSTART;TZID=UniShare-Unresolvable:20261119T090000
+        DTEND;TZID=UniShare-Unresolvable:20261119T120000
+        LOCATION:Haguenau
+        END:VEVENT
+        END:VCALENDAR
+        ICS;
+        $this->expectException(InvalidDataException::class);
+        CalendarImport::parse(
+            $calendar,
+            new DateTimeImmutable('2026-11-19T00:00:00+01:00'),
+            new DateTimeImmutable('2026-11-20T00:00:00+01:00'),
+        );
+    }
+
+    public function testFloatingTimesUseParisRegardlessOfTheRuntimeTimezone(): void
+    {
+        $calendar = <<<'ICS'
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        PRODID:-//UniShare//FR
+        BEGIN:VEVENT
+        UID:floating
+        DTSTART:20261119T090000
+        DTEND:20261119T120000
+        LOCATION:Haguenau
+        END:VEVENT
+        END:VCALENDAR
+        ICS;
+        $runtimeTimezone = date_default_timezone_get();
+        try {
+            date_default_timezone_set('UTC');
+            $rows = CalendarImport::parse(
+                $calendar,
+                new DateTimeImmutable('2026-11-19T00:00:00+01:00'),
+                new DateTimeImmutable('2026-11-20T00:00:00+01:00'),
+            );
+        } finally {
+            date_default_timezone_set($runtimeTimezone);
+        }
+        self::assertSame(['2026-11-19 08:00:00'], array_column($rows, 'debut_utc'));
+        self::assertSame(['2026-11-19 11:00:00'], array_column($rows, 'fin_utc'));
     }
 
     #[DataProvider('invalidEventIdentifiers')]

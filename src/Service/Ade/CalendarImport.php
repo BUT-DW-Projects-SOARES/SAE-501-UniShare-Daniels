@@ -278,7 +278,7 @@ final class CalendarImport
             if (count($event->select('UID')) !== 1 || trim((string) $event->UID) === '') {
                 throw new InvalidDataException('Identifiant iCal manquant, vide ou répété');
             }
-            self::validateEventDates($event);
+            self::validateEventDates($calendar, $event);
             if (strtoupper((string) ($event->{'RECURRENCE-ID'}['RANGE'] ?? '')) === 'THISANDFUTURE') {
                 throw new InvalidDataException('Unsupported recurrence range THISANDFUTURE');
             }
@@ -361,10 +361,18 @@ final class CalendarImport
         return array_values($rows);
     }
 
-    private static function validateEventDates(VEvent $event): void
+    private static function validateEventDates(VCalendar $calendar, VEvent $event): void
     {
         foreach (['DTSTART', 'DTEND', 'RECURRENCE-ID', 'EXDATE', 'RDATE'] as $name) {
             foreach ($event->select($name) as $property) {
+                if (isset($property['TZID'])) {
+                    // Un fuseau inconnu ne doit pas hériter du réglage PHP.
+                    try {
+                        TimeZoneUtil::getTimeZone((string) $property['TZID'], $calendar, true);
+                    } catch (\Exception $error) {
+                        throw new InvalidDataException('Fuseau iCal inconnu', previous: $error);
+                    }
+                }
                 foreach ($property->getParts() as $value) {
                     if ($property instanceof Period) {
                         [$start, $end] = self::periodParts($value);
