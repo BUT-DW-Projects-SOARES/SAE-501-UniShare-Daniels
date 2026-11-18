@@ -84,6 +84,53 @@ final class RideTest extends TestCase
         self::assertSame(2, $notifications->countUnread($passenger));
     }
 
+    public function testJoinedPresenceRowsReplaceRecommendationsWithoutChangingTheTimeline(): void
+    {
+        $twig = $this->kernel->getContainer()->get('test.service_container')->get('twig');
+        foreach (
+            [
+                [['aller'], ['retour'], false],
+                [['retour'], ['aller'], false],
+                [['aller', 'retour'], [], false],
+                [[], ['aller'], true],
+                [[], ['retour'], true],
+                [[], ['aller', 'retour'], true],
+            ]
+            as [$joined, $recommended, $showRecommendation]
+        ) {
+            $html = $twig->render('calendar/_presence.html.twig', [
+                'teacher' => [
+                    'id' => 1,
+                    'name' => 'Camille Test',
+                    'has_avatar' => false,
+                    'first_label' => '08 h 00',
+                    'last_label' => '17 h 00',
+                    'track_left' => 0,
+                    'track_width' => 100,
+                    'delays' => [],
+                    'blocks' => [],
+                    'comparison' => [
+                        'morning_score' => 100,
+                        'evening_score' => 65,
+                        'morning_gap' => 0,
+                        'evening_gap' => 30,
+                    ],
+                    'joined_directions' => $joined,
+                    'recommended_directions' => $recommended,
+                ],
+                'own' => false,
+                'day' => ['date' => '2099-01-01'],
+                'today' => '2099-01-02',
+            ]);
+            self::assertStringNotContainsString('presence-highlight-', $html);
+            self::assertSame($showRecommendation, str_contains($html, 'recommended-presence'));
+            self::assertSame($showRecommendation, str_contains($html, 'presence-recommendation'));
+            self::assertSame($joined !== [], str_contains($html, 'presence-crew'));
+            self::assertStringContainsString('presence-comparison', $html);
+            self::assertStringContainsString('presence-track', $html);
+        }
+    }
+
     public function testOutermostLockFailuresAreRetriedAtMostThreeTimes(): void
     {
         $this->database->rollBack();
@@ -280,10 +327,8 @@ final class RideTest extends TestCase
         self::assertStringContainsString('Votre covoiturage · Aller', $page->filter('.ride.in-crew')->text());
         self::assertStringContainsString('Votre conducteur · Aller', $page->filter('.presence-crew')->text());
         self::assertStringContainsString('Trajet recommandé · Retour', $page->filter('.recommended-ride')->text());
-        self::assertStringContainsString(
-            'Trajet recommandé · Retour',
-            $page->filter('.presence-row.in-crew .presence-recommendation')->text(),
-        );
+        self::assertCount(0, $page->filter('.presence-row.in-crew .presence-recommendation'));
+        self::assertCount(0, $page->filter('.presence-row.in-crew.recommended-presence'));
     }
 
     public function testDriverSeesThePassengerIdentityAndTheFreedPlace(): void

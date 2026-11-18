@@ -1,0 +1,51 @@
+.presence-card.presence-colleagues {
+    padding: 0;
+    border: 2px solid var(--line);
+}
+.presence-colleagues .presence-row {
+    position: relative;
+    isolation: isolate;
+    border: 0;
+    padding: 12px;
+    margin: 0;
+    background: transparent;
+}
+.presence-colleagues .presence-row + .presence-row {
+    border-top: 1px solid var(--line);
+}
+.presence-colleagues .presence-row:is(.in-crew, .recommended-presence) {
+    outline: none;
+}
+.presence-colleagues .presence-row:is(.in-crew, .recommended-presence)::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -2px;
+    pointer-events: none;
+    border: 2px dashed var(--app-accent, #22398e);
+    background: var(--pale);
+}
+.presence-colleagues .presence-row.in-crew::before {
+    border-style: solid;
+    border-color: var(--joined-line);
+    background: var(--joined-bg);
+}
+.presence-colleagues:has(> .presence-rows > .in-crew):not(:has(> .presence-rows > :not(.in-crew))) {
+    border-color: var(--joined-line);
+    background: var(--joined-bg);
+}
+.presence-colleagues:has(> .presence-rows > .recommended-presence):not(
+        :has(> .presence-rows > :not(.recommended-presence))
+    ) {
+    border: 2px dashed var(--app-accent, #22398e);
+    background: var(--pale);
+}
+.presence-colleagues:not(:has(> .presence-rows > :not(.in-crew))) > .presence-rows > .in-crew::before,
+.presence-colleagues:not(:has(> .presence-rows > :not(.recommended-presence)))
+    > .presence-rows
+    > .recommended-presence::before {
+    content: none;
+}
+.presence-colleagues > .presence-axis {
+    padding: 12px 12px 0;
+}

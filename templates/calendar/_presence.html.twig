@@ -1,13 +1,15 @@
 {% from 'partials/_person.html.twig' import person %}
-<li class="presence-row{{ teacher.joined_directions|default([]) ? ' in-crew' : '' }}{{ teacher.recommended_directions|default([]) ? ' recommended-presence' : '' }}">
-    {% if teacher.joined_directions|default([]) %}
+{% set joined = teacher.joined_directions|default([]) %}
+{% set recommended = joined ? [] : teacher.recommended_directions|default([]) %}
+<li class="presence-row{{ joined ? ' in-crew' : '' }}{{ recommended ? ' recommended-presence' : '' }}">
+    {% if joined %}
         <p class="presence-crew">
             <span class="interface-icon" aria-hidden="true"><span class="us us-check"></span></span>
             Votre conducteur ·
             {{ teacher.joined_directions|map(direction => direction == 'aller' ? 'Aller' : 'Retour')|join(' et ') }}
         </p>
     {% endif %}
-    {% if teacher.recommended_directions|default([]) %}
+    {% if recommended %}
         <p class="presence-recommendation">
             <span class="interface-icon" aria-hidden="true"><span class="us us-check-alt"></span></span> Trajet
             recommandé ·
