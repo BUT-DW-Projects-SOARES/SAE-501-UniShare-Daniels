@@ -71,7 +71,11 @@ final class SecurityController
                     $this->settings->integer('password_min_length', 12),
                 );
             } else {
-                $registration->register($email, $firstName, $lastName, $adeIdentifier, $password);
+                try {
+                    $registration->register($email, $firstName, $lastName, $adeIdentifier, $password);
+                } catch (RetryableException) {
+                    // La réponse publique reste identique quelle que soit l'adresse.
+                }
                 $request->getSession()->getFlashBag()->add('registration_submitted', true);
 
                 return $this->redirect('unishare_registration_pending', Response::HTTP_SEE_OTHER);

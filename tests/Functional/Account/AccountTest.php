@@ -106,6 +106,8 @@ final class AccountTest extends WebTestCase
         yield 'profil' => ['profil'];
         yield 'notifications' => ['notifications'];
         yield 'confirmation e-mail' => ['confirmation'];
+        yield 'thème' => ['theme'];
+        yield 'tolérances' => ['compatibilite'];
     }
 
     #[DataProvider('accountForms')]
@@ -143,20 +145,33 @@ final class AccountTest extends WebTestCase
             'profil' => $page->selectButton('Enregistrer le profil')->form(['first_name' => 'Amina']),
             'notifications' => $page->selectButton('Ne recevoir aucune notification')->form(),
             'confirmation' => $page->selectButton('Confirmer ma nouvelle adresse')->form(),
+            'theme' => $page->filter('.desktop-nav .theme-form')->form(),
+            'compatibilite' => $page->filter('form[action="/compte/compatibilite"]')->form([
+                'attente_max_aller' => 60,
+                'attente_max_retour' => 90,
+            ]),
         };
-        $before = $this->database->fetchAssociative(
-            'SELECT prenom, email, notifications_site, notifications_email, notifications_push FROM utilisateur WHERE id = ?',
-            [$id],
-        );
-        $this->withLockedAccount($id, function () use ($action, $client, $form, $before, $id, $confirmUrl): void {
+        $profileQuery = 'SELECT prenom, email, notifications_site, notifications_email, notifications_push,
+            theme_preference, attente_max_aller, attente_max_retour FROM utilisateur WHERE id = ?';
+        $before = $this->database->fetchAssociative($profileQuery, [$id]);
+        $this->withLockedAccount($id, function () use (
+            $action,
+            $client,
+            $form,
+            $before,
+            $id,
+            $confirmUrl,
+            $profileQuery,
+        ): void {
             $client->submit($form);
-            self::assertSame(
-                $before,
-                $this->database->fetchAssociative(
-                    'SELECT prenom, email, notifications_site, notifications_email, notifications_push FROM utilisateur WHERE id = ?',
-                    [$id],
-                ),
-            );
+            self::assertSame($before, $this->database->fetchAssociative($profileQuery, [$id]));
+            if ($action === 'theme') {
+                $cookieNames = array_map(
+                    static fn($cookie) => $cookie->getName(),
+                    $client->getResponse()->headers->getCookies(),
+                );
+                self::assertNotContains('unishare_theme', $cookieNames);
+            }
             if ($action === 'confirmation') {
                 self::assertResponseIsSuccessful();
                 self::assertSelectorExists('form[action="' . $confirmUrl . '"]');
@@ -197,11 +212,64 @@ final class AccountTest extends WebTestCase
 
             return;
         }
-        [$field, $expected] = $action === 'profil' ? ['prenom', 'Amina'] : ['email', $newEmail];
+        [$field, $expected] = match ($action) {
+            'profil' => ['prenom', 'Amina'],
+            'theme' => ['theme_preference', 'sombre'],
+            'compatibilite' => ['attente_max_aller', '60'],
+            'confirmation' => ['email', $newEmail],
+        };
+        if ($action === 'compatibilite') {
+            self::assertSame(
+                90,
+                (int) $this->database->fetchOne('SELECT attente_max_retour FROM utilisateur WHERE id = ?', [$id]),
+            );
+        }
         self::assertSame(
             $expected,
             (string) $this->database->fetchOne("SELECT $field FROM utilisateur WHERE id = ?", [$id]),
         );
+    }
+
+    public function testInitialRegistrationAndAdminResetHandleContention(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        $user = $this->account();
+        $id = $user->getId();
+        $email = $user->getUserIdentifier();
+        $page = $client->request('GET', '/inscription');
+        $form = $page->selectButton('Créer mon compte')->form([
+            'first_name' => 'Camille',
+            'last_name' => 'Test',
+            'ade_identifier' => 'HAG-123',
+            'email' => $email,
+            'password' => 'nouveau-secret-12345',
+        ]);
+        $this->withLockedAccount($id, function () use ($client, $form): void {
+            $client->submit($form);
+            self::assertResponseRedirects('/attente-validation', 303);
+            $client->followRedirect();
+            self::assertSelectorTextContains('[role="status"]', 'Si votre compte est');
+            self::assertSelectorNotExists('[role="alert"]');
+        });
+
+        $admin = $this->account();
+        $this->database->update('utilisateur', ['role' => 'ROLE_ADMIN'], ['id' => $admin->getId()]);
+        $client->loginUser(
+            new User($admin->getId(), $admin->getUserIdentifier(), 'Admin Test', 'ROLE_ADMIN', $admin->getPassword()),
+        );
+        $page = $client->request('GET', '/admin/utilisateurs?q=' . urlencode($email));
+        $form = $page->filter('form[action="/admin/utilisateurs/' . $id . '/reinitialiser"]')->form();
+        $this->withLockedAccount($id, function () use ($client, $form, $id): void {
+            $client->submit($form);
+            self::assertResponseRedirects('/admin/utilisateurs', 303);
+            $client->followRedirect();
+            self::assertSelectorTextContains('[role="alert"]', 'Le compte est occupé.');
+            self::assertSame(
+                0,
+                (int) $this->database->fetchOne('SELECT COUNT(*) FROM jeton_compte WHERE utilisateur_id = ?', [$id]),
+            );
+        });
     }
 
     public static function publicAccountForms(): iterable

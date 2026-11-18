@@ -12,6 +12,7 @@ use App\Service\Admin\AdminSettings;
 use App\Service\Common\PageView;
 use App\Service\Notification\UniShareMailer;
 use App\Service\Security\PasswordReset;
+use Doctrine\DBAL\Exception\RetryableException;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -110,14 +111,18 @@ final class AdminController
     public function resetUserPassword(Request $request, int $id, PasswordReset $reset): Response
     {
         $this->checkToken($request, 'admin_user_reset_' . $id);
-        if ($reset->requestForUser($id)) {
-            $this->flash($request, 'success', 'Le lien de réinitialisation a été envoyé.');
-        } else {
-            $this->flash(
-                $request,
-                'error',
-                'Envoi impossible. Vérifiez le compte, le transport e-mail ou réessayez dans une minute.',
-            );
+        try {
+            if ($reset->requestForUser($id)) {
+                $this->flash($request, 'success', 'Le lien de réinitialisation a été envoyé.');
+            } else {
+                $this->flash(
+                    $request,
+                    'error',
+                    'Envoi impossible. Vérifiez le compte, le transport e-mail ou réessayez dans une minute.',
+                );
+            }
+        } catch (RetryableException) {
+            $this->flash($request, 'error', 'Le compte est occupé. Vérifiez l’envoi avant de réessayer.');
         }
 
         return $this->redirect('unishare_admin_users');

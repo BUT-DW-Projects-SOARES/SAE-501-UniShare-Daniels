@@ -79,7 +79,7 @@ final class PasswordReset
                 );
                 return $sent;
             } finally {
-                $this->orm->transactional(function (Connection $db) use ($id, $token, $sent): void {
+                $this->orm->transactionalWithRetry(function (Connection $db) use ($id, $token, $sent): void {
                     $db->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$id]);
                     if ($sent) {
                         $db->executeStatement(

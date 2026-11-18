@@ -9,6 +9,15 @@ use App\Service\Notification\UniShareMailer;
 use App\Service\Persistence\OrmStore;
 use App\Service\Security\PasswordReset;
 use App\Service\Security\RegistrationService;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception\RetryableException;
+use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\EntityRepository;
+use Doctrine\ORM\Repository\RepositoryFactory;
+use Doctrine\Persistence\ManagerRegistry;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Mailer\Exception\TransportException;
@@ -28,6 +37,7 @@ final class TokenLifecycleTest extends TestCase
     private bool $fail = false;
     private array $emails = [];
     private $duringSend = null;
+    private ?\Closure $beforeMail = null;
     private UniShareMailer $mailer;
     private PasswordHasherFactory $hashers;
     private AdminSettings $settings;
@@ -42,6 +52,7 @@ final class TokenLifecycleTest extends TestCase
         $settings = new AdminSettings($this->orm, 'null://null', 'sender@example.invalid', 'fixture-secret');
         $transport = $this->createMock(MailerInterface::class);
         $transport->method('send')->willReturnCallback(function (Email $message): void {
+            $this->beforeMail?->__invoke();
             if ($this->fail) {
                 throw new TransportException('Fixture failure');
             }
@@ -80,6 +91,98 @@ final class TokenLifecycleTest extends TestCase
             $this->orm->connection()->delete('utilisateur', ['email' => $email]);
         }
         $this->kernel->shutdown();
+    }
+
+    public static function mailFinalizationCases(): iterable
+    {
+        yield 'validation envoyée' => [false, true];
+        yield 'validation non envoyée' => [false, false];
+        yield 'réinitialisation envoyée' => [true, true];
+        yield 'réinitialisation non envoyée' => [true, false];
+    }
+
+    #[DataProvider('mailFinalizationCases')]
+    public function testFinalizationRetriesWithoutSendingAnotherEmail(bool $reset, bool $delivered): void
+    {
+        $email = $this->emails[] = bin2hex(random_bytes(8)) . '@example.invalid';
+        $id = $this->orm
+            ->insert('utilisateur', [
+                'email' => $email,
+                'prenom' => 'Camille',
+                'nom' => 'Test',
+                'role' => 'ROLE_ENSEIGNANT',
+                'mot_de_passe_hash' => 'fixture',
+                'cree_le' => '2020-01-01 00:00:00',
+                'email_verifie_le' => $reset ? '2020-01-01 00:00:00' : null,
+                'approuve_le' => $reset ? '2020-01-01 00:00:00' : null,
+            ])
+            ->getId();
+        $type = $reset ? 'reinitialisation' : 'validation_email';
+        $oldHash = bin2hex(random_bytes(32));
+        $this->orm->insert('jeton_compte', [
+            'utilisateur_id' => $id,
+            'type' => $type,
+            'jeton_hash' => $oldHash,
+            'expire_le' => gmdate('Y-m-d H:i:s', time() + 1800),
+        ]);
+
+        $store = $this->storeWithFinalizationFailure();
+        $db = $store->connection();
+        $attempted = 0;
+        $this->fail = !$delivered;
+        $this->beforeMail = static function () use (&$attempted, $db): void {
+            ++$attempted;
+            self::assertFalse($db->isTransactionActive());
+            $db->armed = true;
+        };
+        try {
+            if ($reset) {
+                $service = new PasswordReset($store, $this->mailer, $this->hashers, $this->settings);
+                self::assertSame($delivered, $service->requestForEmail($email));
+            } else {
+                $service = new RegistrationService($store, $this->hashers, $this->mailer, $this->settings);
+                $service->resend($email);
+            }
+            self::assertSame(1, $attempted);
+            self::assertSame(2, $db->finalizationAttempts);
+            $rows = $db->fetchAllAssociative(
+                'SELECT jeton_hash, utilise_le FROM jeton_compte WHERE utilisateur_id = ? AND type = ? ORDER BY id',
+                [$id, $type],
+            );
+            self::assertSame($oldHash, $rows[0]['jeton_hash']);
+            if ($delivered) {
+                self::assertCount(2, $rows);
+                self::assertNotNull($rows[0]['utilise_le']);
+                self::assertNull($rows[1]['utilise_le']);
+            } else {
+                self::assertCount(1, $rows);
+                self::assertNull($rows[0]['utilise_le']);
+            }
+        } finally {
+            $db->close();
+        }
+    }
+
+    private function storeWithFinalizationFailure(): OrmStore
+    {
+        $params = $this->orm->connection()->getParams();
+        $params['wrapperClass'] = FinalizationFailureConnection::class;
+        $db = DriverManager::getConnection($params, $this->orm->connection()->getConfiguration());
+        self::assertStringEndsWith('_test', (string) $db->fetchOne('SELECT DATABASE()'));
+        $configuration = clone $this->orm->manager()->getConfiguration();
+        $configuration->setRepositoryFactory(
+            new class implements RepositoryFactory {
+                public function getRepository(EntityManagerInterface $manager, string $name): EntityRepository
+                {
+                    return new EntityRepository($manager, $manager->getClassMetadata($name));
+                }
+            },
+        );
+        $manager = new EntityManager($db, $configuration);
+        $registry = $this->createStub(ManagerRegistry::class);
+        $registry->method('getManager')->willReturn($manager);
+
+        return new OrmStore($registry);
     }
 
     public function testValidationResendKeepsInitialExpiryAndOldLinkWhenSmtpFails(): void
@@ -265,5 +368,22 @@ final class TokenLifecycleTest extends TestCase
             preg_match('~/' . $path . '/([a-f0-9]{64})~', end($this->messages)->getTextBody(), $matches),
         );
         return $matches[1];
+    }
+}
+
+final class FinalizationFailureConnection extends Connection
+{
+    public bool $armed = false;
+    public int $finalizationAttempts = 0;
+
+    public function fetchOne(string $query, array $params = [], array $types = []): mixed
+    {
+        if ($this->armed && $query === 'SELECT id FROM utilisateur WHERE id = ? FOR UPDATE') {
+            if (++$this->finalizationAttempts === 1) {
+                throw new class extends \RuntimeException implements RetryableException {};
+            }
+        }
+
+        return parent::fetchOne($query, $params, $types);
     }
 }
