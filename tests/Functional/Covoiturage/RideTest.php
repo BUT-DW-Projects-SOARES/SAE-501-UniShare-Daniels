@@ -934,6 +934,28 @@ final class RideTest extends TestCase
         self::assertCount(0, $page->filter('[data-propose]'));
     }
 
+    public function testCalendarProposalOnlyPrefillsDepartureTimesStillInTheFuture(): void
+    {
+        $services = $this->kernel->getContainer()->get('test.service_container');
+        $now = new \DateTimeImmutable($this->date . ' 15:00:00', new \DateTimeZone('Europe/Paris'));
+        $services->set(
+            RideService::class,
+            new RideService(
+                $services->get(\App\Service\Persistence\OrmStore::class),
+                $services->get(NotificationService::class),
+                $services->get(UniShareMailer::class),
+                static fn(): \DateTimeImmutable => $now,
+            ),
+        );
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($this->teacher()));
+        $page = $browser->request('GET', '/calendrier?date=' . $this->date);
+
+        self::assertSame('', $page->filter('#dialog input[name="departure"]')->attr('value'));
+        self::assertSame('17:15', $page->filter('#dialog input[name="return_time"]')->attr('value'));
+    }
+
     public function testClockRollbackKeepsFutureTripsJoinableUntilTheSecondOccurrence(): void
     {
         $this->date = '2026-10-25';

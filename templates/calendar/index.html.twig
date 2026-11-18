@@ -201,10 +201,10 @@
                 >
                 <label
                     ><span id="departure-label">Heure de départ</span
-                    ><input name="departure" type="time" value="07:15" required
+                    ><input name="departure" type="time" value="{{ defaultDeparture }}" required
                 ></label>
                 <label id="return-time-field" hidden
-                    >Heure de départ du retour<input name="return_time" type="time" value="17:15" disabled
+                    >Heure de départ du retour<input name="return_time" type="time" value="{{ defaultReturn }}" disabled
                 ></label>
                 <p>Chaque sens se réserve et s’annule séparément.</p>
                 <label

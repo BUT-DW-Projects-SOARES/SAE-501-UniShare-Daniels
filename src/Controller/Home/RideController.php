@@ -76,6 +76,8 @@ final class RideController
             'previousDate' => $selected->modify('-7 days')->format('Y-m-d'),
             'nextDate' => $selected->modify('+7 days')->format('Y-m-d'),
             'today' => $now->format('Y-m-d'),
+            'defaultDeparture' => $this->rides->isUpcoming($date, '07:15', $now) ? '07:15' : '',
+            'defaultReturn' => $this->rides->isUpcoming($date, '17:15', $now) ? '17:15' : '',
         ]);
     }
 

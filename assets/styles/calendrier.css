@@ -464,12 +464,6 @@ label input {
     .calendar-content {
         gap: 22px;
     }
-    .ride-panel {
-        position: sticky;
-        top: 0;
-        max-height: calc(100dvh - var(--mobile-toolbar-height));
-        overflow-y: auto;
-    }
     .ride-times dd {
         font-size: var(--text-size);
     }
@@ -686,7 +680,9 @@ label input {
         top: calc(var(--desktop-nav-height) + var(--signature-strip-height));
     }
     .ride-panel {
+        position: sticky;
         max-height: calc(100dvh - var(--desktop-nav-height) - var(--signature-strip-height));
+        overflow-y: auto;
     }
     .presence-sticky {
         top: calc(var(--desktop-nav-height) + var(--signature-strip-height) + 48px);
@@ -694,7 +690,6 @@ label input {
 }
 
 @media (max-width: 899px) {
-    .ride-panel,
     .presence-week-title {
         top: var(--mobile-toolbar-height);
     }

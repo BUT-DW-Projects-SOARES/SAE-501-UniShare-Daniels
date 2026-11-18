@@ -124,6 +124,7 @@ final class PasswordReset
                 ['mot_de_passe_hash' => $this->hashers->getPasswordHasher(User::class)->hash($password)],
                 ['id' => $user],
             );
+            $db->delete('changement_email', ['utilisateur_id' => $user]);
             $db->delete('changement_email_envoi', ['utilisateur_id' => $user]);
 
             return true;

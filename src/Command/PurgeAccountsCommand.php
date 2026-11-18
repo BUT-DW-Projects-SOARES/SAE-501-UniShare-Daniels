@@ -30,6 +30,11 @@ final class PurgeAccountsCommand extends Command
         $db = $this->orm->connection();
         if (!$input->getOption('dry-run')) {
             $db->executeStatement('DELETE FROM changement_email_envoi WHERE expire_le <= UTC_TIMESTAMP()');
+            // Une demande confirmée par SMTP sur un compte non vérifié reste un lien ambigu.
+            $db->executeStatement(
+                'DELETE c FROM changement_email c JOIN utilisateur u ON u.id = c.utilisateur_id
+                 WHERE c.expire_le <= UTC_TIMESTAMP() AND u.email_verifie_le IS NOT NULL',
+            );
         }
         $candidates = $db->fetchFirstColumn(
             "SELECT id FROM utilisateur WHERE email_verifie_le IS NULL AND approuve_le IS NULL
