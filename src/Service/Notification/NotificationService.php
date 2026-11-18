@@ -28,7 +28,7 @@ final class NotificationService
                 'contenu' => $message,
                 'acteur_id' => $actorId,
                 'cree_le' => gmdate('Y-m-d H:i:s'),
-                // Le canal du site reste indÃ©pendant des Push et de la trace administrative.
+                // Le canal du site reste indépendant des Push et de la trace administrative.
                 'masquee_le' => $site ? null : gmdate('Y-m-d H:i:s'),
             ]);
             $this->push->enqueue($userId, $notification->getId());

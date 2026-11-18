@@ -435,14 +435,17 @@ final class RideService
                 ['statut' => 'annulee', 'annule_le' => gmdate('Y-m-d H:i:s')],
                 ['trajet_id' => $tripId, 'statut' => 'active'],
             );
+            $actor = $this->orm->one('utilisateur', ['id' => $userId]);
             $message = sprintf(
-                'Le conducteur a annulé le trajet %s du %s à %s.',
+                '%s %s a annulé le trajet %s du %s à %s.',
+                $actor['prenom'],
+                $actor['nom'],
                 $trip['sens'],
                 $trip['date_locale'],
                 substr($trip['heure_depart'], 0, 5),
             );
             foreach ($recipients as $recipient) {
-                $this->notifications->publish($recipient, 'trajet_annule', $message);
+                $this->notifications->publish($recipient, 'trajet_annule', $message, $userId);
             }
 
             return [$recipients, $message];
