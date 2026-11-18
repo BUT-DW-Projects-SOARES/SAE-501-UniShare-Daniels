@@ -56,15 +56,12 @@
 }
 .presence-colleagues .presence-row {
     padding-block: var(--frame-space);
+    align-content: start;
 }
-.presence-status-placeholder,
 .presence-colleagues :is(.presence-crew, .presence-recommendation) {
     min-height: 40px;
     margin-block: 0 10px;
     grid-column: 1;
-}
-.presence-status-placeholder {
-    visibility: hidden;
 }
 .ride-state.ride-recommendation,
 .presence-recommendation {
