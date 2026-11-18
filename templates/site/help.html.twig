@@ -14,12 +14,39 @@
                     Haguenau.
                 </p>
             </details>
-            <details>
-                <summary>Comment ajouter son planning ADE ?</summary>
-                <p>
-                    Dans ADE, ouvrez l’outil d’export de votre emploi du temps, récupérez le lien iCal puis collez-le
-                    dans Mon compte.
-                </p>
+            <details
+                id="guide-ade"
+                {% if app.request.query.all.rubrique|default('') == 'ade' %}
+                    open
+                {% endif %}
+            >
+                <summary>Comment trouver son numéro ADE et ajouter son planning ?</summary>
+                <ol>
+                    <li>
+                        Ouvrez <a href="https://adecons.unistra.fr/">ADE de l’Université de Strasbourg</a> et affichez
+                        le planning associé à votre nom. Sélectionnez uniquement votre nom dans la liste des ressources.
+                    </li>
+                    <li>
+                        Ouvrez l’export de l’agenda, choisissez <strong>iCalendar</strong>, puis cliquez sur
+                        <strong>Générer URL</strong>.
+                    </li>
+                    <li>
+                        Dans le lien généré, repérez le nombre après <code>resources=</code>. Il se termine au prochain
+                        <code>&amp;</code> ou à la fin du lien. Dans l’exemple
+                        <code>resources=12345&amp;projectId=7</code>, votre numéro ADE est <strong>12345</strong>.
+                        <code>projectId</code> identifie le projet ADE.
+                    </li>
+                    <li>
+                        Saisissez ce numéro dans le champ <strong>Identifiant ADE</strong> à l’inscription ou dans
+                        <a href="{{ path('unishare_account') }}">Mon compte</a>.
+                    </li>
+                    <li>
+                        Pour importer vos cours, collez le lien complet dans
+                        <strong>Lien d’export iCal ADE</strong> sous <strong>Planning ADE</strong>, puis enregistrez et
+                        synchronisez.
+                    </li>
+                </ol>
+                <p>Si le lien affiche plusieurs numéros, refaites l’export avec votre nom seul.</p>
             </details>
             <details>
                 <summary>Que signifie la compatibilité ?</summary>

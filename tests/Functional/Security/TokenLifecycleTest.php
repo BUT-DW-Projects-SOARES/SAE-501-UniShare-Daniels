@@ -13,8 +13,11 @@ use App\Service\Security\PasswordReset;
 use App\Service\Security\RegistrationService;
 use Doctrine\DBAL\Cache\QueryCacheProfile;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Driver\AbstractException;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception;
+use Doctrine\DBAL\Exception\DriverException;
+use Doctrine\DBAL\Exception\LockWaitTimeoutException;
 use Doctrine\DBAL\Exception\RetryableException;
 use Doctrine\DBAL\Result;
 use Doctrine\ORM\EntityManager;
@@ -433,6 +436,53 @@ final class TokenLifecycleTest extends TestCase
         }
     }
 
+    public function testResetPreservesDeliveryAndReceiptWhenReleasingTheLockLosesTheConnection(): void
+    {
+        [$email, $id] = $this->createUser(true);
+        [, $old] = $this->createToken($id, 'reinitialisation');
+        $directory = sys_get_temp_dir() . '/unishare-receipt-' . bin2hex(random_bytes(8));
+        $store = $this->storeWithFinalizationFailure();
+        $writer = $store->connection();
+        $writer->confirmationFailures = 1;
+        $writer->nonRetryableConfirmation = true;
+        $writer->releaseLockErrorCode = 2013;
+        $writer->armed = true;
+        $db = $this->orm->connection();
+        $reset = new PasswordReset(
+            $store,
+            $this->mailer,
+            $this->hashers,
+            $this->settings,
+            new AccountTokenFinalization($store, receiptDirectory: $directory),
+        );
+        try {
+            self::assertTrue($reset->requestForEmail($email));
+            self::assertFalse($writer->isConnected());
+            self::assertSame(1, $writer->confirmationAttempts);
+            $lock = hash('sha256', $db->getDatabase() . ':reset:' . $id);
+            self::assertSame(1, (int) $db->fetchOne('SELECT IS_FREE_LOCK(?)', [$lock]));
+            $replacement = $db->fetchOne('SELECT id FROM jeton_compte WHERE utilisateur_id = ? AND jeton_hash = ?', [
+                $id,
+                hash('sha256', $this->token('reset-mot-de-passe')),
+            ]);
+            self::assertIsInt($replacement);
+            $receipt = $directory . '/' . $replacement . '.result';
+            self::assertFileExists($receipt);
+            self::assertSame('1', file_get_contents($receipt));
+            self::assertNull($db->fetchOne('SELECT envoye FROM jeton_finalisation WHERE jeton_id = ?', [$replacement]));
+
+            $worker = new AccountTokenFinalization($this->orm, receiptDirectory: $directory);
+            self::assertSame(['processed' => 1, 'deferred' => 0], $worker->run());
+            self::assertFileDoesNotExist($receipt);
+            self::assertNotNull($db->fetchOne('SELECT utilise_le FROM jeton_compte WHERE id = ?', [$old]));
+            self::assertTrue($reset->reset($this->token('reset-mot-de-passe'), 'new-password-after-retry'));
+            self::assertCount(1, $this->messages);
+        } finally {
+            $writer->close();
+            (new Filesystem())->remove($directory);
+        }
+    }
+
     public static function passwordResetOutcomes(): iterable
     {
         yield 'échec SQL' => [0, null, true, true];
@@ -527,6 +577,53 @@ final class TokenLifecycleTest extends TestCase
         } finally {
             $reader->close();
             $filesystem->remove($directory);
+        }
+    }
+
+    public function testResetBoundsTheLockedReadOfThePendingDelivery(): void
+    {
+        [$email, $id] = $this->createUser(true);
+        [, $tokenId] = $this->createToken($id, 'reinitialisation');
+        $db = $this->orm->connection();
+        $locker = DriverManager::getConnection($db->getParams());
+        self::assertStringEndsWith('_test', (string) $locker->fetchOne('SELECT DATABASE()'));
+        $originalTimeout = (int) $db->fetchOne('SELECT @@SESSION.innodb_lock_wait_timeout');
+        $timeout = 10;
+        try {
+            $expiry = $db->fetchOne('SELECT UTC_TIMESTAMP() + INTERVAL 1 HOUR');
+            $db->update('jeton_compte', ['expire_le' => $expiry], ['id' => $tokenId]);
+            (new AccountTokenFinalization($this->orm))->enqueue($db, $tokenId, $expiry);
+            $db->executeStatement('SET SESSION innodb_lock_wait_timeout = ' . $timeout);
+            $locker->beginTransaction();
+            self::assertSame(
+                $tokenId,
+                $locker->fetchOne('SELECT jeton_id FROM jeton_finalisation WHERE jeton_id = ? FOR UPDATE', [$tokenId]),
+            );
+            $this->beforeMail = static fn() => self::fail('Le verrou doit interrompre la demande avant SMTP.');
+            $started = hrtime(true);
+            try {
+                $this->reset->requestForEmail($email);
+                self::fail('La lecture verrouillée doit signaler le conflit.');
+            } catch (LockWaitTimeoutException) {
+                self::assertLessThan(6_000_000_000, hrtime(true) - $started);
+            }
+            self::assertSame([], $this->messages);
+            self::assertFalse($db->isTransactionActive());
+            self::assertSame($timeout, (int) $db->fetchOne('SELECT @@SESSION.innodb_lock_wait_timeout'));
+            self::assertSame(
+                $id,
+                $locker->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE NOWAIT', [$id]),
+            );
+            $locker->update('jeton_finalisation', ['envoye' => 0], ['jeton_id' => $tokenId]);
+            $locker->commit();
+
+            $this->beforeMail = null;
+            self::assertTrue($this->reset->requestForUser($id));
+            self::assertCount(1, $this->messages);
+            self::assertSame($timeout, (int) $db->fetchOne('SELECT @@SESSION.innodb_lock_wait_timeout'));
+        } finally {
+            $locker->close();
+            $db->executeStatement('SET SESSION innodb_lock_wait_timeout = ' . $originalTimeout);
         }
     }
 
@@ -888,6 +985,67 @@ final class TokenLifecycleTest extends TestCase
         }
     }
 
+    public static function connectionLossCodes(): iterable
+    {
+        yield 'serveur parti' => [2006];
+        yield 'connexion perdue pendant la requête' => [2013];
+        yield 'session déconnectée' => [4031];
+    }
+
+    #[DataProvider('connectionLossCodes')]
+    public function testExclusivePreservesTheOperationExceptionAfterConnectionLoss(int $code): void
+    {
+        $store = $this->storeWithFinalizationFailure();
+        $db = $store->connection();
+        $db->releaseLockErrorCode = $code;
+        $originalError = new \RuntimeException('Fixture operation error');
+        try {
+            $store->exclusive('test-release-disconnect', static fn() => throw $originalError);
+            self::fail('L’erreur de l’opération doit remonter.');
+        } catch (\RuntimeException $error) {
+            self::assertSame($originalError, $error);
+            self::assertFalse($db->isConnected());
+        } finally {
+            $db->close();
+        }
+    }
+
+    public function testExclusiveDoesNotReconnectAfterTheOperationClosedTheSession(): void
+    {
+        $store = $this->storeWithFinalizationFailure();
+        $db = $store->connection();
+        $db->releaseLockErrorCode = 1064;
+        $originalError = new \RuntimeException('Fixture operation error');
+        try {
+            $store->exclusive('test-release-closed', static function () use ($db, $originalError): never {
+                $db->close();
+                throw $originalError;
+            });
+            self::fail('L’erreur de l’opération doit remonter.');
+        } catch (\RuntimeException $error) {
+            self::assertSame($originalError, $error);
+            self::assertFalse($db->isConnected());
+        } finally {
+            $db->close();
+        }
+    }
+
+    public function testExclusivePropagatesUnrelatedReleaseError(): void
+    {
+        $store = $this->storeWithFinalizationFailure();
+        $db = $store->connection();
+        $db->releaseLockErrorCode = 1064;
+        try {
+            $store->exclusive('test-release-error', static fn(): bool => true);
+            self::fail('L’erreur de libération doit remonter.');
+        } catch (DriverException $error) {
+            self::assertSame(1064, $error->getCode());
+            self::assertTrue($db->isConnected());
+        } finally {
+            $db->close();
+        }
+    }
+
     private function storeWithFinalizationFailure(): OrmStore
     {
         $params = $this->orm->connection()->getParams();
@@ -1168,6 +1326,7 @@ final class FinalizationFailureConnection extends Connection
     public int $confirmationAttempts = 0;
     public int $confirmationFailures = 0;
     public bool $nonRetryableConfirmation = false;
+    public ?int $releaseLockErrorCode = null;
     public bool $failIntent = false;
     public ?\Closure $beforeSmtpSettings = null;
     public ?\Closure $afterResetSnapshot = null;
@@ -1198,6 +1357,11 @@ final class FinalizationFailureConnection extends Connection
 
     public function fetchOne(string $query, array $params = [], array $types = []): mixed
     {
+        if ($this->releaseLockErrorCode !== null && $query === 'SELECT RELEASE_LOCK(?)') {
+            $error = new class ('Fixture release error', 'HY000', $this->releaseLockErrorCode) extends
+                AbstractException {};
+            throw $this->convertExceptionDuringQuery($error, $query, $params, $types);
+        }
         if ($this->armed && $query === 'SELECT id FROM utilisateur WHERE id = ? FOR UPDATE') {
             ++$this->finalizationAttempts;
             if ($this->finalizationAttempts <= $this->failures && $this->finalizationAttempts !== 3) {
