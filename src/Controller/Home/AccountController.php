@@ -153,12 +153,16 @@ final class AccountController
         $error = false;
         if ($request->isMethod('POST')) {
             $this->checkCsrf($request, 'account_email_' . $token);
-            if ($this->profile->confirmEmail($this->user()->getId(), $token)) {
-                $request->getSession()->invalidate();
+            try {
+                if ($this->profile->confirmEmail($this->user()->getId(), $token)) {
+                    $request->getSession()->invalidate();
 
-                return new RedirectResponse($this->urls->generate('unishare_login'), Response::HTTP_SEE_OTHER);
+                    return new RedirectResponse($this->urls->generate('unishare_login'), Response::HTTP_SEE_OTHER);
+                }
+                $error = true;
+            } catch (RetryableException) {
+                $request->getSession()->getFlashBag()->add('account_error', 'Le compte est occupé. Réessayez.');
             }
-            $error = true;
         }
 
         $response = $this->view->render($request, 'account/confirm_email', compact('token', 'error'));
