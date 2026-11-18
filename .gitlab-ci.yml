@@ -27,7 +27,7 @@ test:
   before_script:
     - apt-get update -qq && apt-get install -y -qq git unzip curl ca-certificates libonig-dev libicu-dev libpng-dev libjpeg62-turbo-dev libwebp-dev libcurl4-openssl-dev
     - docker-php-ext-configure gd --with-jpeg --with-webp
-    - docker-php-ext-install pdo_mysql mbstring intl gd curl
+    - docker-php-ext-install pdo_mysql mbstring intl gd curl bcmath
     - curl -fsSL https://getcomposer.org/installer -o /tmp/composer-setup.php
     - curl -fsSL https://composer.github.io/installer.sig -o /tmp/composer.sig
     - >-
@@ -41,6 +41,7 @@ test:
     - find deploy -type f -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
     - php tests/environment.php
     - bash tests/Shell/install-cron.sh
+    - bash tests/Shell/cron-log.sh
     - php bin/console importmap:install
     - php bin/console cache:warmup
     - php bin/console lint:twig templates
@@ -100,6 +101,11 @@ deploy:
       export RSYNC_RSH='ssh -i ~/.ssh/unishare -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20'
       target="$PLESK_USER@$PLESK_HOST"
       $RSYNC_RSH "$target" "mkdir -p '$REMOTE_APP'"
+      runtime_modules="$($RSYNC_RSH "$target" "export PATH='/var/www/vhosts/soares.etu.mmi-unistra.fr/.phpenv/shims:/usr/local/bin:/usr/bin:/bin'; php -m")"
+      for extension in curl mbstring openssl; do
+        printf '%s\n' "$runtime_modules" | grep -Fxq "$extension"
+      done
+      printf '%s\n' "$runtime_modules" | grep -Eq '^(bcmath|gmp)$'
       rsync -az --partial --delete-delay \
         --exclude '/.git/' --exclude '/vendor/' --exclude '/var/' \
         --exclude '/assets/vendor/' --exclude '/public/assets/' \

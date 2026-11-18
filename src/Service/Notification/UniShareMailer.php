@@ -4,6 +4,7 @@ namespace App\Service\Notification;
 
 use App\Service\Admin\AdminOperationException;
 use App\Service\Admin\AdminSettings;
+use App\Security\User;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
@@ -68,6 +69,10 @@ final class UniShareMailer
         ?string $link = null,
         ?string $action = null,
     ): bool {
+        // Les trois adresses de démonstration ne correspondent pas à des boîtes réelles.
+        if (User::isDemoAddress(mb_strtolower(trim($recipient)))) {
+            return true;
+        }
         try {
             if ($this->environment === 'prod' && !in_array($this->transport(), ['smtp', 'smtps'], true)) {
                 $this->logger->warning('Le transport SMTP UniShare est indisponible.');

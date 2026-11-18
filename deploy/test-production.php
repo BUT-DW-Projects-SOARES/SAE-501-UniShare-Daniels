@@ -96,10 +96,14 @@ $mailer = new App\Service\Notification\UniShareMailer(
 $hashers = new Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactory([
     App\Security\User::class => ['algorithm' => 'auto'],
 ]);
-$notifications = new App\Service\Notification\NotificationService(
-    new \App\Service\Persistence\OrmStore($container->get('doctrine')),
-);
 $orm = new App\Service\Persistence\OrmStore($container->get('doctrine'));
+$pushConfiguration = new App\Service\Notification\PushConfiguration(
+    getcwd(),
+    envValue('PUSH_VAPID_SUBJECT') ?: 'mailto:unishare@soares.etu.mmi-unistra.fr',
+    envValue('APP_PUBLIC_URL'),
+);
+$push = new App\Service\Notification\PushService($orm, $pushConfiguration);
+$notifications = new App\Service\Notification\NotificationService($orm, $push);
 $adminData = new App\Service\Admin\AdminData(
     new App\Service\Admin\AdminDashboardService($orm),
     new App\Service\Admin\AdminUserService($orm, $notifications, $mailer),
@@ -331,6 +335,65 @@ try {
         foreach (['/compte', '/calendrier', '/trajets', '/notifications'] as $path) {
             check('Page enseignant ' . $path, http('owner', $path)['status'] === 200);
         }
+        submit('owner', '/compte', '/compte/compatibilite', [
+            'attente_max_aller' => '30',
+            'attente_max_retour' => '90',
+        ]);
+        $tolerances = $db->fetchAssociative(
+            'SELECT attente_max_aller, attente_max_retour FROM utilisateur WHERE id=?',
+            [$id],
+        );
+        check(
+            'Compatibilité : préférences personnelles persistées',
+            (int) $tolerances['attente_max_aller'] === 30 && (int) $tolerances['attente_max_retour'] === 90,
+        );
+        check(
+            'Compatibilité : CSRF exigé',
+            http('owner', '/compte/compatibilite', [
+                '_csrf_token' => 'invalid',
+                'attente_max_aller' => '120',
+                'attente_max_retour' => '120',
+            ])['status'] === 403,
+        );
+        check('Push : clés VAPID privées opérationnelles', $pushConfiguration->publicKey() !== '');
+        $pushHandler = new GuzzleHttp\Handler\MockHandler([new GuzzleHttp\Psr7\Response(201)]);
+        $pushProbe = new App\Service\Notification\PushTransport($pushConfiguration, ['handler' => $pushHandler]);
+        $probeSubscription = [
+            'endpoint' => 'https://fcm.googleapis.com/fcm/send/unishare-production-qa',
+            'p256dh' => Minishlink\WebPush\VAPID::createVapidKeys()['publicKey'],
+            'auth' => rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '='),
+        ];
+        check(
+            'Push : signature et chiffrement en production sans réseau',
+            $pushProbe->send($probeSubscription) === 201 && $pushHandler->count() === 0,
+        );
+        $pushPage = http('owner', '/compte');
+        $pushDom = new DOMDocument();
+        @$pushDom->loadHTML('<?xml encoding="UTF-8">' . $pushPage['body']);
+        $pushPanel = (new DOMXPath($pushDom))->query('//*[@data-web-push]')->item(0);
+        check('Push : préférences accessibles en production', $pushPanel instanceof DOMElement);
+        $pushToken = $pushPanel->getAttribute('data-push-csrf');
+        check(
+            'Push : CSRF exigé',
+            http('owner', '/compte/push/activer', ['_csrf_token' => 'invalid', 'subscription' => '{}'])['status'] ===
+                403,
+        );
+        check(
+            'Push : endpoint privé refusé sans réseau',
+            http('owner', '/compte/push/activer', [
+                '_csrf_token' => $pushToken,
+                'subscription' => json_encode(['endpoint' => 'https://127.0.0.1/private']),
+            ])['status'] === 422,
+        );
+        $emailPreference = $db->fetchOne('SELECT notifications_email FROM utilisateur WHERE id=?', [$id]);
+        check(
+            'Push : désactivation du compte',
+            http('owner', '/compte/push/desactiver', ['_csrf_token' => $pushToken])['status'] === 200,
+        );
+        check(
+            'Push : préférence e-mail conservée',
+            $db->fetchOne('SELECT notifications_email FROM utilisateur WHERE id=?', [$id]) === $emailPreference,
+        );
         foreach (
             ['/admin', '/admin/utilisateurs', '/admin/trajets', '/admin/notifications', '/admin/configuration']
             as $path
@@ -435,6 +498,27 @@ try {
         $count = $calendar->sync($id, $adeUrl);
         check('Import ADE réel en production', $count > 0);
         check('Lien ADE chiffré et relisible', $calendar->link($id) === $adeUrl);
+        $db->update(
+            'calendrier_ade',
+            ['derniere_tentative_le' => gmdate('Y-m-d H:i:s', time() - 1801)],
+            ['utilisateur_id' => $id],
+        );
+        $orm->manager()->clear();
+        $calendarSnapshot = $db->fetchAssociative('SELECT * FROM calendrier_ade WHERE utilisateur_id=?', [$id]);
+        check(
+            'ADE : synchronisation du lien existant sans ressaisie',
+            $calendar->syncExisting($calendarSnapshot) === 'reussi',
+        );
+        $syncCommand = new Symfony\Bundle\FrameworkBundle\Console\Application($kernel);
+        check(
+            'ADE : commande planifiée disponible en simulation',
+            $syncCommand
+                ->find('app:sync-calendriers-ade')
+                ->run(
+                    new Symfony\Component\Console\Input\ArrayInput(['--dry-run' => true, '--limit' => '1']),
+                    new Symfony\Component\Console\Output\BufferedOutput(),
+                ) === 0,
+        );
         $date = $db->fetchOne(
             'SELECT MIN(date_locale) FROM creneau_cours c JOIN calendrier_ade a ON a.id=c.calendrier_id WHERE a.utilisateur_id=? AND date_locale>CURDATE()',
             [$id],
@@ -461,8 +545,9 @@ try {
         $day = '/calendrier?date=' . $date;
         submit('owner', $day, '/trajets/proposer', [
             'date' => $date,
-            'direction' => 'aller',
+            'direction' => 'aller_retour',
             'departure' => '07:30',
+            'return_time' => '17:30',
             'capacity' => '1',
         ]);
         $trip = (int) $db->fetchOne('SELECT id FROM trajet WHERE conducteur_id=? AND date_locale=? AND sens=?', [
@@ -471,6 +556,17 @@ try {
             'aller',
         ]);
         check('Création du trajet par HTTPS', $trip > 0);
+        $roundTrip = $db->fetchAssociative(
+            'SELECT id, groupe_aller_retour FROM trajet WHERE conducteur_id=? AND date_locale=? AND sens=?',
+            [$id, $date, 'retour'],
+        );
+        check(
+            'Aller-retour : deux propositions liées en une publication',
+            $roundTrip &&
+                $roundTrip['groupe_aller_retour'] !== null &&
+                $roundTrip['groupe_aller_retour'] ===
+                    $db->fetchOne('SELECT groupe_aller_retour FROM trajet WHERE id=?', [$trip]),
+        );
         check(
             'Connexion du passager',
             str_contains(
@@ -503,6 +599,12 @@ try {
         $teachers = $rides->presence($date, $id);
         $offers = $rides->offers($date, $id, $teachers);
         check('Compatibilités réelles calculées', count($teachers) > 0 && count($offers) > 0);
+        check(
+            'Aller-retour : réservation aller indépendante',
+            (int) $db->fetchOne("SELECT COUNT(*) FROM reservation WHERE trajet_id=? AND statut='active'", [
+                $roundTrip['id'],
+            ]) === 0,
+        );
         submit('passenger', $day, '/trajets/' . $trip . '/quitter');
         check(
             'Place libérée après départ',
@@ -528,6 +630,10 @@ try {
         );
         submit('admin', '/admin/trajets/' . $trip, '/admin/trajets/' . $trip . '/supprimer');
         check('Suppression du trajet annulé', !$db->fetchOne('SELECT id FROM trajet WHERE id=?', [$trip]));
+        check(
+            'Aller-retour : retour conservé après annulation de l’aller',
+            $db->fetchOne('SELECT statut FROM trajet WHERE id=?', [$roundTrip['id']]) === 'ouvert',
+        );
         submit('owner', '/notifications', '/notifications/tout-lire');
         check('Notifications marquées lues', $notifications->countUnread($id) === 0);
         submit('owner', '/notifications', '/notifications/vider');

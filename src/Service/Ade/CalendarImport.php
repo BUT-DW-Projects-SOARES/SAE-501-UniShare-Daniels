@@ -59,101 +59,95 @@ final class CalendarImport
     public function sync(int $userId, string $url): int
     {
         $source = $this->sourceUrl($url);
-        $snapshot = $this->orm->one('calendrier_ade', ['utilisateur_id' => $userId]);
+        $snapshot = $this->claim($userId, $url);
+        if ($snapshot === null) {
+            throw new \DomainException('Le compte ne permet plus la synchronisation ADE.');
+        }
         try {
             $rows = $this->download($source);
         } catch (\Throwable) {
-            $this->orm->transactional(function (Connection $db) use ($userId, $url, $snapshot): void {
-                if ($this->matchesSnapshot($userId, $snapshot)) {
-                    $this->saveStatus($userId, $url, 'echec');
-                }
-            });
+            $this->complete($snapshot, [], 'echec');
             throw new \DomainException('Le calendrier ADE est inaccessible ou son export iCal est invalide.');
         }
-
-        // Un import invalide doit conserver les derniers créneaux utilisables.
-        $applied = $this->orm->transactional(function (Connection $db) use ($userId, $url, $rows, $snapshot): bool {
-            if (!$this->matchesSnapshot($userId, $snapshot)) {
-                return false;
-            }
-            $this->saveStatus($userId, $url, 'reussi');
-            $calendar = $this->orm->one('calendrier_ade', ['utilisateur_id' => $userId])['id'];
-            $this->orm->delete('creneau_cours', ['calendrier_id' => $calendar]);
-            $this->orm->insertMany(
-                'creneau_cours',
-                array_map(static fn(array $row): array => $row + ['calendrier_id' => $calendar], $rows),
-            );
-            return true;
-        });
-
-        if (!$applied) {
-            throw new \DomainException('Le lien ADE a été modifié ou supprimé pendant la synchronisation.');
+        if ($this->complete($snapshot, $rows, 'reussi') === 'ignore') {
+            throw new \DomainException('Le lien ADE a changé ou une synchronisation plus récente a commencé.');
         }
         return count($rows);
     }
 
-    private function matchesSnapshot(int $userId, ?array $snapshot): bool
+    /** Le nonce distingue les tentatives, y compris celles utilisant le même lien. */
+    private function claim(int $userId, string $url, ?array $expected = null): ?array
     {
-        $db = $this->orm->connection();
-        if (
-            !$db->fetchOne(
-                'SELECT id FROM utilisateur WHERE id = ? AND suspendu_le IS NULL AND anonymise_le IS NULL FOR UPDATE',
+        return $this->orm->transactional(function (Connection $db) use ($userId, $url, $expected): ?array {
+            $user = $db->fetchAssociative(
+                'SELECT id, suspendu_le, anonymise_le FROM utilisateur WHERE id = ? FOR UPDATE',
                 [$userId],
-            )
-        ) {
-            return false;
-        }
-        $current = $db->fetchAssociative('SELECT * FROM calendrier_ade WHERE utilisateur_id = ? FOR UPDATE', [$userId]);
-        return $snapshot === null
-            ? $current === false
-            : $current &&
-                    (int) $current['id'] === (int) $snapshot['id'] &&
-                    $current['url_ical_chiffree'] === $snapshot['url_ical_chiffree'];
+            );
+            if (!$user || $user['suspendu_le'] !== null || $user['anonymise_le'] !== null) {
+                return null;
+            }
+            $current = $db->fetchAssociative('SELECT * FROM calendrier_ade WHERE utilisateur_id = ? FOR UPDATE', [
+                $userId,
+            ]);
+            if (
+                $expected !== null &&
+                (!$this->activeUser($userId) ||
+                    !$current ||
+                    (int) $current['id'] !== (int) $expected['id'] ||
+                    $current['url_ical_chiffree'] !== $expected['url_ical_chiffree'] ||
+                    ($current['derniere_tentative_le'] !== null &&
+                        $current['derniere_tentative_le'] > gmdate('Y-m-d H:i:s', time() - 1800)))
+            ) {
+                return null;
+            }
+            $values = ['url_ical_chiffree' => $this->encrypt($url), 'derniere_tentative_le' => gmdate('Y-m-d H:i:s')];
+            if (!$current) {
+                $values['statut_sync'] = 'en_attente';
+            }
+            $this->orm->save('calendrier_ade', ['utilisateur_id' => $userId], $values);
+            return $db->fetchAssociative('SELECT * FROM calendrier_ade WHERE utilisateur_id = ?', [$userId]);
+        });
     }
 
     /** Ignore les réponses devenues obsolètes pendant le téléchargement. */
     public function syncExisting(array $snapshot): string
     {
-        $claimed = $this->orm->transactional(function () use ($snapshot): bool {
-            if (
-                !$this->matchesSnapshot((int) $snapshot['utilisateur_id'], $snapshot) ||
-                !$this->activeUser((int) $snapshot['utilisateur_id'])
-            ) {
-                return false;
-            }
-            // La tentative reste datée même si l'écriture des cours échoue ensuite.
-            $this->orm->update(
-                'calendrier_ade',
-                ['derniere_tentative_le' => gmdate('Y-m-d H:i:s')],
-                ['id' => $snapshot['id']],
-            );
-            return true;
-        });
-        if (!$claimed) {
+        $url = $this->decrypt($snapshot['url_ical_chiffree']);
+        $snapshot = $this->claim((int) $snapshot['utilisateur_id'], $url, $snapshot);
+        if ($snapshot === null) {
             return 'ignore';
         }
         $rows = [];
         $status = 'reussi';
         try {
-            $url = $this->decrypt($snapshot['url_ical_chiffree']);
             $rows = $this->download($this->sourceUrl($url));
         } catch (\Throwable) {
             $status = 'echec';
         }
+        return $this->complete($snapshot, $rows, $status, true);
+    }
 
-        return $this->orm->transactional(function (Connection $db) use ($snapshot, $rows, $status): string {
-            $db->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$snapshot['utilisateur_id']]);
+    private function complete(array $snapshot, array $rows, string $status, bool $scheduled = false): string
+    {
+        return $this->orm->transactional(function (Connection $db) use ($snapshot, $rows, $status, $scheduled): string {
+            $user = $db->fetchAssociative(
+                'SELECT id, suspendu_le, anonymise_le FROM utilisateur WHERE id = ? FOR UPDATE',
+                [$snapshot['utilisateur_id']],
+            );
             $current = $db->fetchAssociative('SELECT * FROM calendrier_ade WHERE id = ? FOR UPDATE', [$snapshot['id']]);
             if (
+                !$user ||
+                $user['suspendu_le'] !== null ||
+                $user['anonymise_le'] !== null ||
                 !$current ||
                 $current['url_ical_chiffree'] !== $snapshot['url_ical_chiffree'] ||
-                !$this->activeUser((int) $snapshot['utilisateur_id'])
+                ($scheduled && !$this->activeUser((int) $snapshot['utilisateur_id']))
             ) {
                 return 'ignore';
             }
-            $values = ['derniere_tentative_le' => gmdate('Y-m-d H:i:s'), 'statut_sync' => $status];
+            $values = ['statut_sync' => $status];
             if ($status === 'reussi') {
-                $values['derniere_reussite_le'] = $values['derniere_tentative_le'];
+                $values['derniere_reussite_le'] = gmdate('Y-m-d H:i:s');
             }
             $this->orm->update('calendrier_ade', $values, ['id' => $snapshot['id']]);
             if ($status === 'reussi') {
@@ -308,7 +302,7 @@ final class CalendarImport
         return false;
     }
 
-    private function saveStatus(int $userId, string $url, string $status): void
+    private function encrypt(string $url): string
     {
         // Un nonce distinct évite de réutiliser le flux de chiffrement entre deux liens.
         $nonce = random_bytes(12);
@@ -324,15 +318,6 @@ final class CalendarImport
         if ($cipher === false) {
             throw new \RuntimeException('Le lien ADE n’a pas pu être protégé.');
         }
-        $timestamp = $status === 'reussi' ? gmdate('Y-m-d H:i:s') : null;
-        $values = [
-            'url_ical_chiffree' => base64_encode($nonce . $tag . $cipher),
-            'statut_sync' => $status,
-            'derniere_tentative_le' => gmdate('Y-m-d H:i:s'),
-        ];
-        if ($timestamp !== null) {
-            $values['derniere_reussite_le'] = $timestamp;
-        }
-        $this->orm->save('calendrier_ade', ['utilisateur_id' => $userId], $values);
+        return base64_encode($nonce . $tag . $cipher);
     }
 }

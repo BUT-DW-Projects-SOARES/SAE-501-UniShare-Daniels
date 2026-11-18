@@ -84,6 +84,16 @@ final class UniShareMailerTest extends TestCase
         self::assertFalse($mail->send('recipient@example.invalid', 'Test', 'Message'));
     }
 
+    public function testDemoRecipientsNeverWaitForTheSmtpTransport(): void
+    {
+        $transport = $this->createMock(MailerInterface::class);
+        $transport->expects(self::never())->method('send');
+        $mail = $this->service($transport, $this->createStub(UrlGeneratorInterface::class));
+        foreach (['admin@sae501.fr', 'florian.seitz@sae501.fr', 'daniels.soares@sae501.fr'] as $recipient) {
+            self::assertTrue($mail->send($recipient, 'Notification', 'Message'));
+        }
+    }
+
     public function testTransportFailureReturnsFalse(): void
     {
         $transport = $this->createMock(MailerInterface::class);

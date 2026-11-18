@@ -1,8 +1,8 @@
 # Modèle de données UniShare
 
 - `schema.sql` contient le schéma complet MariaDB, sans données personnelles ni secrets. Il s’utilise sur une base vide, en alternative à l’exécution des migrations.
-- `mcd_unishare.png` et `mcd_unishare.svg` présentent les neuf entités et leurs cardinalités. La source Graphviz est `mcd_unishare.dot`.
-- Les neuf fichiers PHP dans `migrations/` sont l’historique à exécuter pour une installation ou une mise à jour avec Doctrine Migrations. Ne pas importer `schema.sql` dans une base déjà migrée.
+- `mcd_unishare.png` et `mcd_unishare.svg` présentent les onze entités et leurs cardinalités. La source Graphviz est `mcd_unishare.dot`.
+- Les treize fichiers PHP dans `migrations/` sont l’historique à exécuter pour une installation ou une mise à jour avec Doctrine Migrations. Ne pas importer `schema.sql` dans une base déjà migrée.
 
 | Association | Cardinalités |
 |---|---|
@@ -15,6 +15,9 @@
 | Utilisateur demande un changement d’e-mail | Utilisateur 0,1 ; demande 1,1 |
 | Utilisateur reçoit des notifications | Utilisateur 0,n ; notification 1,1 |
 | Utilisateur déclenche une notification | Utilisateur 0,n ; notification 0,1 |
+| Utilisateur active des abonnements Push | Utilisateur 0,n ; abonnement 1,1 |
+| Abonnement possède des envois en file | Abonnement 0,n ; envoi 1,1 |
+| Notification génère des envois Push | Notification 0,n ; envoi 1,1 |
 
 `parametre` contient les réglages globaux et n’a pas d’association utilisateur. La demande de changement d’e-mail utilise l’identifiant du compte comme identifiant partagé. Les clés étrangères sont représentées par les associations dans le MCD.
 
@@ -22,8 +25,12 @@ Les créneaux sont stockés en UTC et regroupés par date civile Europe/Paris. L
 
 Les liens ADE et le secret SMTP enregistré dans les réglages sont chiffrés. Les mots de passe sont hachés et les jetons de confirmation ne sont stockés qu’avec leur empreinte.
 
-`utilisateur.presence_iut_jusqua` conserve une expiration UTC nullable, valable une heure et révocable. Son nom historique est conservé pour compatibilité ; il concerne les deux lieux. `presence_lieu` est nullable et limité à `iut` ou `rotonde`. Un seul signalement existe par compte : une nouvelle confirmation remplace le lieu et l’expiration précédents. La migration 190000 attribue `iut` aux expirations déjà présentes sans créer de nouveau consentement. Le retrait, la purge, l’anonymisation et la remise à zéro des démos effacent les deux champs. Aucune coordonnée ni historique n’est conservé. Les neuf tables et leurs relations restent identiques. `app:purge-presences` efface les expirations échues et les lieux isolés sans expiration ; la lecture exclut immédiatement les expirations échues.
+`utilisateur.presence_iut_jusqua` conserve une expiration UTC nullable, valable une heure et révocable. Son nom historique est conservé pour compatibilité ; il concerne les deux lieux. `presence_lieu` est nullable et limité à `iut` ou `rotonde`. Un seul signalement existe par compte : une nouvelle confirmation remplace le lieu et l’expiration précédents. La migration 190000 attribue `iut` aux expirations déjà présentes sans créer de nouveau consentement. Le retrait, la purge, l’anonymisation et la remise à zéro des démos effacent les deux champs. Aucune coordonnée ni historique n’est conservé. Les migrations de présence ne créent pas de nouvelle table. `app:purge-presences` efface les expirations échues et les lieux isolés sans expiration ; la lecture exclut immédiatement les expirations échues.
 
 Les contrôles utilisent une précision positive de 100 m maximum et `distance + précision <= 300 m` pour chacun des deux centres. IUT : 48.81640 / 7.78680. Rotonde P+R : 48.5912264325338 / 7.72610093327335, valeurs `data-lat` et `data-lng` de la carte de la [fiche officielle Parking Rotonde de Strasbourg](https://www.strasbourg.eu/lieu/-/entity/sig/1394_DEP_20/parking-rotonde), vérifiées le 17 novembre 2026. Ces centres sont des paramètres publics de l’application, jamais les coordonnées d’un utilisateur.
 
 API : POST `/compte/presence/confirmer`, champs `latitude`, `longitude`, `accuracy`, `_csrf_token` (intention `iut_presence`) et `lieu` (`iut` par défaut s’il est absent, ou `rotonde`). Succès JSON : `until` ISO UTC, `lieu`, `label`. Retrait : POST `/compte/presence/retirer`, même CSRF, réponse avec ces trois clés à `null`. Un lieu invalide retourne 422 sans mutation ; aucune coordonnée n’est renvoyée. Le compte vient exclusivement de la session active. Les choix de lieu ne changent ni ADE, ni les compatibilités, ni les réservations.
+
+Les migrations 200000 à 230000 ajoutent les options du CC : `notifications_push` désactivé par défaut, `push_subscription` et `push_outbox`, la dernière tentative ADE, l'association aller-retour et deux attentes conseillées par sens. Les abonnements limitent les appareils à cinq par compte, utilisent une empreinte unique d'endpoint et sont supprimés à la désactivation ou l'anonymisation. La file lie une notification à un abonnement, avec unicité du couple, cinq essais maximum et expiration à 24 heures. Les clés VAPID privées restent hors base, dans le stockage privé du serveur.
+
+`calendrier_ade.derniere_tentative_le` est préenregistré avant HTTP, pour répartir les imports malgré une erreur d'écriture ultérieure. `trajet.groupe_aller_retour` associe deux propositions sans coupler leurs réservations ni leurs annulations. `utilisateur.attente_max_aller` et `attente_max_retour` sont bornés de 15 à 240 minutes et valent 120 par défaut ; les contraintes SQL et la validation PHP concordent. Ces préférences modifient les conseils, jamais les droits de réservation.

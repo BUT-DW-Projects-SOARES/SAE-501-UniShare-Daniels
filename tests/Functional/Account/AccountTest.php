@@ -31,6 +31,27 @@ final class AccountTest extends WebTestCase
         parent::tearDown();
     }
 
+    public function testAccountDisplaysTheLatestAdeAttemptForAnExistingCalendar(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        $user = $this->account();
+        $this->database->insert('calendrier_ade', [
+            'utilisateur_id' => $user->getId(),
+            'url_ical_chiffree' => '',
+            'statut_sync' => 'reussi',
+            'derniere_reussite_le' => '2026-11-17 12:00:00',
+            'derniere_tentative_le' => '2026-11-18 08:45:00',
+        ]);
+        $client->loginUser($user);
+        self::getContainer()->get('twig')->enableStrictVariables();
+        $page = $client->request('GET', '/compte');
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('Dernière tentative', $page->filter('#account')->text());
+        self::assertStringContainsString('18/11/2026 à 09:45', $page->filter('#account')->text());
+        self::assertStringContainsString('17/11/2026 à 13:00', $page->filter('#account')->text());
+    }
+
     public function testProfileUpdatePersistsAndRejectsInvalidCsrf(): void
     {
         $client = self::createClient();

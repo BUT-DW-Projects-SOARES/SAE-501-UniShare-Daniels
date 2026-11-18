@@ -43,14 +43,14 @@ const { default: AppController } = await import('../../assets/js/controllers/app
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 const enable = () => document.querySelector('[data-push-enable]');
 const panel = () => document.querySelector('[data-web-push]');
-let app, permissions, subscriptions, unsubscribes, registrations, posts, subscription;
+let app, permissions, subscriptions, unsubscribes, registrations, posts, subscription, updates;
 beforeEach(async () => {
     localStorage.clear();
     document.body.dataset.pushAccount = '1';
     document.body.dataset.pushBase = '/unishare/';
     document.body.innerHTML = `<div id="app-shell"><header class="topbar" tabindex="-1"></header><button id="menu-toggle"></button><div class="sidebar"><button id="close-menu"></button><nav id="main-nav"><a href="/compte">Compte</a></nav></div><button id="menu-backdrop"></button><details id="share-page"></details><input id="share-url"><p id="share-status"></p><button id="copy-share-url"></button><button id="back-to-top"></button><main id="app"><section data-web-push data-push-enabled="0" data-push-key="BAAA" data-push-csrf="csrf" data-push-worker="/unishare/push-worker.js" data-push-scope="/unishare/" data-push-enable-url="/unishare/compte/push/activer" data-push-disable-url="/unishare/compte/push/desactiver"><p data-push-status></p><button data-push-enable>Activer</button><button data-push-disable>Desactiver</button></section></main></div>`;
     document.body.dataset.controller = 'app';
-    permissions = subscriptions = unsubscribes = 0;
+    permissions = subscriptions = unsubscribes = updates = 0;
     registrations = [];
     posts = [];
     subscription = {
@@ -62,6 +62,9 @@ beforeEach(async () => {
     };
     const registration = {
         active: {},
+        update: async () => {
+            updates++;
+        },
         pushManager: {
             getSubscription: async () => null,
             subscribe: async () => {
@@ -180,18 +183,112 @@ test('account change clears a previous browser subscription without changing ser
     assert.equal(posts.length, 0);
 });
 
-test('service worker keeps generic content and restricts clicks to its origin and application path', async () => {
+test('reusing an existing subscription survives a temporary API failure', async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    registration.pushManager.getSubscription = async () => subscription;
+    panel().dataset.pushEnabled = '1';
+    globalThis.fetch = async () => ({ ok: false, json: async () => ({ message: 'Temporary failure' }) });
+    enable().click();
+    await flush();
+    assert.equal(subscriptions, 0);
+    assert.equal(unsubscribes, 0);
+    assert.equal(panel().dataset.pushEnabled, '1');
+    assert.match(document.querySelector('.toast-error').textContent, /Temporary failure/);
+});
+
+test('an active account without a local subscription shows an explicit reactivation and updates worker without permission', async () => {
+    document.body.removeAttribute('data-controller');
+    await flush();
+    panel().dataset.pushEnabled = '1';
+    document.body.dataset.controller = 'app';
+    await flush();
+    await flush();
+    assert.equal(permissions, 0);
+    assert.equal(subscriptions, 0);
+    assert.equal(registrations.length, 0);
+    assert.ok(updates > 0);
+    assert.match(document.querySelector('[data-push-status]').textContent, /cet appareil doit être réactivé/);
+    assert.match(enable().textContent, /Réactiver/);
+});
+
+test('failed account cleanup keeps the previous identity and can be retried explicitly', async () => {
+    document.body.removeAttribute('data-controller');
+    await flush();
+    localStorage.setItem('unishare-push-account:/unishare/', 'old-user');
+    let attempts = 0;
+    const old = {
+        unsubscribe: async () => {
+            if (++attempts === 1) throw new Error('Provider failure');
+            return true;
+        },
+    };
+    navigator.serviceWorker.getRegistration = async () => ({
+        pushManager: { getSubscription: async () => old },
+        getNotifications: async () => [],
+    });
+    document.body.dataset.controller = 'app';
+    await flush();
+    await flush();
+    assert.equal(localStorage.getItem('unishare-push-account:/unishare/'), 'old-user');
+    assert.match(document.querySelector('.toast-error').textContent, /nettoyage.*échoué/);
+    assert.equal(posts.length, 0);
+    enable().click();
+    await flush();
+    await flush();
+    assert.equal(attempts, 2);
+    assert.equal(localStorage.getItem('unishare-push-account:/unishare/'), '1');
+    assert.equal(posts.length, 1);
+});
+
+test('blocked local storage uses remembered account identity for cleanup', async () => {
+    document.body.removeAttribute('data-controller');
+    await flush();
+    const storage = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        get() {
+            throw new DOMException('Blocked', 'SecurityError');
+        },
+    });
+    try {
+        navigator.serviceWorker.getRegistration = async () => ({
+            pushManager: { getSubscription: async () => subscription },
+            getNotifications: async () => [],
+        });
+        document.body.dataset.pushAccount = '2';
+        document.body.dataset.controller = 'app';
+        await flush();
+        await flush();
+        assert.equal(unsubscribes, 1);
+        assert.equal(posts.length, 0);
+    } finally {
+        Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage, writable: true });
+    }
+});
+
+test('service worker shows distinct detailed messages and restricts clicks to its origin and application path', async () => {
     for (const prefix of ['/', '/unishare/']) {
         const listeners = {};
         const shown = [];
         const opened = [];
+        let installed = 0,
+            claimed = 0;
         const self = {
+            skipWaiting: async () => {
+                installed++;
+            },
             location: { href: `https://example.invalid${prefix}push-worker.js` },
             addEventListener: (name, fn) => {
                 listeners[name] = fn;
             },
             registration: { showNotification: async (...args) => shown.push(args) },
-            clients: { matchAll: async () => [], openWindow: async (url) => opened.push(url) },
+            clients: {
+                claim: async () => {
+                    claimed++;
+                },
+                matchAll: async () => [],
+                openWindow: async (url) => opened.push(url),
+            },
         };
         vm.runInNewContext(readFileSync(new URL('../../public/push-worker.js', import.meta.url), 'utf8'), {
             self,
@@ -199,15 +296,56 @@ test('service worker keeps generic content and restricts clicks to its origin an
         });
         assert.equal(listeners.fetch, undefined);
         let pending;
-        listeners.push({
-            data: { json: () => ({ body: 'Private text' }) },
+        listeners.install({
             waitUntil: (value) => {
                 pending = value;
             },
         });
         await pending;
-        assert.equal(shown[0][0], 'UniShare');
-        assert.doesNotMatch(shown[0][1].body, /Private/);
+        listeners.activate({
+            waitUntil: (value) => {
+                pending = value;
+            },
+        });
+        await pending;
+        assert.equal(installed, 1);
+        assert.equal(claimed, 1);
+        listeners.push({
+            data: {
+                json: () => ({
+                    id: 51,
+                    title: 'Réservation de covoiturage',
+                    body: 'Camille a rejoint le trajet aller du 2026-12-03 à 08:15.',
+                    url: 'https://evil.invalid/ade?token=secret',
+                }),
+            },
+            waitUntil: (value) => {
+                pending = value;
+            },
+        });
+        await pending;
+        assert.equal(shown[0][0], 'Réservation de covoiturage');
+        assert.match(shown[0][1].body, /Camille.*aller.*08:15/);
+        assert.equal(shown[0][1].tag, 'unishare-notification-51');
+        assert.equal(shown[0][1].renotify, true);
+        assert.equal(shown[0][1].data.url, `https://example.invalid${prefix}notifications`);
+        listeners.push({
+            data: {
+                json: () => ({
+                    id: 52,
+                    title: 'Covoiturage annulé',
+                    body: 'Alex a annulé le trajet retour du 2026-12-03 à 17:15.',
+                }),
+            },
+            waitUntil: (value) => {
+                pending = value;
+            },
+        });
+        await pending;
+        assert.notEqual(shown[0][0], shown[1][0]);
+        assert.notEqual(shown[0][1].tag, shown[1][1].tag);
+        assert.match(shown[1][1].body, /Alex.*retour.*17:15/);
+        assert.equal(shown[1][1].renotify, true);
         for (const url of [
             'https://evil.invalid/private',
             'https://example.invalid/unishare-other/private',

@@ -78,10 +78,15 @@ final class PushService
         ) {
             return;
         }
-        foreach ($this->orm->rows('push_subscription', ['utilisateur_id' => $id]) as $subscription) {
+        // La lecture courante garde les FK stables jusqu’au commit métier.
+        $subscriptions = $db->fetchFirstColumn(
+            'SELECT id FROM push_subscription WHERE utilisateur_id = ? ORDER BY id FOR UPDATE',
+            [$id],
+        );
+        foreach ($subscriptions as $subscription) {
             $now = gmdate('Y-m-d H:i:s');
             $this->orm->insert('push_outbox', [
-                'subscription_id' => $subscription['id'],
+                'subscription_id' => (int) $subscription,
                 'notification_id' => $notification,
                 'tentatives' => 0,
                 'cree_le' => $now,

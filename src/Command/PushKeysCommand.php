@@ -3,6 +3,7 @@
 namespace App\Command;
 
 use Minishlink\WebPush\VAPID;
+use App\Service\Notification\PushConfiguration;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -30,13 +31,34 @@ final class PushKeysCommand extends Command
         try {
             $path = $directory . '/vapid.json';
             if (is_file($path)) {
+                try {
+                    $keys = json_decode(file_get_contents($path), true, 8, JSON_THROW_ON_ERROR);
+                    if (!is_array($keys)) {
+                        throw new \RuntimeException();
+                    }
+                    VAPID::validate(['subject' => 'mailto:unishare@soares.etu.mmi-unistra.fr'] + $keys);
+                    if (!PushConfiguration::validKeyPair($keys)) {
+                        throw new \RuntimeException();
+                    }
+                } catch (\Throwable) {
+                    $output->writeln(
+                        '<error>Clés VAPID illisibles. Restaurez le stockage privé avant de déployer.</error>',
+                    );
+                    return Command::FAILURE;
+                }
                 $output->writeln('Clés VAPID existantes conservées.');
                 return Command::SUCCESS;
             }
             $temporary = tempnam($directory, '.vapid-');
+            if ($temporary === false) {
+                return Command::FAILURE;
+            }
             try {
                 chmod($temporary, 0600);
-                file_put_contents($temporary, json_encode(VAPID::createVapidKeys(), JSON_THROW_ON_ERROR));
+                $contents = json_encode(VAPID::createVapidKeys(), JSON_THROW_ON_ERROR);
+                if (file_put_contents($temporary, $contents) !== strlen($contents)) {
+                    return Command::FAILURE;
+                }
                 if (!rename($temporary, $path)) {
                     return Command::FAILURE;
                 }

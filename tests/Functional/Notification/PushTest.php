@@ -3,6 +3,14 @@
 namespace App\Tests\Functional\Notification;
 
 use App\Security\User;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception\LockWaitTimeoutException;
+use Symfony\Component\Console\Tester\CommandTester;
+use App\Command\PushSendCommand;
+use RuntimeException;
+use Throwable;
+use LogicException;
+
 use App\Service\Notification\NotificationService;
 use App\Service\Notification\PushConfiguration;
 use App\Service\Notification\PushService;
@@ -117,7 +125,17 @@ final class PushTest extends WebTestCase
             self::getContainer()->get(NotificationService::class)->publish($owner->getId(), 'test', 'Private');
             $transport = $this->createMock(PushTransport::class);
             $transport->expects(self::once())->method('send')->willReturn($status);
-            self::assertGreaterThanOrEqual(1, (new PushWorker($orm, $transport))->run());
+            $worker = new PushWorker($orm, $transport);
+            self::assertGreaterThanOrEqual(1, $worker->run());
+            self::assertSame(
+                [
+                    'sent' => (int) ($status === 201),
+                    'retried' => 0,
+                    'rejected' => (int) ($status === 400),
+                    'expired' => (int) in_array($status, [404, 410], true),
+                ],
+                $worker->statistics(),
+            );
             self::assertSame(0, $this->rowCount('push_outbox'));
             if (in_array($status, [404, 410])) {
                 self::assertSame(0, $this->rowCount('push_subscription'));
@@ -208,6 +226,298 @@ final class PushTest extends WebTestCase
         self::assertResponseRedirects();
         self::assertSame(1, $this->rowCount('push_subscription'));
         self::assertSame(1, (int) $this->preference($owner));
+    }
+
+    public function testRealTransportSignsAndEncryptsWithoutContactingProvider(): void
+    {
+        self::createClient();
+        $history = [];
+        $handler = \GuzzleHttp\HandlerStack::create(
+            new \GuzzleHttp\Handler\MockHandler([
+                new \GuzzleHttp\Psr7\Response(201),
+                new \GuzzleHttp\Psr7\Response(410),
+                new \GuzzleHttp\Psr7\Response(503),
+            ]),
+        );
+        $handler->push(\GuzzleHttp\Middleware::history($history));
+        $transport = new PushTransport(self::getContainer()->get(PushConfiguration::class), ['handler' => $handler]);
+        $receiver = VAPID::createVapidKeys();
+        $subscription = $this->subscription();
+        $subscription['keys']['p256dh'] = $receiver['publicKey'];
+        $input = ['endpoint' => $subscription['endpoint']] +
+            $subscription['keys'] + [
+                'notification_id' => 51,
+                'type' => 'reservation',
+                'contenu' => 'Camille Martin a rejoint le trajet aller du 2026-12-03 à 08:15.',
+            ];
+        foreach ([201, 410, 503] as $status) {
+            self::assertSame($status, $transport->send($input));
+        }
+        self::assertCount(3, $history);
+        foreach ($history as $exchange) {
+            $request = $exchange['request'];
+            self::assertSame('POST', $request->getMethod());
+            self::assertSame($input['endpoint'], (string) $request->getUri());
+            self::assertStringStartsWith('vapid t=', $request->getHeaderLine('Authorization'));
+            self::assertSame('aes128gcm', $request->getHeaderLine('Content-Encoding'));
+            self::assertSame('300', $request->getHeaderLine('TTL'));
+            self::assertStringNotContainsString('Une nouvelle notification', (string) $request->getBody());
+            self::assertGreaterThan(100, strlen((string) $request->getBody()));
+            $payload = $this->decrypt((string) $request->getBody(), $receiver, $subscription['keys']['auth']);
+            self::assertSame(51, $payload['id']);
+            self::assertSame('Réservation de covoiturage', $payload['title']);
+            self::assertSame($input['contenu'], $payload['body']);
+            self::assertStringEndsWith('/notifications', $payload['url']);
+            self::assertSame(['id', 'title', 'body', 'url'], array_keys($payload));
+            self::assertFalse($exchange['options']['allow_redirects']);
+            self::assertSame(3, $exchange['options']['connect_timeout']);
+            self::assertSame(5, $exchange['options']['timeout']);
+        }
+    }
+
+    public function testEnqueueLocksOnlyRecipientDevicesAndSurvivesAlreadyDeletedSubscription(): void
+    {
+        self::createClient();
+        $owner = $this->account();
+        $other = $this->account();
+        $push = self::getContainer()->get(PushService::class);
+        $orm = self::getContainer()->get(OrmStore::class);
+        foreach ([$owner, $owner, $other] as $user) {
+            $push->subscribe($user->getId(), $this->subscription());
+        }
+        $second = DriverManager::getConnection($this->db->getParams());
+        $second->executeStatement('SET SESSION innodb_lock_wait_timeout = 1');
+        $notifications = self::getContainer()->get(NotificationService::class);
+        $this->db->beginTransaction();
+        try {
+            $notifications->publish(
+                $owner->getId(),
+                'reservation',
+                'Camille a rejoint le trajet aller du 2026-12-03 à 08:15.',
+            );
+            self::assertSame(2, $this->rowCount('push_outbox'));
+            $otherSubscription = (int) $this->db->fetchOne(
+                'SELECT id FROM push_subscription WHERE utilisateur_id = ?',
+                [$other->getId()],
+            );
+            self::assertSame(1, $second->delete('push_subscription', ['id' => $otherSubscription]));
+            $ownSubscription = (int) $this->db->fetchOne(
+                'SELECT MIN(id) FROM push_subscription WHERE utilisateur_id = ?',
+                [$owner->getId()],
+            );
+            try {
+                $second->delete('push_subscription', ['id' => $ownSubscription]);
+                self::fail('A concurrent deletion must wait for publication commit');
+            } catch (LockWaitTimeoutException) {
+                self::assertSame(2, $this->rowCount('push_outbox'));
+            }
+            $this->db->commit();
+            self::assertSame(1, $second->delete('push_subscription', ['id' => $ownSubscription]));
+            self::assertSame(1, $this->rowCount('push_outbox'));
+            $this->db->beginTransaction();
+            $orm->rows('push_subscription', ['utilisateur_id' => $owner->getId()]);
+            $second->delete('push_subscription', ['utilisateur_id' => $owner->getId()]);
+            $notifications->publish(
+                $owner->getId(),
+                'reservation_annulee',
+                'Camille a quitté le trajet retour du 2026-12-03 à 17:15.',
+            );
+            $this->db->commit();
+            self::assertSame(0, $this->rowCount('push_outbox'));
+            self::assertSame(2, $this->rowCount('notification'));
+        } finally {
+            if ($this->db->isTransactionActive()) {
+                $this->db->rollBack();
+            }
+            $orm->manager()->clear();
+            $second->close();
+        }
+    }
+
+    public function testTemporaryStatusesAndExceptionsRetryThenSucceedWithAggregateDiagnostics(): void
+    {
+        self::createClient();
+        $owner = $this->account();
+        self::getContainer()->get(PushService::class)->subscribe($owner->getId(), $this->subscription());
+        $orm = self::getContainer()->get(OrmStore::class);
+        foreach ([408, 425, 429, new RuntimeException('Sensitive provider diagnostic')] as $failure) {
+            self::getContainer()
+                ->get(NotificationService::class)
+                ->publish($owner->getId(), 'reservation', 'Camille a rejoint le trajet aller du 2026-12-03 à 08:15.');
+            $attempts = 0;
+            $transport = $this->createMock(PushTransport::class);
+            $transport
+                ->expects(self::exactly(2))
+                ->method('send')
+                ->willReturnCallback(static function (array $row) use (&$attempts, $failure): int {
+                    self::assertSame('reservation', $row['type']);
+                    self::assertStringContainsString('08:15', $row['contenu']);
+                    self::assertGreaterThan(0, (int) $row['notification_id']);
+                    if ($attempts++ === 0) {
+                        if ($failure instanceof Throwable) {
+                            throw $failure;
+                        }
+                        return $failure;
+                    }
+                    return 201;
+                });
+            $worker = new PushWorker($orm, $transport);
+            self::assertSame(1, $worker->run());
+            self::assertSame(['sent' => 0, 'retried' => 1, 'rejected' => 0, 'expired' => 0], $worker->statistics());
+            self::assertSame(0, $worker->run());
+            $this->db->executeStatement("UPDATE push_outbox SET disponible_le = '2020-01-01'");
+            $command = new CommandTester(new PushSendCommand($worker));
+            self::assertSame(0, $command->execute([]));
+            self::assertStringContainsString('envoyés=1 reprises=0 rejets=0 expirés=0', $command->getDisplay());
+            self::assertStringNotContainsString('Sensitive', $command->getDisplay());
+            self::assertStringNotContainsString('Camille', $command->getDisplay());
+            self::assertSame(0, $this->rowCount('push_outbox'));
+        }
+    }
+
+    public function testMonotoneBudgetReservesNetworkTimeoutAndNetworkRequiresCommit(): void
+    {
+        self::createClient();
+        $owner = $this->account();
+        self::getContainer()->get(PushService::class)->subscribe($owner->getId(), $this->subscription());
+        $notifications = self::getContainer()->get(NotificationService::class);
+        $notifications->publish($owner->getId(), 'reservation', 'First message');
+        $notifications->publish($owner->getId(), 'reservation_annulee', 'Second message');
+        $time = 100.0;
+        $transport = $this->createMock(PushTransport::class);
+        $transport
+            ->expects(self::once())
+            ->method('send')
+            ->willReturnCallback(static function () use (&$time): int {
+                $time = 140.0;
+                return 201;
+            });
+        $worker = new PushWorker(self::getContainer()->get(OrmStore::class), $transport, static function () use (
+            &$time,
+        ): float {
+            return $time;
+        });
+        $this->db->beginTransaction();
+        try {
+            $worker->run();
+            self::fail('No network is allowed before commit');
+        } catch (LogicException) {
+            self::assertSame(2, $this->rowCount('push_outbox'));
+        } finally {
+            $this->db->rollBack();
+        }
+        self::assertSame(1, $worker->run());
+        self::assertSame(1, $this->rowCount('push_outbox'));
+        self::assertSame(1, $worker->statistics()['sent']);
+    }
+
+    public function testEventPayloadsUseOnlyNotificationFieldsAndHaveDistinctTitles(): void
+    {
+        self::createClient();
+        $configuration = self::getContainer()->get(PushConfiguration::class);
+        $first = json_decode(
+            $configuration->payload([
+                'notification_id' => 51,
+                'type' => 'reservation',
+                'contenu' => 'Camille a rejoint le trajet aller du 2026-12-03 à 08:15.',
+                'ade' => 'private-token',
+                'gps' => '48.12,7.34',
+            ]),
+            true,
+        );
+        $second = json_decode(
+            $configuration->payload([
+                'notification_id' => 52,
+                'type' => 'trajet_annule',
+                'contenu' => 'Alex a annulé le trajet retour du 2026-12-03 à 17:15.',
+            ]),
+            true,
+        );
+        self::assertNotSame($first['title'], $second['title']);
+        self::assertNotSame($first['body'], $second['body']);
+        self::assertSame(51, $first['id']);
+        self::assertStringNotContainsString('private-token', json_encode($first));
+        self::assertStringNotContainsString('48.12', json_encode($first));
+    }
+
+    public function testWorkerEncryptsDistinctBusinessNotificationsEndToEnd(): void
+    {
+        self::createClient();
+        $owner = $this->account();
+        $receiver = VAPID::createVapidKeys();
+        $subscription = $this->subscription();
+        $subscription['keys']['p256dh'] = $receiver['publicKey'];
+        self::getContainer()->get(PushService::class)->subscribe($owner->getId(), $subscription);
+        $notifications = self::getContainer()->get(NotificationService::class);
+        $first = 'Camille Martin a rejoint le trajet aller du 2026-12-03 à 08:15.';
+        $second = 'Alex Martin a annulé le trajet retour du 2026-12-03 à 17:15.';
+        $notifications->publish($owner->getId(), 'reservation', $first);
+        $notifications->publish($owner->getId(), 'trajet_annule', $second);
+        $history = [];
+        $handler = \GuzzleHttp\HandlerStack::create(
+            new \GuzzleHttp\Handler\MockHandler([
+                new \GuzzleHttp\Psr7\Response(201),
+                new \GuzzleHttp\Psr7\Response(201),
+            ]),
+        );
+        $handler->push(\GuzzleHttp\Middleware::history($history));
+        $transport = new PushTransport(self::getContainer()->get(PushConfiguration::class), ['handler' => $handler]);
+        $worker = new PushWorker(self::getContainer()->get(OrmStore::class), $transport);
+        self::assertSame(2, $worker->run());
+        self::assertCount(2, $history);
+        $one = $this->decrypt((string) $history[0]['request']->getBody(), $receiver, $subscription['keys']['auth']);
+        $two = $this->decrypt((string) $history[1]['request']->getBody(), $receiver, $subscription['keys']['auth']);
+        self::assertSame($first, $one['body']);
+        self::assertSame($second, $two['body']);
+        self::assertNotSame($one['id'], $two['id']);
+        self::assertNotSame($one['title'], $two['title']);
+        self::assertSame(['sent' => 2, 'retried' => 0, 'rejected' => 0, 'expired' => 0], $worker->statistics());
+    }
+
+    private function decrypt(string $body, array $receiver, string $authentication): array
+    {
+        $decode = static fn(string $value): string => base64_decode(strtr($value, '-_', '+/'));
+        $public = substr($body, 21, ord($body[20]));
+        $pem =
+            "-----BEGIN PUBLIC KEY-----\n" .
+            chunk_split(
+                base64_encode(hex2bin('3059301306072a8648ce3d020106082a8648ce3d030107034200') . $public),
+                64,
+                "\n",
+            ) .
+            "-----END PUBLIC KEY-----\n";
+        $privatePem =
+            "-----BEGIN EC PRIVATE KEY-----\n" .
+            chunk_split(
+                base64_encode(
+                    hex2bin('30310201010420') . $decode($receiver['privateKey']) . hex2bin('a00a06082a8648ce3d030107'),
+                ),
+                64,
+                "\n",
+            ) .
+            "-----END EC PRIVATE KEY-----\n";
+        $secret = openssl_pkey_derive(openssl_pkey_get_public($pem), openssl_pkey_get_private($privatePem), 32);
+        $ikm = hash_hkdf(
+            'sha256',
+            $secret,
+            32,
+            "WebPush: info\0" . $decode($receiver['publicKey']) . $public,
+            $decode($authentication),
+        );
+        $salt = substr($body, 0, 16);
+        $key = hash_hkdf('sha256', $ikm, 16, "Content-Encoding: aes128gcm\0", $salt);
+        $nonce = hash_hkdf('sha256', $ikm, 12, "Content-Encoding: nonce\0", $salt);
+        $encrypted = substr($body, 21 + strlen($public));
+        $plain = openssl_decrypt(
+            substr($encrypted, 0, -16),
+            'aes-128-gcm',
+            $key,
+            OPENSSL_RAW_DATA,
+            $nonce,
+            substr($encrypted, -16),
+        );
+        self::assertIsString($plain);
+        return json_decode(substr(rtrim($plain, "\0"), 0, -1), true, 8, JSON_THROW_ON_ERROR);
     }
 
     private function subscription(): array

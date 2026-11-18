@@ -45,7 +45,7 @@ final class AccountController
             'calendarUrl' => $this->calendar->link($id),
             'calendarStatus' =>
                 $this->database->fetchAssociative(
-                    'SELECT statut_sync, derniere_reussite_le FROM calendrier_ade WHERE utilisateur_id = ?',
+                    'SELECT statut_sync, derniere_reussite_le, derniere_tentative_le FROM calendrier_ade WHERE utilisateur_id = ?',
                     [$id],
                 ) ?:
                 null,

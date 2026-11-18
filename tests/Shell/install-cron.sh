@@ -40,7 +40,7 @@ test "$(grep -Fc '# unishare-accounts-purge' "$CRON_STATE")" = 1
 test "$(grep -Fc '# unishare-presence-purge' "$CRON_STATE")" = 1
 test "$(grep -Fc '# unishare-push-send' "$CRON_STATE")" = 1
 test "$(grep -Fc '# unishare-ade-sync' "$CRON_STATE")" = 1
-grep -Fq '*/30 * * * *' "$CRON_STATE"
+grep -F '# unishare-ade-sync' "$CRON_STATE" | grep -Fq '*/5 * * * *'
 if CRON_DENY=1 bash "$app/deploy/install-cron.sh"; then
     printf 'Une lecture refusée ne doit jamais remplacer les tâches.\n' >&2
     exit 1

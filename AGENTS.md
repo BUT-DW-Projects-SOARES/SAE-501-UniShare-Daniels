@@ -59,8 +59,16 @@ Les pages partagent les variables de `base.css` : titres de page 36 px, sections
 
 ## Persistance et interactions
 
-Les neuf tables sont mappées dans `src/Entity/` et `src/Repository/`. `src/Service/Persistence/OrmStore` conserve les tableaux métier, avec ORM pour les lectures et écritures ordinaires et DBAL pour agrégats, requêtes spécialisées et verrous. Utiliser sa connexion transactionnelle et son traitement des erreurs de flush ; ne pas utiliser `wrapInTransaction`. Les reprises de verrous restent limitées à trois tentatives hors transaction imbriquée. Les courriels de covoiturage partent après la transaction métier.
+Les onze tables sont mappées dans `src/Entity/` et `src/Repository/`. `src/Service/Persistence/OrmStore` conserve les tableaux métier, avec ORM pour les lectures et écritures ordinaires et DBAL pour agrégats, requêtes spécialisées et verrous. Utiliser sa connexion transactionnelle et son traitement des erreurs de flush ; ne pas utiliser `wrapInTransaction`. Les reprises de verrous restent limitées à trois tentatives hors transaction imbriquée. Les courriels de covoiturage partent après la transaction métier.
 
 L’administration délègue à `AdminDashboardService`, `AdminUserService`, `AdminTripService` et `AdminNotificationService`. Les réglages et le projectId sont dans `AdminSettings`, sans dépendance au mailer. Le transport configurable décore `mailer.transports` via `mailer.transport_factory`. La purge `app:purge-comptes-non-valides --dry-run` et son script `deploy/purge-cron.sh` conservent les comptes ambigus et les relations métier.
 
 Stimulus est configuré explicitement dans `config/packages/stimulus.php`, avec contrôleurs dans `assets/js/controllers/`. Leur déconnexion et `turbo:before-cache` nettoient les écouteurs. Bootstrap est installé via l’importmap avant les styles IUT ; ses toasts conservent les erreurs persistantes et la pause sur survol ou focus. Vérifier le schéma Doctrine et toute insertion uniquement avec `--env=test` ou `APP_ENV=test`, donc une base suffixée `_test`.
+
+## Options du cahier des charges
+
+Les notifications Push possèdent leur préférence, leurs abonnements et leur file durable. Publier la notification et sa file dans la même transaction ; envoyer par `app:push:send` après commit, jamais depuis une réservation. Les clés VAPID restent dans `var/push/vapid.json`, hors dépôt et docroot ; ne jamais les régénérer au déploiement. Les endpoints sont validés et les alertes affichent les détails de l’événement demandés par l’utilisateur (nom, action, sens, date et heure), sans secrets ni liens ADE.
+
+`app:sync-calendriers-ade --dry-run` conserve les liens privés et les derniers cours valides. Le lot planifié vérifie ses snapshots après HTTP, pour ne jamais recréer un lien supprimé. Le crontab contient quatre marqueurs UniShare ; préserver les autres applications.
+
+Les propositions aller-retour sont liées par `groupe_aller_retour` et publiées atomiquement. Réservations et annulations restent séparées par sens. `CompatibilityScorer` applique les tolérances personnelles `attente_max_aller` et `attente_max_retour` (15 à 240 minutes, défaut 120). Le score ne bloque aucune réservation. Conserver la frise continue, les hachures dessous et les pourcentages à droite.

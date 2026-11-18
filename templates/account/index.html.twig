@@ -113,8 +113,8 @@
             >
                 <h2>Notifications du navigateur</h2>
                 <p>
-                    Les notifications Push sont indépendantes des e-mails. Le contenu affiché reste générique sur cet
-                    appareil.
+                    Les notifications Push sont indépendantes des e-mails. Elles affichent l’action, le nom, le sens, la
+                    date et l’heure du covoiturage concerné.
                 </p>
                 <p data-push-status role="status">
                     {{ profile.notifications_push ? 'Notifications Push activées pour votre compte.' : 'Notifications Push désactivées.' }}
@@ -122,8 +122,8 @@
                 <button class="primary" type="button" data-push-enable>Activer sur cet appareil</button>
                 <button class="outline" type="button" data-push-disable>Désactiver pour mon compte</button>
                 <p class="muted">
-                    HTTPS ou localhost et un navigateur compatible sont requis. Une déconnexion désactive les
-                    abonnements du compte.
+                    HTTPS ou localhost et un navigateur compatible sont requis. La déconnexion coupe les notifications
+                    sur cet appareil et conserve les autres appareils.
                 </p>
                 <noscript>Activez JavaScript pour gérer les notifications du navigateur.</noscript>
             </section>
@@ -179,7 +179,7 @@
                 </p>
                 {% if calendarStatus %}
                     <p role="status">
-                        {{ calendarStatus.statut_sync == 'reussi' ? 'Calendrier synchronisé' : 'Dernière synchronisation en échec' -}}
+                        {{ calendarStatus.statut_sync == 'reussi' ? 'Calendrier synchronisé' : (calendarStatus.statut_sync == 'en_attente' ? 'Synchronisation en cours' : 'Dernière synchronisation en échec') -}}
                         {%- if calendarStatus.derniere_reussite_le %}
                             · Dernière réussite :
                             {{ (calendarStatus.derniere_reussite_le ~ ' UTC')|date('d/m/Y à H:i', 'Europe/Paris') -}}

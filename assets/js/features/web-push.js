@@ -1,29 +1,52 @@
 const initialized = new WeakSet();
 let accountCleanup = Promise.resolve();
 
+const rememberedAccounts = new Map();
+
 function cleanPreviousAccount() {
-    if (!window.isSecureContext || !('serviceWorker' in navigator)) return;
+    if (!window.isSecureContext || !('serviceWorker' in navigator)) return Promise.resolve(true);
     const base = document.body.dataset.pushBase;
-    if (!base) return;
+    if (!base) return Promise.resolve(true);
     const key = `unishare-push-account:${base}`;
     const account = document.body.dataset.pushAccount || '';
-    try {
-        const previous = localStorage.getItem(key);
-        localStorage.setItem(key, account);
-        if (previous && previous !== account) {
-            accountCleanup = accountCleanup
-                .then(async () => {
-                    const registration = await navigator.serviceWorker.getRegistration(base);
-                    const subscription = await registration?.pushManager.getSubscription();
-                    await subscription?.unsubscribe();
-                    const items = await registration?.getNotifications();
-                    items?.forEach((item) => item.close());
-                })
-                .catch(() => {});
+    accountCleanup = accountCleanup.then(async () => {
+        if ((document.body.dataset.pushAccount || '') !== account) return false;
+        let previous;
+        try {
+            previous = localStorage.getItem(key);
+        } catch {
+            previous = rememberedAccounts.get(key);
         }
-    } catch {
-        /* Le mode prive peut interdire le stockage local. */
-    }
+        try {
+            if (previous && previous !== account) {
+                const registration = await navigator.serviceWorker.getRegistration(base);
+                const subscription = await registration?.pushManager.getSubscription();
+                if (subscription && (await subscription.unsubscribe()) === false) throw new Error();
+                const items = await registration?.getNotifications();
+                items?.forEach((item) => item.close());
+            }
+            if ((document.body.dataset.pushAccount || '') !== account) return false;
+            rememberedAccounts.set(key, account);
+            try {
+                localStorage.setItem(key, account);
+            } catch {
+                /* La mémoire du module couvre le stockage bloqué. */
+            }
+            return true;
+        } catch {
+            document.dispatchEvent(
+                new window.CustomEvent('unishare:toast', {
+                    detail: {
+                        message:
+                            'Le nettoyage des notifications du compte précédent a échoué. Réessayez avant d’activer cet appareil.',
+                        type: 'error',
+                    },
+                }),
+            );
+            return false;
+        }
+    });
+    return accountCleanup;
 }
 
 export function initWebPush(signal) {
@@ -70,6 +93,7 @@ export function initWebPush(signal) {
     };
     const apply = (enabled) => {
         panel.dataset.pushEnabled = enabled ? '1' : '0';
+        enable.textContent = 'Activer sur cet appareil';
         status.textContent = enabled
             ? 'Notifications Push activées pour votre compte.'
             : 'Notifications Push désactivées.';
@@ -96,7 +120,8 @@ export function initWebPush(signal) {
                     throw new Error(
                         'Autorisation refusée. Modifiez les permissions du site dans votre navigateur pour réessayer.',
                     );
-                await accountCleanup;
+                if (!(await cleanPreviousAccount()))
+                    throw new Error('Réessayez le nettoyage des notifications du compte précédent.');
                 if (!alive()) return;
                 registration = await navigator.serviceWorker.register(panel.dataset.pushWorker, {
                     scope: panel.dataset.pushScope,
@@ -134,23 +159,24 @@ export function initWebPush(signal) {
                     });
                 if (!alive()) return;
                 let subscription = await registration.pushManager.getSubscription();
-                if (!subscription || panel.dataset.pushEnabled !== '1') {
-                    if (subscription) await subscription.unsubscribe();
+                let created = false;
+                if (!subscription) {
                     const raw = atob(panel.dataset.pushKey.replace(/-/g, '+').replace(/_/g, '/'));
                     subscription = await registration.pushManager.subscribe({
                         userVisibleOnly: true,
                         applicationServerKey: Uint8Array.from(raw, (c) => c.charCodeAt(0)),
                     });
+                    created = true;
                 }
                 if (!alive()) {
-                    await subscription.unsubscribe();
+                    if (created) await subscription.unsubscribe();
                     return;
                 }
                 try {
                     const result = await post(panel.dataset.pushEnableUrl, subscription.toJSON());
                     if (alive()) apply(result.enabled);
                 } catch (error) {
-                    await subscription.unsubscribe();
+                    if (created) await subscription.unsubscribe();
                     throw error;
                 }
             } else {
@@ -187,4 +213,19 @@ export function initWebPush(signal) {
     signal.addEventListener('abort', dispose, { once: true });
     document.addEventListener('turbo:before-cache', dispose, { once: true, signal: lifetime.signal });
     apply(panel.dataset.pushEnabled === '1');
+    void accountCleanup.then(async (cleaned) => {
+        if (!cleaned || !alive() || !supported()) return;
+        try {
+            const registration = await navigator.serviceWorker.getRegistration(panel.dataset.pushScope);
+            await registration?.update?.();
+            const subscription = await registration?.pushManager.getSubscription();
+            if (alive() && !busy && panel.dataset.pushEnabled === '1' && !subscription) {
+                status.textContent = 'Push est activé pour votre compte, mais cet appareil doit être réactivé.';
+                enable.textContent = 'Réactiver sur cet appareil';
+            }
+        } catch {
+            if (alive() && !busy)
+                status.textContent = 'Vérification de cet appareil indisponible. Vous pouvez réessayer l’activation.';
+        }
+    });
 }

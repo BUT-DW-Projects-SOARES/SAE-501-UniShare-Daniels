@@ -1,0 +1,4 @@
+workers:
+  push_notifications:
+    cmd: ['php', 'bin/console', 'app:push:send', '--watch', '--env=dev']
+    watch: ['config', 'src', 'vendor/composer/installed.json']

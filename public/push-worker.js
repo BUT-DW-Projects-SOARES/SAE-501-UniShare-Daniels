@@ -1,14 +1,31 @@
 const base = new URL('./', self.location.href);
 const notificationsUrl = new URL('notifications', base).href;
 
+self.addEventListener('install', (event) => event.waitUntil(self.skipWaiting()));
+self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+
 self.addEventListener('push', (event) => {
+    let payload = {};
+    try {
+        payload = event.data?.json() || {};
+    } catch {
+        /* Un message malformé garde un texte de secours. */
+    }
+    const id = Number.isSafeInteger(payload.id) && payload.id > 0 ? payload.id : 0;
     event.waitUntil(
-        self.registration.showNotification('UniShare', {
-            icon: new URL('push-icon.png', base).href,
-            body: 'Une nouvelle notification est disponible dans votre compte.',
-            tag: 'unishare-notification',
-            data: { url: notificationsUrl },
-        }),
+        self.registration.showNotification(
+            typeof payload.title === 'string' ? payload.title.slice(0, 100) : 'UniShare',
+            {
+                icon: new URL('push-icon.png', base).href,
+                body:
+                    typeof payload.body === 'string'
+                        ? payload.body.slice(0, 500)
+                        : 'Une nouvelle notification est disponible dans votre compte.',
+                tag: `unishare-notification-${id}`,
+                renotify: true,
+                data: { url: notificationsUrl },
+            },
+        ),
     );
 });
 

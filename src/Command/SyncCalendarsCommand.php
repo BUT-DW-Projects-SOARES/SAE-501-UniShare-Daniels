@@ -45,6 +45,6 @@ final class SyncCalendarsCommand extends Command
                 $result['ignore'],
             ),
         );
-        return Command::SUCCESS;
+        return $result['echec'] > 0 ? Command::FAILURE : Command::SUCCESS;
     }
 }
