@@ -100,6 +100,36 @@ final class ScheduledCalendarSyncTest extends KernelTestCase
         self::assertSame('reussi', $this->orm->one('calendrier_ade', ['id' => $third['id']])['statut_sync']);
     }
 
+    public function testWrongKeyPreservesTheLinkAndAllowsASubsequentImport(): void
+    {
+        $calendar = $this->calendar();
+        $this->oldCourse($calendar);
+        $lastSuccess = '2020-01-01 09:00:00';
+        $this->orm->update('calendrier_ade', ['derniere_reussite_le' => $lastSuccess], ['id' => $calendar['id']]);
+        $id = (int) $calendar['utilisateur_id'];
+        $http = new MockHttpClient([]);
+        $worker = new ScheduledCalendarSync($this->orm, new CalendarImport($this->orm, 'wrong-key', $http));
+
+        self::assertSame(1, $worker->run()['echec']);
+        self::assertSame(0, $http->getRequestsCount());
+        $current = $this->orm->one('calendrier_ade', ['id' => $calendar['id']]);
+        self::assertSame($calendar['url_ical_chiffree'], $current['url_ical_chiffree']);
+        self::assertSame($lastSuccess, $current['derniere_reussite_le']);
+        self::assertNotNull($current['derniere_tentative_le']);
+        self::assertSame('echec', $current['statut_sync']);
+        self::assertCount(1, $this->orm->rows('creneau_cours', ['calendrier_id' => $calendar['id']]));
+        self::assertSame(0, $worker->run()['selectionnes']);
+
+        $valid = new CalendarImport($this->orm, 'fixture-key', new MockHttpClient(new MockResponse($this->ical())));
+        self::assertSame('https://adecons.unistra.fr/export?resource=private', $valid->link($id));
+        $this->orm->update(
+            'calendrier_ade',
+            ['derniere_tentative_le' => '2020-01-01 00:00:00'],
+            ['id' => $calendar['id']],
+        );
+        self::assertSame(1, (new ScheduledCalendarSync($this->orm, $valid))->run()['reussi']);
+    }
+
     public function testSqlSessionLossStopsTheBatchBeforeTheNextDownload(): void
     {
         $this->calendar();
