@@ -283,9 +283,17 @@ final class CalendarImport
             array_map(self::normalizeRoom(...), [...self::HAGUENAU_ROOM_ALIASES, ...$additionalRoomAliases]),
             static fn(string $alias): bool => $alias !== '',
         );
+        $masterUids = [];
         foreach ($calendar->select('VEVENT') as $event) {
-            if (count($event->select('UID')) !== 1 || trim((string) $event->UID) === '') {
+            $uid = (string) $event->UID;
+            if (count($event->select('UID')) !== 1 || trim($uid) === '') {
                 throw new InvalidDataException('Identifiant iCal manquant, vide ou répété');
+            }
+            if (!isset($event->{'RECURRENCE-ID'})) {
+                if (isset($masterUids[$uid])) {
+                    throw new InvalidDataException('Plusieurs événements maîtres portent le même identifiant iCal');
+                }
+                $masterUids[$uid] = true;
             }
             self::validateEventDates($calendar, $event);
             if (strtoupper((string) ($event->{'RECURRENCE-ID'}['RANGE'] ?? '')) === 'THISANDFUTURE') {
@@ -372,8 +380,17 @@ final class CalendarImport
 
     private static function validateEventDates(VCalendar $calendar, VEvent $event): void
     {
+        $startDate = $event->DTSTART;
         foreach (['DTSTART', 'DTEND', 'RECURRENCE-ID', 'EXDATE', 'RDATE'] as $name) {
             foreach ($event->select($name) as $property) {
+                if (
+                    $name === 'RDATE' &&
+                    $startDate instanceof CalendarDate &&
+                    $startDate->hasTime() !==
+                        ($property instanceof Period || ($property instanceof CalendarDate && $property->hasTime()))
+                ) {
+                    throw new InvalidDataException('Date de répétition iCal incompatible avec son début');
+                }
                 if (isset($property['TZID'])) {
                     // Un fuseau inconnu ne doit pas hériter du réglage PHP.
                     try {
@@ -469,7 +486,11 @@ final class CalendarImport
             if (isset($event->{'RECURRENCE-ID'})) {
                 $id = $event->{'RECURRENCE-ID'}->getDateTime($timezone)->getTimestamp();
                 $overrides[$uid][$id] = true;
-            } elseif (isset($event->DTSTART, $event->RDATE) && $event->DTSTART->hasTime()) {
+            } elseif (
+                isset($event->DTSTART) &&
+                $event->DTSTART->hasTime() &&
+                (isset($event->RDATE) || (isset($event->EXDATE) && !isset($event->RRULE)))
+            ) {
                 $masters[] = $event;
             }
         }
@@ -514,6 +535,7 @@ final class CalendarImport
 
             // Sabre privilégie RDATE. Les exceptions explicites complètent la règle avec leur propre durée.
             unset($event->RDATE);
+            // Une règle d'une occurrence force aussi Sabre à appliquer EXDATE au seul départ.
             $event->RRULE ??= 'FREQ=DAILY;COUNT=1';
             $instances = array_diff_key($instances, $excluded);
             if (Settings::$maxRecurrences !== -1 && count($instances) > Settings::$maxRecurrences) {

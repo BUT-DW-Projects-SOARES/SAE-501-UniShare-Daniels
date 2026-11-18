@@ -5,7 +5,10 @@ namespace App\Tests\Functional\Admin;
 use App\Kernel;
 use App\Service\Admin\AdminData;
 use App\Service\Admin\AdminOperationException;
+use App\Service\Admin\AdminUserService;
+use App\Service\Covoiturage\RideService;
 use App\Service\Notification\NotificationService;
+use App\Service\Persistence\OrmStore;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\TestCase;
 
@@ -342,6 +345,29 @@ final class AdminDataTest extends TestCase
         self::assertSame('annulee', $this->booking($joined, $target)['statut']);
     }
 
+    public function testSuspensionCancelsReservationsDepartingInTheSecondRepeatedHour(): void
+    {
+        $admin = $this->insertUser('ROLE_ADMIN', true);
+        $teacher = $this->insertUser('ROLE_ENSEIGNANT', true);
+        $driver = $this->insertUser('ROLE_ENSEIGNANT', true);
+        $trip = $this->insertTrip($driver, '2026-10-25');
+        $this->connection->update('trajet', ['heure_depart' => '02:30:00'], ['id' => $trip]);
+        $this->insertBooking($trip, $teacher);
+        $services = $this->kernel->getContainer()->get('test.service_container');
+        $orm = $services->get(OrmStore::class);
+        $notifications = $services->get(NotificationService::class);
+        $rides = new RideService($orm, $notifications, static fn() => new \DateTimeImmutable('2026-10-25T00:45:00Z'));
+        $users = new AdminUserService($orm, $notifications, $rides);
+
+        self::assertTrue($users->changeUser($admin, $teacher, 'suspendre'));
+        self::assertSame('annulee', $this->booking($trip, $teacher)['statut']);
+        self::assertSame('ouvert', $this->admin->crew($trip)['trip']['statut']);
+        self::assertSame(
+            'reservation_annulee',
+            $this->connection->fetchOne('SELECT type FROM notification WHERE utilisateur_id = ?', [$driver]),
+        );
+    }
+
     public function testReschedulingRejectsPastDepartureAndRequiresEveryActiveParticipantsAde(): void
     {
         $driver = $this->insertUser('ROLE_ENSEIGNANT', true);
@@ -437,7 +463,6 @@ final class AdminDataTest extends TestCase
 
     public function testAccountCancellationQueuesEnabledChannelsAndKeepsRecipientPreferences(): void
     {
-        $services = $this->kernel->getContainer()->get('test.service_container');
         foreach (['suspendre' => 'suspension', 'anonymiser' => 'suppression'] as $action => $reason) {
             foreach ([true, false] as $drives) {
                 foreach ([[1, 1, 1], [0, 0, 0], [0, 1, 1], [1, 0, 0]] as [$site, $email, $push]) {
@@ -468,24 +493,7 @@ final class AdminDataTest extends TestCase
                         ['id' => $trip],
                     );
                     $this->insertBooking($trip, $drives ? $recipient : $target);
-                    $transport = $this->createMock(\Symfony\Component\Mailer\MailerInterface::class);
-                    $transport->expects(self::never())->method('send');
-                    $mailer = new \App\Service\Notification\UniShareMailer(
-                        $transport,
-                        new \Psr\Log\NullLogger(),
-                        $services->get('router'),
-                        $services->get('twig'),
-                        'sender@example.invalid',
-                        'null://null',
-                        'https://example.invalid',
-                        'test',
-                    );
-                    $admin = new \App\Service\Admin\AdminUserService(
-                        new \App\Service\Persistence\OrmStore($this->kernel->getContainer()->get('doctrine')),
-                        $services->get(NotificationService::class),
-                        $mailer,
-                    );
-                    self::assertTrue($admin->changeUser($actor, $target, $action));
+                    self::assertTrue($this->admin->changeUser($actor, $target, $action));
                     $notification = $this->connection->fetchAssociative(
                         'SELECT id, contenu, masquee_le FROM notification WHERE utilisateur_id = ?',
                         [$recipient],
@@ -566,7 +574,11 @@ final class AdminDataTest extends TestCase
             'test',
         );
         $orm = $services->get(\App\Service\Persistence\OrmStore::class);
-        $service = new \App\Service\Admin\AdminUserService($orm, $services->get(NotificationService::class));
+        $service = new AdminUserService(
+            $orm,
+            $services->get(NotificationService::class),
+            $services->get(RideService::class),
+        );
         $mailQueue = new \App\Service\Notification\RideMailQueue($orm, $mailer);
         try {
             $this->connection->executeStatement('SET @unishare_admin_retry = 0');

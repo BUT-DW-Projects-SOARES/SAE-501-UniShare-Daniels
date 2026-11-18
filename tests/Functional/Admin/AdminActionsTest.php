@@ -116,6 +116,36 @@ final class AdminActionsTest extends TestCase
         self::assertSame(403, $browser->getResponse()->getStatusCode());
     }
 
+    public function testChangingTheMailSignaturePreservesTheEnvironmentTransport(): void
+    {
+        $admin = $this->account('ROLE_ADMIN', true);
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($admin);
+        $this->connection->beginTransaction();
+        try {
+            $this->connection->delete('parametre', ['cle' => 'mail_host']);
+            $settings = $this->kernel
+                ->getContainer()
+                ->get('test.service_container')
+                ->get(\App\Service\Admin\AdminSettings::class);
+            $before = $settings->mailerDsn();
+
+            $page = $browser->request('GET', '/admin/configuration');
+            self::assertSame('', $page->filter('#mail-host')->attr('value'));
+            $browser->submit(
+                $page->selectButton('Enregistrer les courriels')->form(['mail_signature' => 'Signature mise à jour']),
+            );
+
+            self::assertSame(303, $browser->getResponse()->getStatusCode());
+            self::assertSame('Signature mise à jour', $settings->text('mail_signature'));
+            self::assertSame($before, $settings->mailerDsn());
+            self::assertNull($settings->mailOverrideDsn());
+        } finally {
+            $this->connection->rollBack();
+        }
+    }
+
     public function testDemoAddressesReportNeitherDiagnosticNorResetAsSent(): void
     {
         $admin = $this->demoAccount('admin@sae501.fr', 'ROLE_ADMIN');

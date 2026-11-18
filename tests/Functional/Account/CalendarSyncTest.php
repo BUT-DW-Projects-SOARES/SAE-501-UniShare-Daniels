@@ -63,6 +63,9 @@ final class CalendarSyncTest extends TestCase
                 $invalidDates,
                 $eventHeader . "DTSTART:{$date}T080000Z\r\nDTEND:{$date}T090000Z\r\n" . $eventFooter,
                 $eventHeader . "UID:reversed\r\nDTSTART:{$date}T080000Z\r\nDTEND:{$date}T070000Z\r\n" . $eventFooter,
+                $contents .
+                "BEGIN:VEVENT\r\nUID:course-1\r\nDTSTART:{$date}T090000Z\r\nDTEND:{$date}T100000Z\r\n" .
+                $eventFooter,
             ];
             $calls = 0;
             $http = new MockHttpClient(static function (string $method, string $url, array $options) use (
@@ -87,7 +90,15 @@ final class CalendarSyncTest extends TestCase
             self::assertNotNull($success['derniere_reussite_le']);
             self::assertSame('https://adecons.unistra.fr/export?projectId=1', $import->link($user->getId()));
             foreach (
-                ['Truncated', 'Invalid', 'Missing metadata', 'Impossible dates', 'Missing UID', 'Reversed times']
+                [
+                    'Truncated',
+                    'Invalid',
+                    'Missing metadata',
+                    'Impossible dates',
+                    'Missing UID',
+                    'Reversed times',
+                    'Duplicate master',
+                ]
                 as $status
             ) {
                 try {
@@ -107,7 +118,7 @@ final class CalendarSyncTest extends TestCase
                 $import->sync($user->getId(), 'https://example.invalid/export');
                 self::fail('Foreign host must be refused.');
             } catch (\DomainException) {
-                self::assertSame(7, $calls);
+                self::assertSame(8, $calls);
             }
         } finally {
             if ($db->isTransactionActive()) {
