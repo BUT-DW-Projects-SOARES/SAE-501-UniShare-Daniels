@@ -50,7 +50,8 @@ final class AdminDashboardService
     public function examplesEnabled(): bool
     {
         return (bool) $this->connection->fetchOne(
-            "SELECT 1 FROM creneau_cours WHERE uid_ical LIKE 'unishare-demo-%' LIMIT 1",
+            "SELECT EXISTS(SELECT 1 FROM parametre WHERE cle = 'demo_trajets')
+             OR EXISTS(SELECT 1 FROM creneau_cours WHERE uid_ical LIKE 'unishare-demo-%')",
         );
     }
 }

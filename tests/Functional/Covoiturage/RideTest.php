@@ -1003,7 +1003,7 @@ final class RideTest extends TestCase
         self::assertCount(0, $page->filter('[data-propose]'));
     }
 
-    public function testCalendarProposalOnlyPrefillsDepartureTimesStillInTheFuture(): void
+    public function testCalendarProposalPrefillsAndPublishesAFutureDepartureToday(): void
     {
         $services = $this->kernel->getContainer()->get('test.service_container');
         $now = new \DateTimeImmutable($this->date . ' 15:00:00', new \DateTimeZone('Europe/Paris'));
@@ -1017,11 +1017,23 @@ final class RideTest extends TestCase
         );
         $browser = new KernelBrowser($this->kernel);
         $browser->disableReboot();
-        $browser->loginUser($this->securityUser($this->teacher()));
+        $viewer = $this->teacher();
+        $browser->loginUser($this->securityUser($viewer));
         $page = $browser->request('GET', '/calendrier?date=' . $this->date);
 
-        self::assertSame('', $page->filter('#dialog input[name="departure"]')->attr('value'));
+        $departure = $page->filter('#dialog input[name="departure"]');
+        self::assertSame('15:05', $departure->attr('value'));
+        self::assertSame('15:01', $departure->attr('min'));
         self::assertSame('17:15', $page->filter('#dialog input[name="return_time"]')->attr('value'));
+        $browser->submit($page->selectButton('Publier le covoiturage')->form());
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        self::assertSame(
+            '15:05:00',
+            $this->database->fetchOne('SELECT heure_depart FROM trajet WHERE date_locale = ? AND sens = ?', [
+                $this->date,
+                'aller',
+            ]),
+        );
     }
 
     public function testClockRollbackKeepsFutureTripsJoinableUntilTheSecondOccurrence(): void

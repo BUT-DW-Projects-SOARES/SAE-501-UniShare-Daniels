@@ -1,11 +1,4 @@
 export function initCalendar(signal) {
-    document.querySelector('.date-tools input[type="date"]')?.addEventListener(
-        'change',
-        (event) => {
-            if (event.target.value && event.target.validity.valid) event.target.form.requestSubmit();
-        },
-        { signal },
-    );
     const dialog = document.getElementById('dialog');
     const form = document.getElementById('form');
     if (!dialog || !form) return;
@@ -15,6 +8,14 @@ export function initCalendar(signal) {
     const returnField = document.getElementById('return-time-field');
     const departureTime = departureField.querySelector('input');
     const returnTime = returnField.querySelector('input');
+    const validateTimes = () => {
+        const invalidOrder =
+            direction.value === 'aller_retour' &&
+            departureTime.value &&
+            returnTime.value &&
+            returnTime.value <= departureTime.value;
+        returnTime.setCustomValidity(invalidOrder ? 'Le retour doit partir après l’aller.' : '');
+    };
     const updateDirection = () => {
         const grouped = direction.value === 'aller_retour';
         const returnOnly = direction.value === 'retour';
@@ -28,6 +29,7 @@ export function initCalendar(signal) {
         document.getElementById('departure-label').textContent = grouped
             ? 'Heure de départ de l’aller'
             : 'Heure de départ';
+        validateTimes();
     };
     const cleanup = () => {
         dialog.close();
@@ -35,6 +37,8 @@ export function initCalendar(signal) {
         updateDirection();
     };
     direction.addEventListener('change', updateDirection, { signal });
+    departureTime.addEventListener('input', validateTimes, { signal });
+    returnTime.addEventListener('input', validateTimes, { signal });
     document.addEventListener('turbo:before-cache', cleanup, { signal });
     signal?.addEventListener('abort', cleanup, { once: true });
     updateDirection();

@@ -40,14 +40,25 @@ final class RideController
         $calendar = self::calendarPeriod($selected, $mode, $request);
         $selected = $calendar['selected'];
         $date = $selected->format('Y-m-d');
+        $minimum = $suggestedDeparture = $suggestedReturn = null;
+        if ($date === $now->format('Y-m-d') && $selected->getOffset() === $selected->setTime(23, 59)->getOffset()) {
+            $nextMinute = $now->modify('+1 minute');
+            if ($nextMinute->format('Y-m-d') === $date) {
+                $minimum = $nextMinute->format('H:i');
+                $suggestedDeparture = min($now->modify('+5 minutes'), $selected->setTime(23, 59))->format('H:i');
+                $suggestedReturn = min($now->modify('+10 minutes'), $selected->setTime(23, 59))->format('H:i');
+            }
+        }
 
         return $this->view->render($request, 'calendar/index', [
             'date' => $date,
             'day' => $this->selectedDay($selected, $id, $now),
             ...$calendar,
             'today' => $now->format('Y-m-d'),
-            'defaultDeparture' => $this->rides->isUpcoming($date, '07:15', $now) ? '07:15' : '',
-            'defaultReturn' => $this->rides->isUpcoming($date, '17:15', $now) ? '17:15' : '',
+            'proposalMinimum' => $minimum,
+            'defaultDeparture' => $this->rides->isUpcoming($date, '07:15', $now) ? '07:15' : $suggestedDeparture ?? '',
+            'defaultReturn' => $this->rides->isUpcoming($date, '17:15', $now) ? '17:15' : $suggestedReturn ?? '',
+            'canProposeRoundTrip' => $this->rides->isUpcoming($date, '23:58', $now),
         ]);
     }
 
