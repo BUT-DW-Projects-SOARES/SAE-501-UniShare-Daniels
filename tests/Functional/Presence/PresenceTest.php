@@ -5,7 +5,6 @@ namespace App\Tests\Functional\Presence;
 use App\Command\PurgePresenceCommand;
 use App\Security\User;
 use App\Service\Admin\AdminUserService;
-use App\Service\Presence\IutPresence;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -40,54 +39,20 @@ final class PresenceTest extends WebTestCase
         self::assertNull($this->expiry($owner));
     }
 
-    public function testAllInactiveAccountStatesRefuseMutationAndDisappearFromCurrentSignals(): void
-    {
-        self::createClient();
-        $owner = $this->account();
-        $service = self::getContainer()->get(IutPresence::class);
-        $service->confirm($owner->getId(), 48.8164, 7.7868, 5);
-        $original = $this->expiry($owner);
-        $now = gmdate('Y-m-d H:i:s');
-        $active = ['email_verifie_le' => $now, 'approuve_le' => $now, 'suspendu_le' => null, 'anonymise_le' => null];
-        foreach (
-            [
-                ['email_verifie_le' => null, 'approuve_le' => null],
-                ['approuve_le' => null],
-                ['suspendu_le' => $now],
-                ['anonymise_le' => $now],
-            ]
-            as $flags
-        ) {
-            $this->db->update('utilisateur', array_replace($active, $flags), ['id' => $owner->getId()]);
-            self::assertArrayNotHasKey($owner->getId(), $service->current());
-            foreach (['confirmer', 'retirer'] as $action) {
-                try {
-                    if ($action === 'confirmer') {
-                        $service->confirm($owner->getId(), 48.8164, 7.7868, 5);
-                    } else {
-                        $service->revoke($owner->getId());
-                    }
-                    self::fail('Un compte inactif ne peut pas modifier un signalement.');
-                } catch (\DomainException $error) {
-                    self::assertStringContainsString('compte', $error->getMessage());
-                }
-                self::assertSame($original, $this->expiry($owner));
-            }
-        }
-    }
-
     public function testPurgeAndAnonymisationClearPresence(): void
     {
         self::createClient();
         $owner = $this->account();
         $admin = $this->account('ROLE_ADMIN');
         $other = $this->account();
-        $service = self::getContainer()->get(IutPresence::class);
-        $service->confirm($owner->getId(), 48.5912264325338, 7.72610093327335, 5, 'rotonde');
-        $service->confirm($other->getId(), 48.5912264325338, 7.72610093327335, 5, 'rotonde');
         $this->db->update(
             'utilisateur',
-            ['presence_iut_jusqua' => gmdate('Y-m-d H:i:s', time() - 1)],
+            ['presence_lieu' => 'rotonde', 'presence_iut_jusqua' => gmdate('Y-m-d H:i:s', time() + 3600)],
+            ['id' => $other->getId()],
+        );
+        $this->db->update(
+            'utilisateur',
+            ['presence_lieu' => 'rotonde', 'presence_iut_jusqua' => gmdate('Y-m-d H:i:s', time() - 1)],
             ['id' => $owner->getId()],
         );
         $tester = new CommandTester(new PurgePresenceCommand($this->db));
@@ -103,14 +68,13 @@ final class PresenceTest extends WebTestCase
         self::assertNull($this->lieu($other));
     }
 
-    public function testThreeDemoAccountsCanSignalAndResetRemovesTheirPresence(): void
+    public function testResetRemovesLegacyPresenceFromTheThreeDemoAccounts(): void
     {
         self::createClient();
         $this->db = self::getContainer()->get('doctrine')->getConnection();
         self::assertStringEndsWith('_test', (string) $this->db->fetchOne('SELECT DATABASE()'));
         $this->db->beginTransaction();
         try {
-            $service = self::getContainer()->get(IutPresence::class);
             foreach (['florian.seitz@sae501.fr', 'daniels.soares@sae501.fr', 'admin@sae501.fr'] as $email) {
                 $this->db->executeStatement(
                     "INSERT INTO utilisateur (email, prenom, nom, mot_de_passe_hash, role, email_verifie_le, approuve_le, cree_le)
@@ -119,8 +83,11 @@ final class PresenceTest extends WebTestCase
                     [$email],
                 );
                 $id = (int) $this->db->fetchOne('SELECT id FROM utilisateur WHERE email = ?', [$email]);
-                $service->confirm($id, 48.5912264325338, 7.72610093327335, 10, 'rotonde');
-                self::assertArrayHasKey($id, $service->current());
+                $this->db->update(
+                    'utilisateur',
+                    ['presence_lieu' => 'rotonde', 'presence_iut_jusqua' => gmdate('Y-m-d H:i:s', time() + 3600)],
+                    ['id' => $id],
+                );
             }
             $command = new CommandTester(new \App\Command\SeedDemoCommand($this->db));
             self::assertSame(0, $command->execute(['--reset' => true]));
@@ -140,7 +107,6 @@ final class PresenceTest extends WebTestCase
         self::createClient();
         $owner = $this->account();
         $this->db->update('utilisateur', ['presence_lieu' => 'rotonde'], ['id' => $owner->getId()]);
-        self::assertArrayNotHasKey($owner->getId(), self::getContainer()->get(IutPresence::class)->current());
         $tester = new CommandTester(new PurgePresenceCommand($this->db));
         self::assertSame(0, $tester->execute(['--dry-run' => true]));
         self::assertSame('rotonde', $this->lieu($owner));

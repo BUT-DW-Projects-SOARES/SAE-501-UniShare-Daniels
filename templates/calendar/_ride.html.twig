@@ -18,7 +18,7 @@
         <div>
             <h3>{{ person(ride.conducteur_id, ride.driver, ride.has_avatar) }}</h3>
             {% if ride.comparison %}
-                <p class="ride-score">
+                <p class="ride-score" title="Compatibilité des horaires ADE pour ce sens">
                     <strong>
                         {{- ride.sens == 'aller' ? ride.comparison.morning_score : ride.comparison.evening_score }} %
                         compatible</strong
@@ -110,10 +110,10 @@
                 <p>Aucun passager inscrit.</p>
             {% endif %}
             {% if ride.comparison %}
+                <p>Écarts entre vos horaires ADE et ceux du conducteur</p>
                 <p>
                     Aller {{ ride.comparison.morning_score }} % · {{ ride.comparison.morning_gap }} min d’écart<br>
-                    Retour {{ ride.comparison.evening_score }} % · {{ ride.comparison.evening_gap }} min d’attente
-                    possible
+                    Retour {{ ride.comparison.evening_score }} % · {{ ride.comparison.evening_gap }} min d’écart
                 </p>
             {% endif %}
         </details>
