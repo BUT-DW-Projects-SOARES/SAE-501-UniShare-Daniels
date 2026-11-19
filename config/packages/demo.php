@@ -12,5 +12,6 @@ return static function (ContainerConfigurator $container): void {
         ->autoconfigure()
         ->arg('$environment', '%kernel.environment%')
         ->arg('$productionPassword', env('DEMO_ACCOUNT_PASSWORD'))
-        ->arg('$productionAdminPassword', env('DEMO_ADMIN_PASSWORD'));
+        ->arg('$productionAdminPassword', env('DEMO_ADMIN_PASSWORD'))
+        ->arg('$useLocalPassword', env('DEMO_USE_LOCAL_PASSWORD')->bool());
 };

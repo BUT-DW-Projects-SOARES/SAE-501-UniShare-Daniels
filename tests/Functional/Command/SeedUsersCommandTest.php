@@ -97,6 +97,48 @@ final class SeedUsersCommandTest extends TestCase
         }
     }
 
+    public function testPresentationPasswordsMatchLocallyAndOnPlesk(): void
+    {
+        $production = new CommandTester(
+            new SeedUsersCommand(
+                $this->database,
+                'prod',
+                'fixture-production-teacher-password',
+                'fixture-production-admin-password',
+            ),
+        );
+        self::assertSame(Command::SUCCESS, $production->execute([]));
+
+        $presentation = new CommandTester(new SeedUsersCommand($this->database, 'prod', '', '', true));
+        self::assertSame(Command::SUCCESS, $presentation->execute([]));
+        $hashes = $this->database->fetchAllKeyValue('SELECT email, mot_de_passe_hash FROM utilisateur');
+        self::assertCount(3, $hashes);
+        foreach ($hashes as $hash) {
+            self::assertTrue(password_verify('demo1234', $hash));
+        }
+        self::assertSame(Command::SUCCESS, $presentation->execute([]));
+        self::assertSame(
+            $hashes,
+            $this->database->fetchAllKeyValue('SELECT email, mot_de_passe_hash FROM utilisateur'),
+        );
+
+        $this->database->update(
+            'utilisateur',
+            ['mot_de_passe_hash' => password_hash('fixture-local-replacement', PASSWORD_DEFAULT)],
+            ['email' => 'admin@sae501.fr'],
+        );
+        $local = new CommandTester(new SeedUsersCommand($this->database, 'dev', '', ''));
+        self::assertSame(Command::SUCCESS, $local->execute([]));
+        self::assertTrue(
+            password_verify(
+                'demo1234',
+                $this->database->fetchOne('SELECT mot_de_passe_hash FROM utilisateur WHERE email = ?', [
+                    'admin@sae501.fr',
+                ]),
+            ),
+        );
+    }
+
     public function testProductionRefusesSharedOrMissingPasswordsBeforeInsertion(): void
     {
         foreach (
