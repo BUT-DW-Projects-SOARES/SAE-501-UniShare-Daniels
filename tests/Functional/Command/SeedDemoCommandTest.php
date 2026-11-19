@@ -11,6 +11,153 @@ use Symfony\Component\Console\Tester\CommandTester;
 
 final class SeedDemoCommandTest extends TestCase
 {
+    public function testExistingExamplesKeepTheirReservationsWhenCapacitiesVary(): void
+    {
+        $kernel = new Kernel('test', false);
+        $kernel->boot();
+        $db = $kernel->getContainer()->get('doctrine')->getConnection();
+        self::assertStringEndsWith('_test', (string) $db->fetchOne('SELECT DATABASE()'));
+        $db->beginTransaction();
+        try {
+            foreach (['florian.seitz@sae501.fr', 'daniels.soares@sae501.fr', 'admin@sae501.fr'] as $email) {
+                $db->executeStatement(
+                    "INSERT INTO utilisateur (email, prenom, nom, mot_de_passe_hash, role, cree_le)
+                     VALUES (?, 'Test', 'Exemples', 'unused', 'ROLE_ENSEIGNANT', UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE id = id",
+                    [$email],
+                );
+            }
+            $demo = $db->fetchOne('SELECT id FROM utilisateur WHERE email = ?', ['florian.seitz@sae501.fr']);
+            $tokenHash = bin2hex(random_bytes(32));
+            $db->insert('changement_email_envoi', [
+                'utilisateur_id' => $demo,
+                'nouvelle_adresse' => 'demo-change@example.invalid',
+                'jeton_hash' => $tokenHash,
+                'expire_le' => '2099-01-01 00:00:00',
+            ]);
+            $tester = new CommandTester(new SeedDemoCommand($db));
+            self::assertSame(0, $tester->execute(['--reset' => true]));
+            self::assertFalse(
+                $db->fetchOne('SELECT jeton_hash FROM changement_email_envoi WHERE jeton_hash = ?', [$tokenHash]),
+            );
+            $ids = json_decode($db->fetchOne("SELECT valeur FROM parametre WHERE cle = 'demo_trajets'"), true);
+            self::assertSame(
+                [3, 2, 4, 1],
+                array_map(fn($id) => (int) $db->fetchOne('SELECT capacite FROM trajet WHERE id = ?', [$id]), $ids),
+            );
+            $db->update('trajet', ['capacite' => 3], ['id' => $ids[3]]);
+            foreach ([1, 2] as $index) {
+                $db->insert('utilisateur', [
+                    'email' => bin2hex(random_bytes(8)) . '@example.invalid',
+                    'prenom' => 'Test',
+                    'nom' => 'Passager',
+                    'mot_de_passe_hash' => 'unused',
+                    'role' => 'ROLE_ENSEIGNANT',
+                    'cree_le' => gmdate('Y-m-d H:i:s'),
+                ]);
+                $db->insert('reservation', [
+                    'trajet_id' => $ids[3],
+                    'passager_id' => (int) $db->lastInsertId(),
+                    'statut' => 'active',
+                    'reserve_le' => gmdate('Y-m-d H:i:s'),
+                ]);
+            }
+            self::assertSame(0, $tester->execute([]));
+            self::assertSame(2, (int) $db->fetchOne('SELECT capacite FROM trajet WHERE id = ?', [$ids[3]]));
+            self::assertSame(
+                2,
+                (int) $db->fetchOne("SELECT COUNT(*) FROM reservation WHERE trajet_id = ? AND statut = 'active'", [
+                    $ids[3],
+                ]),
+            );
+            self::assertSame(
+                $ids,
+                json_decode($db->fetchOne("SELECT valeur FROM parametre WHERE cle = 'demo_trajets'"), true),
+            );
+        } finally {
+            $db->rollBack();
+            $kernel->shutdown();
+        }
+    }
+
+    public function testClearRemovesOnlyMarkedFixturesAndPreservesRealImports(): void
+    {
+        $kernel = new Kernel('test', false);
+        $kernel->boot();
+        $db = $kernel->getContainer()->get('doctrine')->getConnection();
+        self::assertStringEndsWith('_test', (string) $db->fetchOne('SELECT DATABASE()'));
+        $db->beginTransaction();
+        try {
+            $db->insert('utilisateur', [
+                'prenom' => 'Test',
+                'nom' => 'Exemples',
+                'email' => bin2hex(random_bytes(8)) . '@example.invalid',
+                'mot_de_passe_hash' => 'unused',
+                'role' => 'ROLE_ENSEIGNANT',
+                'cree_le' => gmdate('Y-m-d H:i:s'),
+            ]);
+            $user = (int) $db->lastInsertId();
+            $tokenHash = bin2hex(random_bytes(32));
+            $db->insert('changement_email_envoi', [
+                'utilisateur_id' => $user,
+                'nouvelle_adresse' => 'real-change@example.invalid',
+                'jeton_hash' => $tokenHash,
+                'expire_le' => '2099-01-01 00:00:00',
+            ]);
+            $db->insert('calendrier_ade', [
+                'utilisateur_id' => $user,
+                'url_ical_chiffree' => 'real-encrypted-link',
+                'statut_sync' => 'reussi',
+            ]);
+            $calendar = (int) $db->lastInsertId();
+            foreach (['unishare-demo-test', 'real-import-hash'] as $uid) {
+                $db->insert('creneau_cours', [
+                    'calendrier_id' => $calendar,
+                    'uid_ical' => $uid,
+                    'identifiant_occurrence' => 'test',
+                    'date_locale' => '2026-11-17',
+                    'debut_utc' => '2026-11-17 08:00:00',
+                    'fin_utc' => '2026-11-17 09:00:00',
+                ]);
+            }
+            $tripIds = [];
+            foreach ([1, 2] as $index) {
+                $db->insert('trajet', [
+                    'conducteur_id' => $user,
+                    'date_locale' => '2026-11-17',
+                    'sens' => $index === 1 ? 'aller' : 'retour',
+                    'heure_depart' => '07:30:00',
+                    'capacite' => 3,
+                    'statut' => 'ouvert',
+                ]);
+                $tripIds[] = (int) $db->lastInsertId();
+            }
+            $db->executeStatement(
+                'INSERT INTO parametre (cle, valeur) VALUES (?, ?) ON DUPLICATE KEY UPDATE valeur = VALUES(valeur)',
+                ['demo_trajets', json_encode([$tripIds[0]])],
+            );
+            $tester = new CommandTester(new SeedDemoCommand($db));
+            self::assertSame(0, $tester->execute(['--clear' => true]));
+            self::assertFalse($db->fetchOne('SELECT id FROM trajet WHERE id = ?', [$tripIds[0]]));
+            self::assertNotFalse($db->fetchOne('SELECT id FROM trajet WHERE id = ?', [$tripIds[1]]));
+            self::assertSame(
+                ['real-import-hash'],
+                $db->fetchFirstColumn('SELECT uid_ical FROM creneau_cours WHERE calendrier_id = ?', [$calendar]),
+            );
+            self::assertSame(
+                'real-encrypted-link',
+                $db->fetchOne('SELECT url_ical_chiffree FROM calendrier_ade WHERE id = ?', [$calendar]),
+            );
+            self::assertNotFalse($db->fetchOne('SELECT id FROM utilisateur WHERE id = ?', [$user]));
+            self::assertSame(
+                $tokenHash,
+                $db->fetchOne('SELECT jeton_hash FROM changement_email_envoi WHERE jeton_hash = ?', [$tokenHash]),
+            );
+        } finally {
+            $db->rollBack();
+            $kernel->shutdown();
+        }
+    }
+
     public function testPresentationToggleSuspendsOnlyDemoTeachersAndKeepsRealAde(): void
     {
         $kernel = new Kernel('test', false);
