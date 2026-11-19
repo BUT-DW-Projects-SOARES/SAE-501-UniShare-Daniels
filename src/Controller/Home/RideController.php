@@ -5,7 +5,6 @@ namespace App\Controller\Home;
 use App\Security\User;
 use App\Service\Common\PageView;
 use App\Service\Covoiturage\RideService;
-use App\Service\Presence\IutPresence;
 use DateTimeImmutable;
 use DateTimeZone;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -23,7 +22,6 @@ final class RideController
 {
     public function __construct(
         private readonly RideService $rides,
-        private readonly IutPresence $iutPresence,
         private readonly PageView $view,
         private readonly Security $security,
         private readonly CsrfTokenManagerInterface $csrf,
@@ -35,50 +33,92 @@ final class RideController
     {
         $date = $request->query->getString('date');
         $now = $this->rides->now();
-        $selected = DateTimeImmutable::createFromFormat('!Y-m-d', $date, new DateTimeZone('Europe/Paris'));
-        if (!$selected || $selected->format('Y-m-d') !== $date) {
-            $selected = $now->setTime(0, 0);
-        }
-        $date = $selected->format('Y-m-d');
+        $selected = self::parseDate($date) ?? $now->setTime(0, 0);
         $id = $this->user()->getId();
-        $currentPresence = $this->iutPresence->current();
-        $monday = $selected->modify('-' . ((int) $selected->format('N') - 1) . ' days');
-        $weekDays = [];
-        $weekDayNames = ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.'];
-        foreach ($weekDayNames as $index => $name) {
-            $day = $monday->modify('+' . $index . ' days');
-            $weekDays[] = [
-                'date' => $day->format('Y-m-d'),
-                'label' => self::dateLabel($day),
-                'short' => $name . ' ' . $day->format('j'),
-            ];
-        }
-        $weeks = [];
-        for ($first = $selected->modify('first day of this month'); $first->format('m') === $selected->format('m'); ) {
-            $weekStart = $first->modify('-' . ((int) $first->format('N') - 1) . ' days');
-            $weeks[] = [
-                'date' => $first->format('Y-m-d'),
-                'label' => $weekStart->format('d') . ' – ' . $weekStart->modify('+6 days')->format('d/m'),
-                'active' => $weekStart->format('Y-m-d') === $monday->format('Y-m-d'),
-            ];
-            $first = $weekStart->modify('+7 days');
-        }
+        $mode = $request->query->getString('vue', 'semaine');
+        $mode = in_array($mode, ['jour', 'personnalise', 'semaine', 'mois'], true) ? $mode : 'semaine';
+        $calendar = self::calendarPeriod($selected, $mode, $request);
+        $selected = $calendar['selected'];
+        $date = $selected->format('Y-m-d');
 
         return $this->view->render($request, 'calendar/index', [
             'date' => $date,
-            'currentPresence' => $currentPresence,
-            'currentSignals' => $currentPresence,
-            'ownSignal' => $currentPresence[$id] ?? null,
-            'presenceServerTime' => time(),
             'day' => $this->selectedDay($selected, $id, $now),
-            'weeks' => $weeks,
-            'weekDays' => $weekDays,
-            'previousDate' => $selected->modify('-7 days')->format('Y-m-d'),
-            'nextDate' => $selected->modify('+7 days')->format('Y-m-d'),
+            ...$calendar,
             'today' => $now->format('Y-m-d'),
             'defaultDeparture' => $this->rides->isUpcoming($date, '07:15', $now) ? '07:15' : '',
             'defaultReturn' => $this->rides->isUpcoming($date, '17:15', $now) ? '17:15' : '',
         ]);
+    }
+
+    private static function calendarPeriod(DateTimeImmutable $selected, string $mode, Request $request): array
+    {
+        $start = match ($mode) {
+            'mois' => $selected->modify('first day of this month'),
+            'semaine' => $selected->modify('monday this week'),
+            default => $selected,
+        };
+        $end = match ($mode) {
+            'mois' => $start->modify('last day of this month'),
+            'semaine', 'personnalise' => $start->modify('+6 days'),
+            default => $start,
+        };
+        if ($mode === 'personnalise') {
+            $from = self::parseDate($request->query->getString('du'));
+            $to = self::parseDate($request->query->getString('au'));
+            if ($from && $to && $to >= $from) {
+                $start = $from;
+                $end = min($to, $start->modify('+30 days'));
+                if ($selected < $start || $selected > $end) {
+                    $selected = $start;
+                }
+            }
+        }
+
+        $days = [];
+        $shortNames = ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.'];
+        for ($day = $start; $day <= $end; $day = $day->modify('+1 day')) {
+            $days[] = [
+                'date' => $day->format('Y-m-d'),
+                'label' => self::dateLabel($day),
+                'weekday' => $day->format('w'),
+                'short' => $shortNames[(int) $day->format('N') - 1] . ' ' . $day->format('j'),
+            ];
+        }
+
+        $range = $mode === 'personnalise' ? ['du' => $start->format('Y-m-d'), 'au' => $end->format('Y-m-d')] : [];
+        $step = $mode === 'mois' ? '1 month' : $start->diff($end)->days + 1 . ' days';
+        $navigation = [];
+        foreach (['previous' => '-', 'next' => '+'] as $key => $sign) {
+            $offset = $sign . $step;
+            $destination = $mode === 'mois' ? $start->modify($offset) : $selected->modify($offset);
+            $navigation[$key] = ['vue' => $mode, 'date' => $destination->format('Y-m-d')];
+            if ($range) {
+                $navigation[$key] += [
+                    'du' => $start->modify($offset)->format('Y-m-d'),
+                    'au' => $end->modify($offset)->format('Y-m-d'),
+                ];
+            }
+        }
+
+        return [
+            'selected' => $selected,
+            'mode' => $mode,
+            'range' => $range,
+            'calendarDays' => $days,
+            'weekStart' => $start->format('Y-m-d'),
+            'weekEnd' => $end->format('Y-m-d'),
+            'weekStartLabel' => self::dateLabel($start, false) . ' ' . $start->format('Y'),
+            'weekEndLabel' => self::dateLabel($end, false) . ' ' . $end->format('Y'),
+            'previous' => $navigation['previous'],
+            'next' => $navigation['next'],
+        ];
+    }
+
+    private static function parseDate(string $value): ?DateTimeImmutable
+    {
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value, new DateTimeZone('Europe/Paris'));
+        return $date && $date->format('Y-m-d') === $value ? $date : null;
     }
 
     private function selectedDay(DateTimeImmutable $selected, int $id, DateTimeImmutable $now): array
@@ -92,11 +132,6 @@ final class RideController
         $percentage = static fn(int $minutes): float => round(($minutes * 100) / ($axisLast - $axisFirst), 3);
         $own = $teachers[$id] ?? null;
         foreach ($teachers as &$teacher) {
-            foreach ($teacher['blocks'] as &$block) {
-                $block['track_left'] = $percentage($block['start_minute'] - $axisFirst);
-                $block['track_width'] = $percentage($block['end_minute'] - $block['start_minute']);
-            }
-            unset($block);
             $teacher['first_label'] = sprintf('%02d h %02d', intdiv($teacher['first'], 60), $teacher['first'] % 60);
             $teacher['last_label'] = sprintf('%02d h %02d', intdiv($teacher['last'], 60), $teacher['last'] % 60);
             $teacher['track_left'] = $percentage($teacher['first'] - $axisFirst);
@@ -149,7 +184,7 @@ final class RideController
         return sprintf('%d h', intdiv($minutes, 60)) . ($minutes % 60 === 0 ? '' : sprintf(' %02d', $minutes % 60));
     }
 
-    private static function dateLabel(DateTimeImmutable $day): string
+    private static function dateLabel(DateTimeImmutable $day, bool $withWeekday = true): string
     {
         $months = [
             1 => 'janvier',
@@ -167,7 +202,8 @@ final class RideController
         ];
         $names = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
 
-        return $names[(int) $day->format('w')] . ' ' . $day->format('j') . ' ' . $months[(int) $day->format('n')];
+        $date = $day->format('j') . ' ' . $months[(int) $day->format('n')];
+        return $withWeekday ? $names[(int) $day->format('w')] . ' ' . $date : $date;
     }
 
     #[Route('/trajets', name: 'unishare_trips', methods: ['GET'])]

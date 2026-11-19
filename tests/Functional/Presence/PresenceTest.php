@@ -25,134 +25,18 @@ final class PresenceTest extends WebTestCase
         parent::tearDown();
     }
 
-    public function testSessionOwnerCsrfExpirationRevocationAndNoPositionStorage(): void
+    public function testCalendarKeepsAdeWithoutOfferingOrAcceptingGpsSignals(): void
     {
         $client = self::createClient();
-        $client->disableReboot();
         $owner = $this->account();
-        $other = $this->account();
         $client->loginUser($owner);
-        $page = $client->request('GET', '/calendrier');
+        $client->request('GET', '/calendrier');
         self::assertResponseIsSuccessful();
-        $token = $page->filter('[data-iut-presence]')->attr('data-csrf');
-        $data = [
-            '_csrf_token' => $token,
-            'latitude' => '48.81640',
-            'longitude' => '7.78680',
-            'accuracy' => '20',
-            'id' => $other->getId(),
-        ];
-        $client->request('POST', '/compte/presence/confirmer', array_replace($data, ['_csrf_token' => 'invalid']));
-        self::assertResponseStatusCodeSame(403);
-        self::assertNull($this->expiry($owner));
-        $before = time();
-        $client->request('POST', '/compte/presence/confirmer', $data);
-        self::assertResponseIsSuccessful();
-        $response = $client->getResponse()->getContent();
-        self::assertStringNotContainsString('48.81640', $response);
-        self::assertStringNotContainsString('7.78680', $response);
-        self::assertStringContainsString('no-store', $client->getResponse()->headers->get('Cache-Control'));
-        self::assertSame('iut', $this->lieu($owner));
-        self::assertSame('IUT de Haguenau', json_decode($response, true)['label']);
-        $until = new \DateTimeImmutable($this->expiry($owner), new \DateTimeZone('UTC'));
-        self::assertGreaterThanOrEqual($before + 3600, $until->getTimestamp());
-        self::assertLessThanOrEqual(time() + 3600, $until->getTimestamp());
-        self::assertNull($this->expiry($other));
-        $page = $client->request('GET', '/calendrier?date=2030-01-01');
-        self::assertSame(1, $page->filter('.iut-presence-without-ade li')->count());
-        self::assertSame(0, $page->filter('#presence .iut-presence-badge')->count());
-        self::assertSame(
-            0,
-            $page
-                ->filter('.iut-presence-without-ade .presence-track, .iut-presence-without-ade .presence-score')
-                ->count(),
-        );
-        $client->request('POST', '/compte/presence/confirmer', array_replace($data, ['accuracy' => '101']));
-        self::assertResponseStatusCodeSame(422);
-        self::assertSame($until->format('Y-m-d H:i:s'), $this->expiry($owner));
-        $client->request('POST', '/compte/presence/retirer', ['_csrf_token' => 'invalid']);
-        self::assertResponseStatusCodeSame(403);
-        self::assertNotNull($this->expiry($owner));
-        $client->request('POST', '/compte/presence/retirer', ['_csrf_token' => $token]);
-        self::assertResponseIsSuccessful();
-        self::assertNull($this->expiry($owner));
-        self::assertNull($this->lieu($owner));
-        self::assertSame(
-            ['until' => null, 'lieu' => null, 'label' => null],
-            json_decode($client->getResponse()->getContent(), true),
-        );
-        self::assertSame([], self::getContainer()->get(IutPresence::class)->current());
-    }
+        self::assertSelectorExists('#presence');
+        self::assertSelectorNotExists('[data-iut-presence]');
 
-    public function testOnlyTodayCardsReceiveBadgeAndExpiredOrInactiveUsersAreAbsent(): void
-    {
-        $client = self::createClient();
-        $client->disableReboot();
-        $owner = $this->account();
-        $service = self::getContainer()->get(IutPresence::class);
-        $service->confirm($owner->getId(), 48.8164, 7.7868, 5);
-        $this->db->insert('calendrier_ade', [
-            'utilisateur_id' => $owner->getId(),
-            'url_ical_chiffree' => '',
-            'statut_sync' => 'reussi',
-        ]);
-        $calendar = (int) $this->db->lastInsertId();
-        $today = new \DateTimeImmutable('today', new \DateTimeZone('Europe/Paris'));
-        foreach ([$today, $today->modify('+1 day')] as $day) {
-            $this->db->insert('creneau_cours', [
-                'calendrier_id' => $calendar,
-                'uid_ical' => $day->format('Y-m-d'),
-                'identifiant_occurrence' => 'once',
-                'date_locale' => $day->format('Y-m-d'),
-                'debut_utc' => $day->format('Y-m-d') . ' 08:00:00',
-                'fin_utc' => $day->format('Y-m-d') . ' 09:00:00',
-            ]);
-        }
-        $client->loginUser($owner);
-        $page = $client->request('GET', '/calendrier');
-        self::assertResponseIsSuccessful();
-        self::assertSame(1, $page->filter('#presence .iut-presence-badge')->count());
-        self::assertSame(1, $page->filter('.iut-presence-without-ade li')->count());
-        $this->db->update(
-            'utilisateur',
-            ['presence_iut_jusqua' => gmdate('Y-m-d H:i:s', time())],
-            ['id' => $owner->getId()],
-        );
-        self::assertArrayNotHasKey($owner->getId(), $service->current());
-        $page = $client->request('GET', '/calendrier');
-        self::assertSame(0, $page->filter('#presence .iut-presence-badge')->count());
-        $service->confirm($owner->getId(), 48.8164, 7.7868, 5);
-        $this->db->update('utilisateur', ['suspendu_le' => gmdate('Y-m-d H:i:s')], ['id' => $owner->getId()]);
-        self::assertArrayNotHasKey($owner->getId(), $service->current());
-        $this->expectException(\DomainException::class);
-        $service->confirm($owner->getId(), 48.8164, 7.7868, 5);
-    }
-
-    public function testAnonymousAndInactiveRequestsCannotMutateAndGetIsNotAllowed(): void
-    {
-        $client = self::createClient();
-        $client->disableReboot();
-        $owner = $this->account();
-        $client->request('POST', '/compte/presence/confirmer', [
-            'latitude' => 48.8164,
-            'longitude' => 7.7868,
-            'accuracy' => 20,
-        ]);
-        self::assertResponseRedirects('/connexion');
-        self::assertNull($this->expiry($owner));
-        $client->loginUser($owner);
-        $page = $client->request('GET', '/calendrier');
-        $token = $page->filter('[data-iut-presence]')->attr('data-csrf');
-        $client->request('GET', '/compte/presence/confirmer');
-        self::assertResponseStatusCodeSame(405);
-        $this->db->update('utilisateur', ['suspendu_le' => gmdate('Y-m-d H:i:s')], ['id' => $owner->getId()]);
-        $client->request('POST', '/compte/presence/confirmer', [
-            '_csrf_token' => $token,
-            'latitude' => 48.8164,
-            'longitude' => 7.7868,
-            'accuracy' => 20,
-        ]);
-        self::assertResponseRedirects('/connexion');
+        $client->request('POST', '/compte/presence/confirmer');
+        self::assertResponseStatusCodeSame(404);
         self::assertNull($this->expiry($owner));
     }
 
@@ -249,57 +133,6 @@ final class PresenceTest extends WebTestCase
         } finally {
             $this->db->rollBack();
         }
-    }
-
-    public function testRotondeLocationSwitchAndInvalidLocationsAreAtomic(): void
-    {
-        $client = self::createClient();
-        $client->disableReboot();
-        $owner = $this->account();
-        $client->loginUser($owner);
-        $page = $client->request('GET', '/calendrier');
-        $token = $page->filter('[data-iut-presence]')->attr('data-csrf');
-        $data = [
-            '_csrf_token' => $token,
-            'latitude' => 48.5912264325338,
-            'longitude' => 7.72610093327335,
-            'accuracy' => 10,
-            'lieu' => 'rotonde',
-        ];
-        $client->request('POST', '/compte/presence/confirmer', $data);
-        self::assertResponseIsSuccessful();
-        $response = json_decode($client->getResponse()->getContent(), true);
-        self::assertSame('rotonde', $response['lieu']);
-        self::assertSame('Rotonde P+R', $response['label']);
-        self::assertSame(['until', 'lieu', 'label'], array_keys($response));
-        $service = self::getContainer()->get(IutPresence::class);
-        $signals = $service->current();
-        self::assertSame('rotonde', $signals[$owner->getId()]['lieu']);
-        self::assertSame('Rotonde P+R', $signals[$owner->getId()]['label']);
-        self::assertSame(1, count($signals));
-        $original = $this->expiry($owner);
-        foreach (['', 'ROTONDE', 'unknown', ['iut']] as $invalid) {
-            $client->request('POST', '/compte/presence/confirmer', array_replace($data, ['lieu' => $invalid]));
-            self::assertResponseStatusCodeSame(422);
-            self::assertSame($original, $this->expiry($owner));
-            self::assertSame('rotonde', $this->lieu($owner));
-        }
-        $client->request('POST', '/compte/presence/confirmer', array_replace($data, ['lieu' => 'iut']));
-        self::assertResponseStatusCodeSame(422);
-        self::assertSame('rotonde', $this->lieu($owner));
-        $client->request(
-            'POST',
-            '/compte/presence/confirmer',
-            array_replace($data, ['lieu' => 'iut', 'latitude' => 48.8164, 'longitude' => 7.7868]),
-        );
-        self::assertResponseIsSuccessful();
-        self::assertSame('iut', $this->lieu($owner));
-        self::assertSame(1, count($service->current()));
-        self::assertSame('IUT de Haguenau', $service->current()[$owner->getId()]['label']);
-        $client->request('POST', '/compte/presence/retirer', ['_csrf_token' => $token]);
-        self::assertResponseIsSuccessful();
-        self::assertNull($this->expiry($owner));
-        self::assertNull($this->lieu($owner));
     }
 
     public function testPurgeClearsDanglingLocationWithoutExpiration(): void

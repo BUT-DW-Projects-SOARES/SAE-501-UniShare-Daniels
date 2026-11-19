@@ -2,6 +2,7 @@
 
 namespace App\Service\Covoiturage;
 
+use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
@@ -13,6 +14,8 @@ use App\Service\Notification\NotificationService;
 /** Verrouille trajets et utilisateurs pour protéger les places et les engagements par sens. */
 final class RideService
 {
+    public const ESTIMATED_TRAVEL_MINUTES = 35;
+
     private readonly Connection $database;
 
     public function __construct(
@@ -247,8 +250,10 @@ final class RideService
         foreach ($passengers as $passenger) {
             $byTrip[$passenger['trajet_id']][] = $passenger;
         }
+        $duration = new DateInterval('PT' . self::ESTIMATED_TRAVEL_MINUTES . 'M');
         foreach ($rides as &$ride) {
             $ride['passengers'] = $byTrip[$ride['id']] ?? [];
+            $ride['estimated_arrival'] = self::departure($ride['date_locale'], $ride['heure_depart'])?->add($duration);
         }
         unset($ride);
 

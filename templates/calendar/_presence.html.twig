@@ -20,18 +20,9 @@
         <strong>{{ person(teacher.id, own ? 'Vous' : teacher.name, teacher.has_avatar) }}</strong>
         <span class="presence-hours">{{ teacher.first_label }} - {{ teacher.last_label }}</span>
     </div>
-    {% if day.date == today and currentPresence[teacher.id] is defined %}
-        <p class="iut-presence-badge" data-presence-expiry="{{ currentPresence[teacher.id].until|date('U') }}">
-            {{ currentPresence[teacher.id].label|default('IUT de Haguenau') }} · jusqu’à
-            {{ currentPresence[teacher.id].until|date('H:i', 'Europe/Paris') }}
-        </p>
-    {% endif %}
     <svg class="presence-track" aria-hidden="true">
         <defs><pattern id="wait-{{ day.date }}-{{ teacher.id }}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect class="presence-hatch-ground" width="6" height="6"></rect><rect class="presence-hatch-line" width="2" height="6"></rect></pattern></defs>
-        <rect class="presence-span" x="{{ teacher.track_left }}%" y="12" width="{{ teacher.track_width }}%" height="3"></rect>
-        {% for block in teacher.blocks %}
-            <rect class="presence-course" x="{{ block.track_left }}%" y="0" width="{{ block.track_width }}%" height="27"></rect>
-        {% endfor %}
+        <rect class="presence-span" x="{{ teacher.track_left }}%" y="0" width="{{ teacher.track_width }}%" height="27"></rect>
         {% for delay in teacher.delays %}
           <rect class="presence-delay" x="{{ delay.left }}%" y="27" width="{{ delay.width }}%" height="11" fill="url(#wait-{{ day.date }}-{{ teacher.id }})"></rect>
         {% endfor %}

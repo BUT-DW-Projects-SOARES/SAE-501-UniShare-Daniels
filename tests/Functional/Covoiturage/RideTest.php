@@ -889,7 +889,7 @@ final class RideTest extends TestCase
         self::assertSame('24 h', $label->invoke(null, 1440));
     }
 
-    public function testCalendarFocusesOnSelectedDayAndShowsDistinctCourseBlocks(): void
+    public function testCalendarShowsContinuousPresenceAndEstimatedArrival(): void
     {
         $viewer = $this->teacher();
         $driver = $this->teacher();
@@ -898,27 +898,65 @@ final class RideTest extends TestCase
         $browser->disableReboot();
         $browser->loginUser($this->securityUser($viewer));
         $page = $browser->request('GET', '/calendrier?date=' . $this->date);
-        self::assertSame($this->date, $page->filter('#selected-date time')->attr('datetime'));
+        $week = $page->filter('#week-range time');
+        $selected = new \DateTimeImmutable($this->date);
+        $monday = $selected->modify('-' . ((int) $selected->format('N') - 1) . ' days');
+        self::assertSame($monday->format('Y-m-d'), $week->first()->attr('datetime'));
+        self::assertSame($monday->modify('+6 days')->format('Y-m-d'), $week->last()->attr('datetime'));
+        self::assertSame('Semaine', $page->filter('#date-options summary')->text());
+        self::assertSame('Aujourd’hui', $page->filter('.calendar-toolbar #today')->text());
         self::assertSame($this->date, $page->filter('.calendar-week-days button[aria-pressed="true"]')->attr('value'));
         self::assertSame($this->date, $page->filter('[data-ride-day]')->attr('data-ride-day'));
         $timeline = $page->filter('.presence-self .presence-track');
-        self::assertCount(1, $timeline->filter('.presence-span'));
-        $courses = $timeline->filter('.presence-course');
-        self::assertCount(2, $courses);
-        self::assertLessThan(
-            (float) $courses->eq(1)->attr('x'),
-            (float) $courses->eq(0)->attr('x') + (float) $courses->eq(0)->attr('width'),
-        );
+        $span = $timeline->filter('.presence-span');
+        self::assertCount(1, $span);
+        self::assertSame('27', $span->attr('height'));
+        self::assertCount(0, $timeline->filter('.presence-course'));
+        self::assertCount(1, $page->filter('.presence-self .presence-block-times br'));
+        $arrivals = $page->filter('.ride-times time');
+        self::assertCount(1, $arrivals);
+        self::assertSame('07 h 50', $arrivals->text());
+        self::assertStringContainsString('Arrivée estimée · 35 min', $page->filter('.ride-times')->text());
 
         $empty = $page->filter('.calendar-week-days button[aria-pressed="false"]')->first()->attr('value');
         $page = $browser->request('GET', '/calendrier?date=' . $empty);
-        self::assertSame($empty, $page->filter('#selected-date time')->attr('datetime'));
+        self::assertSame($empty, $page->filter('.calendar-week-days button[aria-pressed="true"]')->attr('value'));
         self::assertStringContainsString(
             'Aucune présence planifiée pour cette date',
             $page->filter('#presence')->text(),
         );
         self::assertStringContainsString('Aucun covoiturage proposé pour cette date', $page->filter('#rides')->text());
         self::assertCount(0, $page->filter('[data-propose]'));
+    }
+
+    public function testCalendarSupportsDayWeekMonthAndCustomPeriods(): void
+    {
+        $viewer = $this->teacher();
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($viewer));
+
+        $page = $browser->request('GET', '/calendrier?date=2026-11-19&vue=semaine');
+        self::assertSame(
+            ['Jour', 'Semaine', 'Mois', 'Personnalisé'],
+            $page->filter('.calendar-week-menu a')->each(static fn($link) => $link->text()),
+        );
+        self::assertCount(7, $page->filter('.calendar-week-days button'));
+        self::assertCount(1, $page->filter('.calendar-week-days .weekday-4'));
+
+        $page = $browser->request('GET', '/calendrier?date=2026-11-19&vue=jour');
+        self::assertCount(1, $page->filter('#week-range time'));
+        self::assertCount(0, $page->filter('.calendar-week-days'));
+        self::assertStringContainsString('date=2026-11-20', $page->filter('#next')->attr('href'));
+
+        $page = $browser->request('GET', '/calendrier?date=2026-11-19&vue=mois');
+        self::assertCount(30, $page->filter('.calendar-week-days.is-month button'));
+        self::assertStringContainsString('date=2026-12-01', $page->filter('#next')->attr('href'));
+
+        $page = $browser->request('GET', '/calendrier?date=2026-11-19&vue=personnalise&du=2026-12-16&au=2026-12-20');
+        self::assertCount(5, $page->filter('.calendar-week-days button'));
+        self::assertSame('2026-12-16', $page->filter('.calendar-week-days [aria-pressed="true"]')->attr('value'));
+        self::assertStringContainsString('du=2026-12-21', $page->filter('#next')->attr('href'));
     }
 
     public function testCalendarShowsOnlyActionsAvailableToTheViewer(): void

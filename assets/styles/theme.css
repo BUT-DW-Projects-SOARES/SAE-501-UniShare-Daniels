@@ -89,13 +89,9 @@ body[data-theme='sombre'] .desktop-signature .wrap > :is(strong, span) {
     color: var(--ink);
 }
 body[data-theme='sombre'] .presence-span {
-    stroke: var(--blue);
-    stroke-width: 1px;
-}
-body[data-theme='sombre'] .presence-course {
     fill: var(--blue);
 }
-body[data-theme='sombre'] .presence-course-key {
+body[data-theme='sombre'] .presence-span-key {
     background: var(--blue);
 }
 body {
@@ -159,14 +155,9 @@ body[data-theme='sombre']
     background: #2c313b;
     color: var(--ink);
 }
-body[data-theme='sombre'] .day-selector {
-    background: var(--app-accent, #22398e);
-    color: white;
-}
-body[data-theme='sombre'] .day-selector button {
-    background: transparent;
-    border-color: white;
-    color: white;
+body[data-theme='sombre'] .calendar-toolbar {
+    background: var(--canvas);
+    color: var(--ink);
 }
 body[data-theme='sombre'] :is(.weekday-1, .week-tone-1, .weekday-4, .week-tone-4, .weekday-5, .week-tone-5) {
     --day-ink: #95b5e0;
