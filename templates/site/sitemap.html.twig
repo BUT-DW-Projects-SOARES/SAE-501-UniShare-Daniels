@@ -21,12 +21,6 @@
                 <li>
                     <a href="{{ path('unishare_calendar') }}">Calendrier</a> · Présences et covoiturages du jour choisi
                 </li>
-                {% if signedIn %}
-                    <li>
-                        <a href="{{ path('unishare_calendar') }}#iut-presence-title">Présence à l’IUT ou à Rotonde</a> ·
-                        Signalement de présence facultatif et révocable
-                    </li>
-                {% endif %}
                 <li><a href="{{ path('unishare_trips') }}">Mes trajets</a> · Réservations et propositions</li>
                 <li><a href="{{ path('unishare_account') }}">Mon compte</a> · Emploi du temps ADE et préférences</li>
                 <li><a href="{{ path('unishare_search') }}">Recherche</a> · Rechercher dans UniShare</li>

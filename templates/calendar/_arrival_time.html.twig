@@ -1,0 +1,3 @@
+{%- set arrival = ride.estimated_arrival -%}
+<time datetime="{{ arrival|date('c', 'Europe/Paris') }}">{{ arrival|date('H \\h i', 'Europe/Paris') }}</time>
+{%- if arrival|date('Y-m-d', 'Europe/Paris') != ride.date_locale %} (lendemain){% endif -%}

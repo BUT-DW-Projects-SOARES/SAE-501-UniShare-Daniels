@@ -3,76 +3,151 @@
     border: 1px solid var(--line);
     background: var(--surface);
 }
-.day-selector {
+.calendar-toolbar {
     display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
     gap: 8px;
     padding: 10px 15px;
-    background: var(--blue);
+    background: var(--app-accent, #22398e);
     color: white;
 }
-.day-selector button {
-    padding: 0;
-    border-color: white;
+.calendar-toolbar > #today {
+    justify-self: start;
+}
+.calendar-toolbar :is(#today, .calendar-week-navigation a) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding-inline: 12px;
+    text-decoration: none;
+    font-weight: 700;
+}
+.calendar-toolbar :is(#today, .calendar-week-navigation a),
+.calendar-toolbar summary {
+    min-height: 44px;
+    border: 1px solid currentColor;
     background: transparent;
-    color: white;
-    font-size: var(--text-size);
+    color: inherit;
 }
-.day-selector button:hover {
-    background: var(--dark-blue);
+.calendar-toolbar :is(#today, .calendar-week-navigation a):hover,
+.calendar-toolbar summary:hover {
+    background: rgb(255 255 255 / 14%);
 }
-.day-selector button:focus-visible {
-    outline-color: white;
+.calendar-toolbar a:focus-visible,
+.calendar-toolbar summary:focus-visible {
+    outline-color: currentColor;
 }
-#selected-date {
+.calendar-week-navigation {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+}
+.calendar-toolbar .calendar-week-navigation a {
+    flex: 0 0 44px;
+    width: 44px;
+    padding: 0;
+    border-color: transparent;
+}
+#week-range {
     margin: 0;
     text-align: center;
-    text-transform: capitalize;
     font-size: var(--text-size);
     font-weight: 700;
 }
+#week-range time {
+    white-space: nowrap;
+}
 #date-options {
-    padding-inline: 15px;
+    position: relative;
+    justify-self: end;
 }
 #date-options summary {
-    min-height: 44px;
-    width: fit-content;
-    color: var(--blue);
-}
-.date-tools,
-.demo-dates {
     display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    padding-bottom: 12px;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 12px;
+    list-style: none;
+    font-weight: 700;
+    cursor: pointer;
 }
-.date-tools input {
-    flex: 1;
-    min-width: 0;
+#date-options summary::-webkit-details-marker {
+    display: none;
 }
-.demo-dates button {
-    flex: 1;
+.calendar-week-menu {
+    position: absolute;
+    z-index: 8;
+    inset-inline-end: 0;
+    top: calc(100% + 8px);
+    min-width: 160px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
 }
-.demo-dates button[aria-pressed='true'] {
-    border-color: var(--blue);
+.calendar-week-menu a {
+    display: block;
+    padding: 12px 16px;
+    color: inherit;
+    text-decoration: none;
+}
+.calendar-week-menu a:hover,
+.calendar-week-menu a[aria-current] {
     background: var(--pale);
     color: var(--blue);
-    font-weight: 700;
+}
+.date-tools {
+    display: flex;
+    align-items: end;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 15px 0;
+}
+.date-tools :is(label, input, button) {
+    margin: 0;
+}
+.date-tools label {
+    display: grid;
+    gap: 4px;
+}
+@media (max-width: 740px) {
+    .calendar-toolbar {
+        grid-template-columns: 1fr 1fr;
+    }
+    .calendar-week-navigation {
+        grid-column: 1 / -1;
+        grid-row: 2;
+    }
+    #date-options {
+        grid-column: 2;
+        grid-row: 1;
+    }
 }
 .calendar-week-days {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    padding: 0 15px 12px;
+    padding: 12px 15px;
 }
 .calendar-week-days button {
     flex: 1 0 64px;
+    border-color: var(--day-ink, var(--line));
+    background: var(--day-bg, var(--surface));
+    color: var(--ink);
+}
+.calendar-week-days.is-month {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+}
+.calendar-week-days.is-month button {
+    min-width: 0;
+    padding-inline: 8px;
 }
 .calendar-week-days button[aria-pressed='true'] {
-    border-color: var(--blue);
-    background: var(--pale);
-    color: var(--blue);
+    outline: 2px solid var(--day-ink, var(--blue));
+    outline-offset: -4px;
     font-weight: 700;
 }
 
@@ -315,11 +390,10 @@
     margin: 8px 0;
     background: var(--presence-tint);
 }
-.presence-span,
-.presence-course {
+.presence-span {
     fill: var(--app-accent, #22398e);
 }
-.presence-course-key {
+.presence-span-key {
     background: var(--app-accent, #22398e);
 }
 .presence-hatch-ground {
@@ -448,18 +522,6 @@ label input {
     }
     .calendar-date {
         margin-bottom: 22px;
-    }
-    .day-selector {
-        grid-template-columns: 44px minmax(0, 320px) 44px;
-        justify-content: center;
-    }
-    #date-options summary {
-        margin-inline: auto;
-    }
-    #date-options .date-tools,
-    #date-options .demo-dates {
-        max-width: 380px;
-        margin-inline: auto;
     }
     .calendar-content {
         gap: 22px;
@@ -642,32 +704,6 @@ label input {
     --day-ink: var(--orange);
     --day-bg: var(--orange-line);
 }
-@media (min-width: 741px) {
-    #date-options {
-        padding-top: 12px;
-    }
-    #date-options summary {
-        display: none;
-    }
-    #date-options .demo-dates {
-        max-width: 740px;
-    }
-}
-
-#demo-dates button {
-    background: var(--day-bg);
-    border-color: var(--day-ink);
-    color: var(--ink);
-}
-#demo-dates button[aria-pressed='true'] {
-    outline: 2px solid var(--day-ink);
-    outline-offset: -4px;
-}
-#demo-dates button:focus-visible {
-    outline: 3px solid var(--blue);
-    outline-offset: 2px;
-}
-
 [data-propose] {
     gap: 6px;
 }

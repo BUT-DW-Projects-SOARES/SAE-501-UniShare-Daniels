@@ -27,9 +27,18 @@
             {% endif %}
             <dl class="ride-times">
                 <div>
-                    <dt>{{ ride.sens == 'aller' ? 'Aller · Rotonde' : 'Retour · IUT' }}</dt>
+                    <dt>{{ ride.sens == 'aller' ? 'Départ · Rotonde' : 'Départ · IUT' }}</dt>
                     <dd>{{ ride.heure_depart|slice(0,5)|replace({':':' h '}) }}</dd>
                 </div>
+                {% if ride.estimated_arrival %}
+                    <div>
+                        <dt>
+                            Arrivée estimée ·
+                            {{ constant('App\\Service\\Covoiturage\\RideService::ESTIMATED_TRAVEL_MINUTES') }} min
+                        </dt>
+                        <dd>{% include 'calendar/_arrival_time.html.twig' with {ride: ride} only %}</dd>
+                    </div>
+                {% endif %}
                 <div>
                     <dt>Places proposées</dt>
                     <dd>{{ ride.capacite }}</dd>

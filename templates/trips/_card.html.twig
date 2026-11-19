@@ -4,7 +4,14 @@
     <p>
         <strong>{{ ride.sens == 'aller' ? 'Aller · Rotonde → IUT' : 'Retour · IUT → Rotonde' }}</strong>
     </p>
-    <p>{{ ride.date_locale|date('d/m/Y') }} à {{ ride.heure_depart|slice(0,5) }}</p>
+    <p>
+        {{ ride.date_locale|date('d/m/Y') }} · Départ {{ ride.heure_depart|slice(0,5)|replace({':':' h '}) }}
+        {% if ride.estimated_arrival %}
+            · Arrivée estimée {% include 'calendar/_arrival_time.html.twig' with {ride: ride} only %} (
+            {{- constant('App\\Service\\Covoiturage\\RideService::ESTIMATED_TRAVEL_MINUTES') }}
+            min)
+        {% endif %}
+    </p>
     <p>
         {{ ride.available }} place{{ ride.available == 1 ? '' : 's' }} libre{{ ride.available == 1 ? '' : 's' }} sur
         {{ ride.capacite }}

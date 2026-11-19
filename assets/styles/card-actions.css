@@ -3,7 +3,6 @@
 .admin-config-grid > .admin-card,
 .admin-card.admin-config,
 .admin-overview > .admin-card,
-.iut-presence > .panel,
 .ride,
 .ride-db-card {
     display: flex;
@@ -26,7 +25,6 @@
 }
 .notification-settings-card .notification-preference-actions,
 .admin-overview .card-actions,
-.iut-presence .actions,
 .ride > .ride-actions,
 .ride-db-card > details:last-child,
 .ride-db-card > form:last-child {
