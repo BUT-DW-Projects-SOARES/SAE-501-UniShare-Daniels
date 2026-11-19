@@ -1,0 +1,254 @@
+Project unishare {
+    database_type: 'MySQL'
+    Note: 'SAE 501 - UniShare, plateforme de covoiturage des enseignants de Haguenau (MariaDB).'
+}
+
+Table utilisateur {
+    id int(11) [pk, increment, not null]
+    email varchar(180) [not null]
+    ade_identifiant varchar(100) [default: null]
+    prenom varchar(100) [not null]
+    nom varchar(100) [not null]
+    mot_de_passe_hash varchar(255) [not null]
+    role varchar(20) [not null]
+    email_verifie_le datetime [default: null]
+    approuve_le datetime [default: null]
+    suspendu_le datetime [default: null]
+    cree_le datetime [not null]
+    avatar mediumblob [default: null]
+    avatar_mime varchar(30) [default: null]
+    notifications_email tinyint(1) [not null, default: 1]
+    anonymise_le datetime [default: null]
+    theme_preference varchar(10) [default: null]
+    presence_iut_jusqua datetime [default: null]
+    presence_lieu varchar(10) [default: null]
+    notifications_push tinyint(1) [not null, default: 0]
+    attente_max_aller int(11) [not null, default: 120]
+    attente_max_retour int(11) [not null, default: 120]
+    notifications_site tinyint(1) [not null, default: 1]
+
+    indexes {
+        email [unique, name: 'uq_utilisateur_email']
+    }
+
+    checks {
+        `role in ('ROLE_ENSEIGNANT','ROLE_ADMIN')` [name: 'chk_utilisateur_1']
+        `approuve_le is null or email_verifie_le is not null` [name: 'chk_utilisateur_2']
+        `presence_lieu is null or presence_lieu in ('iut','rotonde')` [name: 'chk_utilisateur_presence_lieu']
+        `attente_max_aller between 15 and 240` [name: 'chk_utilisateur_attente_aller']
+        `attente_max_retour between 15 and 240` [name: 'chk_utilisateur_attente_retour']
+    }
+}
+
+Table parametre {
+    cle varchar(80) [pk, not null]
+    valeur varchar(255) [not null]
+}
+
+Table calendrier_ade {
+    id int(11) [pk, increment, not null]
+    utilisateur_id int(11) [not null]
+    url_ical_chiffree text [not null]
+    derniere_reussite_le datetime [default: null]
+    statut_sync varchar(20) [not null]
+    derniere_tentative_le datetime [default: null]
+
+    indexes {
+        utilisateur_id [unique, name: 'uq_calendrier_ade_utilisateur_id']
+        derniere_tentative_le [name: 'ix_calendrier_ade_tentative']
+    }
+
+    checks {
+        `statut_sync in ('en_attente','reussi','echec')` [name: 'chk_calendrier_ade_1']
+    }
+}
+
+Table creneau_cours {
+    id int(11) [pk, increment, not null]
+    calendrier_id int(11) [not null]
+    uid_ical varchar(255) [not null, note: 'Collation MariaDB utf8mb4_bin']
+    identifiant_occurrence varchar(100) [not null, note: 'Collation MariaDB utf8mb4_bin']
+    date_locale date [not null]
+    debut_utc datetime [not null]
+    fin_utc datetime [not null]
+
+    indexes {
+        (calendrier_id, uid_ical, identifiant_occurrence) [unique, name: 'uq_creneau_occurrence']
+        date_locale [name: 'ix_creneau_date']
+    }
+
+    checks {
+        `fin_utc > debut_utc` [name: 'chk_creneau_cours_1']
+    }
+}
+
+Table trajet {
+    id int(11) [pk, increment, not null]
+    conducteur_id int(11) [not null]
+    date_locale date [not null]
+    sens varchar(10) [not null]
+    heure_depart time [not null]
+    capacite smallint(6) [not null]
+    statut varchar(20) [not null]
+    groupe_aller_retour varchar(32) [default: null]
+
+    indexes {
+        conducteur_id [name: 'fk_trajet_conducteur_id']
+        (date_locale, sens, statut) [name: 'ix_trajet_date_sens_statut']
+        groupe_aller_retour [name: 'ix_trajet_groupe_aller_retour']
+    }
+
+    checks {
+        `sens in ('aller','retour')` [name: 'chk_trajet_1']
+        `capacite > 0` [name: 'chk_trajet_2']
+        `statut in ('ouvert','annule')` [name: 'chk_trajet_3']
+    }
+}
+
+Table reservation {
+    id int(11) [pk, increment, not null]
+    trajet_id int(11) [not null]
+    passager_id int(11) [not null]
+    statut varchar(20) [not null]
+    reserve_le datetime [not null]
+    annule_le datetime [default: null]
+
+    indexes {
+        (trajet_id, passager_id) [unique, name: 'uq_reservation_equipage']
+        passager_id [name: 'fk_reservation_passager_id']
+        (trajet_id, statut) [name: 'ix_reservation_statut']
+    }
+
+    checks {
+        `statut = 'active' and annule_le is null or statut = 'annulee' and annule_le is not null` [name: 'chk_reservation_1']
+    }
+}
+
+Table notification {
+    id int(11) [pk, increment, not null]
+    utilisateur_id int(11) [not null]
+    type varchar(60) [not null]
+    contenu varchar(500) [not null]
+    cree_le datetime [not null, default: `current_timestamp()`]
+    lue_le datetime [default: null]
+    masquee_le datetime [default: null]
+    acteur_id int(11) [default: null]
+
+    indexes {
+        (utilisateur_id, masquee_le, lue_le) [name: 'ix_notification_destinataire_non_lue']
+        acteur_id [name: 'ix_notification_acteur']
+    }
+}
+
+Table changement_email {
+    utilisateur_id int(11) [pk, not null]
+    nouvelle_adresse varchar(180) [not null]
+    jeton_hash char(64) [not null]
+    expire_le datetime [not null]
+
+    indexes {
+        jeton_hash [unique, name: 'jeton_hash']
+    }
+}
+
+Table changement_email_envoi {
+    jeton_hash char(64) [pk, not null]
+    utilisateur_id int(11) [not null]
+    nouvelle_adresse varchar(180) [not null]
+    expire_le datetime [not null]
+
+    indexes {
+        utilisateur_id [name: 'ix_changement_email_envoi_user']
+        expire_le [name: 'ix_changement_email_envoi_expire']
+    }
+}
+
+Table jeton_compte {
+    id int(11) [pk, increment, not null]
+    utilisateur_id int(11) [not null]
+    type varchar(20) [not null]
+    jeton_hash char(64) [not null]
+    expire_le datetime [not null]
+    utilise_le datetime [default: null]
+
+    indexes {
+        jeton_hash [unique, name: 'uq_jeton_compte_jeton_hash']
+        utilisateur_id [name: 'fk_jeton_compte_utilisateur_id']
+    }
+
+    checks {
+        `type in ('validation_email','reinitialisation')` [name: 'chk_jeton_compte_1']
+    }
+}
+
+Table jeton_finalisation {
+    jeton_id int(11) [pk, not null]
+    envoye tinyint(1) [default: null]
+    disponible_le datetime [not null]
+    cree_le datetime [default: null]
+
+    indexes {
+        (disponible_le, jeton_id) [name: 'idx_jeton_finalisation_disponible']
+    }
+}
+
+Table push_subscription {
+    id int(11) [pk, increment, not null]
+    utilisateur_id int(11) [not null]
+    endpoint varchar(2048) [not null]
+    endpoint_hash varchar(64) [not null]
+    p256dh varchar(87) [not null]
+    auth varchar(22) [not null]
+    cree_le datetime [not null]
+
+    indexes {
+        endpoint_hash [unique, name: 'uq_push_endpoint']
+        utilisateur_id [name: 'ix_push_user']
+    }
+}
+
+Table push_outbox {
+    id int(11) [pk, increment, not null]
+    subscription_id int(11) [not null]
+    notification_id int(11) [not null]
+    tentatives smallint(6) [not null, default: 0]
+    disponible_le datetime [not null]
+    cree_le datetime [not null]
+
+    indexes {
+        (subscription_id, notification_id) [unique, name: 'uq_push_delivery']
+        disponible_le [name: 'ix_push_due']
+        notification_id [name: 'ix_push_notification']
+    }
+}
+
+Table ride_mail_outbox {
+    notification_id int(11) [pk, not null]
+    etat varchar(10) [not null]
+    tentatives smallint(6) [not null, default: 0]
+    debut_contenu smallint(6) [not null, default: 0]
+    disponible_le datetime [not null]
+    cree_le datetime [not null]
+    commence_le datetime [default: null]
+
+    indexes {
+        (etat, disponible_le, notification_id) [name: 'ix_ride_mail_due']
+        (etat, commence_le) [name: 'ix_ride_mail_started']
+        cree_le [name: 'ix_ride_mail_expiry']
+    }
+}
+
+Ref fk_calendrier_ade_utilisateur_id: utilisateur.id - calendrier_ade.utilisateur_id [delete: cascade]
+Ref fk_creneau_cours_calendrier_id: creneau_cours.calendrier_id > calendrier_ade.id [delete: cascade]
+Ref fk_trajet_conducteur_id: trajet.conducteur_id > utilisateur.id
+Ref fk_reservation_passager_id: reservation.passager_id > utilisateur.id
+Ref fk_reservation_trajet_id: reservation.trajet_id > trajet.id
+Ref fk_notification_acteur: notification.acteur_id > utilisateur.id [delete: set null]
+Ref fk_notification_utilisateur: notification.utilisateur_id > utilisateur.id [delete: cascade]
+Ref fk_changement_email_utilisateur: utilisateur.id - changement_email.utilisateur_id [delete: cascade]
+Ref fk_changement_email_envoi_user: changement_email_envoi.utilisateur_id > utilisateur.id [delete: cascade]
+Ref fk_jeton_compte_utilisateur_id: jeton_compte.utilisateur_id > utilisateur.id [delete: cascade]
+Ref fk_push_user: push_subscription.utilisateur_id > utilisateur.id [delete: cascade]
+Ref fk_push_notification: push_outbox.notification_id > notification.id [delete: cascade]
+Ref fk_push_subscription: push_outbox.subscription_id > push_subscription.id [delete: cascade]
+Ref fk_ride_mail_notification: notification.id - ride_mail_outbox.notification_id [delete: cascade]
