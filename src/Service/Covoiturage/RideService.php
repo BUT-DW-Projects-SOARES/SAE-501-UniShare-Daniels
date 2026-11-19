@@ -253,7 +253,9 @@ final class RideService
         $duration = new DateInterval('PT' . self::ESTIMATED_TRAVEL_MINUTES . 'M');
         foreach ($rides as &$ride) {
             $ride['passengers'] = $byTrip[$ride['id']] ?? [];
-            $ride['estimated_arrival'] = self::departure($ride['date_locale'], $ride['heure_depart'])?->add($duration);
+            $ride['estimated_arrival'] = self::departure($ride['date_locale'], $ride['heure_depart'])
+                ?->add($duration)
+                ->format(DATE_ATOM);
         }
         unset($ride);
 

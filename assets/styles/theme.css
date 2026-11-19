@@ -171,16 +171,10 @@ body[data-theme='sombre'] :is(.weekday-3, .week-tone-3, .weekday-0) {
     --day-ink: #fac294;
     --day-bg: #7d340d;
 }
-body[data-theme='sombre'] :is(.week-day-title, .demo-dates button) {
+body[data-theme='sombre'] :is(.week-day-title, .calendar-week-days button) {
     background: var(--day-bg);
     color: var(--day-ink);
     border-color: var(--day-ink);
-}
-body[data-theme='sombre'] .demo-dates button[aria-pressed='true'] {
-    outline: 2px solid var(--blue);
-    outline-offset: 2px;
-    background: #22398e;
-    color: white;
 }
 body[data-theme='sombre'] .presence-score {
     color: var(--blue);
@@ -225,7 +219,11 @@ body[data-theme='sombre'] :is(.weekday-0, .week-tone-0) {
     --day-ink: #f3a3c1;
     --day-bg: #7e0f44;
 }
-body[data-theme='sombre'] :is(.week-day-title, .demo-dates button) {
+body[data-theme='sombre'] .calendar-week-days button {
+    background: var(--day-bg);
+    border-color: var(--day-ink);
+}
+body[data-theme='sombre'] :is(.week-day-title, .calendar-week-days button) {
     color: white;
 }
 body[data-theme='sombre'] :is(.toast-success .toast-symbol, .toast-error .toast-symbol, .toast-warning .toast-symbol) {
