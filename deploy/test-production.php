@@ -809,8 +809,11 @@ if ($mode === 'all' && $fixturesStarted) {
             check('Base vide : ' . $table, (int) $db->fetchOne('SELECT COUNT(*) FROM `' . $table . '`') === 0);
         }
         foreach ($demo as $email) {
-            $password =
-                $email === 'admin@sae501.fr' ? envValue('DEMO_ADMIN_PASSWORD') : envValue('DEMO_ACCOUNT_PASSWORD');
+            $password = filter_var(envValue('DEMO_USE_LOCAL_PASSWORD'), FILTER_VALIDATE_BOOLEAN)
+                ? 'demo1234'
+                : ($email === 'admin@sae501.fr'
+                    ? envValue('DEMO_ADMIN_PASSWORD')
+                    : envValue('DEMO_ACCOUNT_PASSWORD'));
             check(
                 'Connexion compte démo ' . $email,
                 str_contains(login('demo-' . md5($email), $email, $password)['url'], '/calendrier'),

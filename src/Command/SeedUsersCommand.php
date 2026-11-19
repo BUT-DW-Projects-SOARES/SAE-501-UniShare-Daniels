@@ -8,7 +8,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-/** Conserve les comptes existants et refuse les mots de passe de démonstration faibles en production. */
+/** Initialise les comptes de démonstration selon la configuration de l’installation. */
 #[AsCommand(name: 'app:seed-users', description: 'Créer les comptes de démonstration')]
 final class SeedUsersCommand extends Command
 {
@@ -17,6 +17,7 @@ final class SeedUsersCommand extends Command
         private readonly string $environment,
         private readonly string $productionPassword,
         private readonly string $productionAdminPassword,
+        private readonly bool $useLocalPassword = false,
     ) {
         parent::__construct();
     }
@@ -25,8 +26,9 @@ final class SeedUsersCommand extends Command
     {
         $database = (string) $this->connection->fetchOne('SELECT DATABASE()');
         $production = $this->environment === 'prod' || $database === 'soares_sae501_covoia';
+        $useProductionPasswords = $production && !$this->useLocalPassword;
         if (
-            $production &&
+            $useProductionPasswords &&
             (strlen($this->productionPassword) < 20 ||
                 strlen($this->productionPassword) > 72 ||
                 strlen($this->productionAdminPassword) < 20 ||
@@ -44,9 +46,12 @@ final class SeedUsersCommand extends Command
             ['admin@sae501.fr', 'Admin', 'Groupe 1', 'ROLE_ADMIN'],
         ];
 
-        $this->connection->transactional(function (Connection $connection) use ($accounts, $production): void {
+        $this->connection->transactional(function (Connection $connection) use (
+            $accounts,
+            $useProductionPasswords,
+        ): void {
             foreach ($accounts as [$email, $firstName, $lastName, $role]) {
-                $password = !$production
+                $password = !$useProductionPasswords
                     ? 'demo1234'
                     : ($role === 'ROLE_ADMIN'
                         ? $this->productionAdminPassword
@@ -57,9 +62,10 @@ final class SeedUsersCommand extends Command
                 );
                 if ($existing !== false) {
                     if (
-                        $production &&
-                        (password_verify('demo1234', $existing) ||
-                            ($role === 'ROLE_ADMIN' && password_verify($this->productionPassword, $existing)))
+                        (!$useProductionPasswords && !password_verify($password, $existing)) ||
+                        ($useProductionPasswords &&
+                            (password_verify('demo1234', $existing) ||
+                                ($role === 'ROLE_ADMIN' && password_verify($this->productionPassword, $existing))))
                     ) {
                         $connection->update(
                             'utilisateur',
