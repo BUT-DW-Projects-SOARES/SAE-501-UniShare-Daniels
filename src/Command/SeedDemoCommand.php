@@ -12,14 +12,24 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /** Marque les exemples pour permettre leur retrait sans toucher aux données réelles. */
-#[AsCommand(name: 'app:seed-demo', description: 'Créer les trajets de présentation sur la base de développement')]
+#[AsCommand(name: 'app:seed-demo', description: 'Gérer les trajets et créneaux de présentation')]
 final class SeedDemoCommand extends Command
 {
     private const FIXTURE_KEY = 'demo_trajets';
 
-    public function __construct(private readonly Connection $connection)
-    {
+    private const TEACHER_EMAILS = ['florian.seitz@sae501.fr', 'daniels.soares@sae501.fr'];
+
+    public function __construct(
+        private readonly Connection $connection,
+        private readonly string $environment = 'dev',
+        private readonly bool $allowProduction = false,
+    ) {
         parent::__construct();
+    }
+
+    public function isAvailable(): bool
+    {
+        return $this->environment === 'dev' || $this->allowProduction;
     }
 
     protected function configure(): void
@@ -36,19 +46,29 @@ final class SeedDemoCommand extends Command
             InputOption::VALUE_NONE,
             'Supprimer uniquement les trajets et créneaux de présentation',
         );
+        $this->addOption(
+            'toggle-accounts',
+            null,
+            InputOption::VALUE_NONE,
+            'Activer les enseignants démo ou les suspendre avec --clear',
+        );
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $database = (string) $this->connection->fetchOne('SELECT DATABASE()');
-        if ($database === 'soares_sae501_covoia') {
-            $output->writeln('<error>Cette commande utilise une base de développement.</error>');
+        if (!$this->isAvailable() || ($database === 'soares_sae501_covoia' && !$this->allowProduction)) {
+            $output->writeln('<error>Les exemples ne sont pas disponibles sur cette installation.</error>');
 
             return Command::FAILURE;
         }
 
+        $toggleAccounts = (bool) $input->getOption('toggle-accounts');
         if ($input->getOption('clear')) {
-            $this->connection->transactional(static function (Connection $db): void {
+            $this->connection->transactional(static function (Connection $db) use ($toggleAccounts): void {
+                if ($toggleAccounts) {
+                    self::setTeacherAccountsActive($db, false);
+                }
                 $recorded = $db->fetchOne('SELECT valeur FROM parametre WHERE cle = ? FOR UPDATE', [self::FIXTURE_KEY]);
                 foreach ($recorded === false ? [] : json_decode($recorded, true, flags: JSON_THROW_ON_ERROR) as $id) {
                     $db->delete('reservation', ['trajet_id' => $id]);
@@ -71,13 +91,13 @@ final class SeedDemoCommand extends Command
         $passenger = $this->connection->fetchOne('SELECT id FROM utilisateur WHERE email = ?', [
             'daniels.soares@sae501.fr',
         ]);
-        if ($driver === false || $passenger === false) {
+        $admin = $this->connection->fetchOne('SELECT id FROM utilisateur WHERE email = ?', ['admin@sae501.fr']);
+        if ($driver === false || $passenger === false || $admin === false) {
             $output->writeln('<error>Lancez php bin/console app:seed-users avant de créer les trajets.</error>');
 
             return Command::FAILURE;
         }
 
-        $admin = $this->connection->fetchOne('SELECT id FROM utilisateur WHERE email = ?', ['admin@sae501.fr']);
         $reset = $input->getOption('reset');
         $today = new DateTimeImmutable('today', new DateTimeZone('Europe/Paris'));
         $this->connection->transactional(static function (Connection $db) use (
@@ -86,8 +106,12 @@ final class SeedDemoCommand extends Command
             $admin,
             $reset,
             $today,
+            $toggleAccounts,
         ): void {
-            if ($reset) {
+            if ($toggleAccounts) {
+                self::setTeacherAccountsActive($db, true);
+            }
+            if ($reset && !$toggleAccounts) {
                 foreach ([$driver, $passenger, $admin] as $demoId) {
                     $db->delete('push_subscription', ['utilisateur_id' => $demoId]);
                     $db->update(
@@ -130,7 +154,14 @@ final class SeedDemoCommand extends Command
                      VALUES (?, '', 'en_attente') ON DUPLICATE KEY UPDATE utilisateur_id = utilisateur_id",
                     [$userId],
                 );
-                $calendarId = $db->fetchOne('SELECT id FROM calendrier_ade WHERE utilisateur_id = ?', [$userId]);
+                $calendar = $db->fetchAssociative(
+                    'SELECT id, url_ical_chiffree FROM calendrier_ade WHERE utilisateur_id = ? FOR UPDATE',
+                    [$userId],
+                );
+                if ($calendar['url_ical_chiffree'] !== '') {
+                    continue;
+                }
+                $calendarId = $calendar['id'];
                 $db->executeStatement(
                     "DELETE FROM creneau_cours WHERE calendrier_id = ? AND uid_ical LIKE 'unishare-demo-%'",
                     [$calendarId],
@@ -194,5 +225,16 @@ final class SeedDemoCommand extends Command
         $output->writeln('Les trajets de présentation sont prêts.');
 
         return Command::SUCCESS;
+    }
+
+    private static function setTeacherAccountsActive(Connection $db, bool $active): void
+    {
+        // Le compte admin reste accessible pour réactiver les exemples.
+        $db->executeStatement(
+            'UPDATE utilisateur SET suspendu_le = ' .
+                ($active ? 'NULL' : 'COALESCE(suspendu_le, UTC_TIMESTAMP())') .
+                " WHERE email IN (?, ?) AND role = 'ROLE_ENSEIGNANT' AND anonymise_le IS NULL",
+            self::TEACHER_EMAILS,
+        );
     }
 }

@@ -185,7 +185,7 @@
                         {% if 'retour' in day.proposalDirections %}
                             <option value="retour">Retour · IUT → Rotonde</option>
                         {% endif %}
-                        {% if day.proposalDirections|length == 2 %}
+                        {% if day.proposalDirections|length == 2 and canProposeRoundTrip %}
                             <option value="aller_retour">Aller et retour</option>
                         {% endif %}
                     </select></label
@@ -196,6 +196,9 @@
                         name="departure"
                         type="time"
                         value="{{ defaultDeparture }}"
+                        {% if proposalMinimum %}
+                            min="{{ proposalMinimum }}"
+                        {% endif %}
                         {{ returnOnly ? 'disabled' : 'required' }}
                     >
                 </label>
@@ -205,6 +208,9 @@
                         name="{{ returnOnly ? 'departure' : 'return_time' }}"
                         type="time"
                         value="{{ defaultReturn }}"
+                        {% if proposalMinimum %}
+                            min="{{ proposalMinimum }}"
+                        {% endif %}
                         {{ returnOnly ? 'required' : 'disabled' }}
                     >
                 </label>

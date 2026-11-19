@@ -273,7 +273,7 @@ final class AdminController
         Request $request,
         UniShareMailer $mail,
         AdminSettings $settings,
-        ?SeedDemoCommand $demo = null,
+        SeedDemoCommand $demo,
     ): Response {
         return $this->render($request, 'config', [
             'projectId' => $this->data->projectId(),
@@ -281,20 +281,25 @@ final class AdminController
             'mailFrom' => $mail->sender(),
             'mailTransport' => $mail->transport(),
             'settings' => $settings->values(),
-            'examplesAvailable' => $demo !== null,
-            'examplesEnabled' => $demo !== null && $this->data->examplesEnabled(),
+            'examplesAvailable' => $demo->isAvailable(),
+            'examplesEnabled' => $demo->isAvailable() && $this->data->examplesEnabled(),
         ]);
     }
 
     #[Route('/configuration/exemples', name: 'unishare_admin_examples', methods: ['POST'])]
-    public function examples(Request $request, ?SeedDemoCommand $demo = null): Response
+    public function examples(Request $request, SeedDemoCommand $demo): Response
     {
-        if ($demo === null) {
+        if (!$demo->isAvailable()) {
             throw new NotFoundHttpException();
         }
         $this->checkToken($request, 'admin_examples');
-        $enable = $request->request->getString('action') === 'enable';
-        $result = $demo->run(new ArrayInput([$enable ? '--reset' : '--clear' => true]), new BufferedOutput());
+        $action = $request->request->getString('action');
+        if (!in_array($action, ['enable', 'disable'], true)) {
+            throw new BadRequestHttpException('Action inconnue.');
+        }
+        $enable = $action === 'enable';
+        $options = ['--toggle-accounts' => true] + ($enable ? [] : ['--clear' => true]);
+        $result = $demo->run(new ArrayInput($options), new BufferedOutput());
         $this->flash(
             $request,
             $result === 0 ? 'success' : 'error',
