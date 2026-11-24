@@ -119,6 +119,18 @@
     }
 }
 
+.ride-edit form {
+    display: grid;
+    gap: 8px;
+}
+.ride-edit label {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+.ride-edit select {
+    min-height: 44px;
+}
 .ride-actions > form {
     display: flex;
 }

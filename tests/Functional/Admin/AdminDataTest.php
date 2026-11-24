@@ -362,7 +362,7 @@ final class AdminDataTest extends TestCase
         );
     }
 
-    public function testReschedulingRejectsPastDepartureAndRequiresEveryActiveParticipantsAde(): void
+    public function testReschedulingRejectsPastDepartureAndPreservesBookingsWithoutAde(): void
     {
         $driver = $this->insertUser('ROLE_ENSEIGNANT', true);
         $passenger = $this->insertUser('ROLE_ENSEIGNANT', true);
@@ -378,10 +378,6 @@ final class AdminDataTest extends TestCase
         $past = (new \DateTimeImmutable('now', new \DateTimeZone('Europe/Paris')))->modify('-1 minute');
         $this->assertRejectedEdit($trip, $past->format('Y-m-d'), $past->format('H:i'), 'départ à venir');
         $destination = $this->date('+6 days');
-        $this->assertRejectedEdit($trip, $destination, '08:00', 'Chaque participant');
-        $this->addPresence($driver, $destination);
-        $this->assertRejectedEdit($trip, $destination, '08:00', 'Chaque participant');
-        $this->addPresence($passenger, $destination);
         $this->admin->editTrip($trip, $destination, 'aller', '08:00', 3);
         self::assertSame($destination, $this->admin->crew($trip)['trip']['date_locale']);
         self::assertSame('active', $this->booking($trip, $passenger)['statut']);

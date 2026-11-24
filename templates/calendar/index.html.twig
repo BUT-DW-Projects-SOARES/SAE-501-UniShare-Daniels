@@ -97,7 +97,7 @@
                             data-ride-day="{{ day.date }}"
                         >
                             {% for ride in day.offers %}
-                                {% include 'calendar/_ride.html.twig' with {ride: ride, ownPresence: day.own, history: not ride.upcoming} %}
+                                {% include 'calendar/_ride.html.twig' with {ride: ride, history: not ride.upcoming} %}
                             {% endfor %}
                         </div>
                     {% else %}

@@ -49,8 +49,8 @@ final class AdminTripTest extends TestCase
         );
         $orm = new OrmStore($container->get('doctrine'));
         $notifications = $services->get(NotificationService::class);
-        $this->admin = new AdminTripService($orm, $notifications);
         $this->rides = new RideService($orm, $notifications);
+        $this->admin = new AdminTripService($orm, $notifications, $this->rides);
         $this->mailQueue = new RideMailQueue($orm, $mailer);
         $this->date = (new \DateTimeImmutable('tomorrow', new \DateTimeZone('Europe/Paris')))->format('Y-m-d');
     }

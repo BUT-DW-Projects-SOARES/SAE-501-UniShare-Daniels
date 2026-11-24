@@ -7,6 +7,7 @@ use App\Service\Common\PageView;
 use App\Service\Covoiturage\RideService;
 use DateTimeImmutable;
 use DateTimeZone;
+use Doctrine\DBAL\Exception\RetryableException;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -306,6 +307,35 @@ final class RideController
                 );
         } catch (\DomainException $exception) {
             $request->getSession()->getFlashBag()->add('ride_error', $exception->getMessage());
+        }
+
+        return new RedirectResponse($this->urls->generate('unishare_trips'), Response::HTTP_SEE_OTHER);
+    }
+
+    #[Route(
+        '/trajets/{id}/modifier',
+        name: 'unishare_trip_edit',
+        requirements: ['id' => '[1-9][0-9]{0,9}'],
+        methods: ['POST'],
+    )]
+    public function edit(Request $request, int $id): Response
+    {
+        $this->checkCsrf($request, 'trip_modifier_' . $id);
+        $flash = $request->getSession()->getFlashBag();
+        try {
+            $changed = $this->rides->edit(
+                $id,
+                $request->request->getString('date'),
+                $request->request->getString('direction'),
+                $request->request->getString('departure'),
+                $request->request->getInt('capacity'),
+                $this->user()->getId(),
+            );
+            $flash->add('ride_success', $changed ? 'Votre trajet a été modifié.' : 'Votre trajet n’a pas changé.');
+        } catch (\DomainException $error) {
+            $flash->add('ride_error', $error->getMessage());
+        } catch (RetryableException) {
+            $flash->add('ride_error', 'Le trajet est momentanément occupé. Réessayez.');
         }
 
         return new RedirectResponse($this->urls->generate('unishare_trips'), Response::HTTP_SEE_OTHER);
