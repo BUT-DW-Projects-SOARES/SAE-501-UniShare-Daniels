@@ -5,12 +5,16 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 
 return static function (ContainerConfigurator $container): void {
     $container->parameters()->set('push_vapid_subject', 'mailto:unishare@soares.etu.mmi-unistra.fr');
+    // Plesk conserve son fichier .env lors des mises à jour.
+    $container->parameters()->set('env(ADE_API_USER)', '');
+    $container->parameters()->set('env(ADE_API_PASSWORD)', '');
     $container
         ->parameters()
         ->set('account_token_receipt_directory', '%kernel.project_dir%/var/token-outcomes/%kernel.environment%');
     $services = $container->services()->defaults()->autowire()->autoconfigure();
     $services->load('App\\Controller\\', '../src/Controller/')->tag('controller.service_arguments');
     $services->load('App\\Service\\', '../src/Service/');
+    $services->set(App\Service\Ade\AdeProjectApi::class)->arg('$client', null);
     $services->load('App\\Repository\\', '../src/Repository/');
     $services->set(App\Command\PurgeAccountsCommand::class);
     $services->set(App\Command\PurgePresenceCommand::class);

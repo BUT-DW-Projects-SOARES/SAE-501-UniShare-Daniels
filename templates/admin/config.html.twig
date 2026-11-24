@@ -184,35 +184,14 @@
         <h2 id="settings-planning-title">Planning ADE{{ examplesAvailable ? ' et exemples' : '' }}</h2>
         <div class="admin-config-grid">
             <section class="admin-card admin-config">
-                <h3>Changement d’année ADE</h3>
-                <p>
-                    Pour importer son emploi du temps, chaque enseignant ajoute son lien ADE dans Mon compte. Aucun
-                    réglage administrateur n’est nécessaire.
-                </p>
-                <p>
-                    Ce réglage facultatif sert uniquement si ADE change de projet à la rentrée. Renseignez alors le
-                    nouveau numéro fourni par ADE : il remplacera le numéro de projet dans les liens lors des prochaines
-                    synchronisations.
-                </p>
-                <form action="{{ path('unishare_admin_config_save') }}" method="post" class="admin-config">
-                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_config') }}">
-                    <label for="project-id">Nouveau numéro de projet ADE (facultatif)</label>
-                    <input
-                        id="project-id"
-                        name="project_id"
-                        value="{{ projectId }}"
-                        maxlength="20"
-                        inputmode="numeric"
-                        pattern="[1-9][0-9]{0,19}"
-                        aria-describedby="project-id-help"
-                    >
-                    <p id="project-id-help">
-                        Vous ne changez pas d’année ADE ? Laissez ce champ vide. Les liens personnels restent utilisés
-                        tels quels. Ce réglage ne choisit aucun enseignant et ne lance pas de synchronisation
-                        automatique.
-                    </p>
-                    <button class="primary" type="submit">Enregistrer le réglage ADE</button>
-                </form>
+                <h3>Projet ADE annuel</h3>
+                {% if adeProjectApiConfigured %}
+                    <p>UniShare sélectionne automatiquement le projet Unistra de l’année en cours.</p>
+                {% else %}
+                    <p>Le changement d’année automatique est en attente de configuration sur le serveur.</p>
+                    <p>Les liens iCal déjà enregistrés continuent à être synchronisés.</p>
+                {% endif %}
+                <p>Chaque enseignant ajoute son lien iCal dans Mon compte.</p>
             </section>
             <section class="admin-card admin-config">
                 <h3>Salles ADE à Haguenau</h3>

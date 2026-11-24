@@ -9,6 +9,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use App\Service\Admin\AdminData;
 use App\Service\Admin\AdminOperationException;
 use App\Service\Admin\AdminSettings;
+use App\Service\Ade\AdeProjectApi;
 use App\Service\Common\PageView;
 use App\Service\Notification\UniShareMailer;
 use App\Service\Security\PasswordReset;
@@ -274,9 +275,10 @@ final class AdminController
         UniShareMailer $mail,
         AdminSettings $settings,
         SeedDemoCommand $demo,
+        AdeProjectApi $ade,
     ): Response {
         return $this->render($request, 'config', [
-            'projectId' => $this->data->projectId(),
+            'adeProjectApiConfigured' => $ade->isConfigured(),
             'adeRoomAliases' => $settings->text(AdminSettings::ADE_ROOM_ALIASES),
             'mailFrom' => $mail->sender(),
             'mailTransport' => $mail->transport(),
@@ -394,23 +396,6 @@ final class AdminController
             $this->flash($request, 'success', 'Le courriel de test a été remis au transport.');
         } else {
             $this->flash($request, 'error', 'Le courriel de test a échoué. Vérifiez la configuration SMTP.');
-        }
-
-        return $this->redirect('unishare_admin_config');
-    }
-
-    #[Route('/configuration', name: 'unishare_admin_config_save', methods: ['POST'])]
-    public function saveConfig(Request $request): Response
-    {
-        $this->checkToken($request, 'admin_config');
-        if (!$request->request->has('project_id')) {
-            throw new BadRequestHttpException('Le projectId ADE est manquant.');
-        }
-        try {
-            $this->data->changeProjectId(trim($request->request->getString('project_id')));
-            $this->flash($request, 'success', 'Configuration enregistrée.');
-        } catch (AdminOperationException $exception) {
-            $this->flash($request, 'error', $exception->getMessage());
         }
 
         return $this->redirect('unishare_admin_config');

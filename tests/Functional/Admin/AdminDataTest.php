@@ -131,16 +131,6 @@ final class AdminDataTest extends TestCase
         self::assertSame([$driver, $passenger], array_map('intval', $events));
     }
 
-    public function testProjectIdCanBeSavedChangedAndCleared(): void
-    {
-        $this->admin->changeProjectId('24');
-        self::assertSame('24', $this->admin->projectId());
-        $this->admin->changeProjectId('25');
-        self::assertSame('25', $this->admin->projectId());
-        $this->admin->changeProjectId('');
-        self::assertSame('', $this->admin->projectId());
-    }
-
     public function testAnonymizationPreservesTripsAndCannotBeReactivated(): void
     {
         $adminId = $this->insertUser('ROLE_ADMIN', true);
