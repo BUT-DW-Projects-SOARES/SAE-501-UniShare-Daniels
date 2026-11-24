@@ -184,11 +184,12 @@
         <h2 id="settings-planning-title">Planning ADE{{ examplesAvailable ? ' et exemples' : '' }}</h2>
         <div class="admin-config-grid">
             <section class="admin-card admin-config">
-                <h3>Changement d’année ADE</h3>
+                <h3>Projet ADE annuel</h3>
                 {% if adeProjectApiConfigured %}
-                    <p>UniShare recherche automatiquement le projet Unistra de l’année universitaire en cours.</p>
+                    <p>UniShare sélectionne automatiquement le projet Unistra de l’année en cours.</p>
                 {% else %}
-                    <p>La recherche automatique du projet annuel ADE doit être configurée sur le serveur.</p>
+                    <p>Le changement d’année automatique est en attente de configuration sur le serveur.</p>
+                    <p>Les liens iCal déjà enregistrés continuent à être synchronisés.</p>
                 {% endif %}
                 <p>Chaque enseignant ajoute son lien iCal dans Mon compte.</p>
             </section>
