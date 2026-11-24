@@ -38,6 +38,7 @@ globalThis.getComputedStyle = window.getComputedStyle.bind(window);
 globalThis.matchMedia = () => Object.assign(new window.EventTarget(), { matches: true });
 Object.defineProperty(window, 'isSecureContext', { value: true });
 const { default: AppController } = await import('../../assets/js/controllers/app_controller.js');
+const { default: RideEditController } = await import('../../assets/js/controllers/ride_edit_controller.js');
 const fixture = () => `
     <div id="app-shell">
         <header class="topbar" tabindex="-1"></header>
@@ -173,4 +174,39 @@ test('the share controls copy the current URL on a standard page', async (contex
 
     assert.deepEqual(copied, [location.href]);
     assert.equal(find('share-status').textContent, 'Lien copié.');
+});
+
+test('ride edit opens only the selected modal and resets it before Turbo caches the page', async () => {
+    const template = readFileSync(new URL('../../templates/trips/_edit.html.twig', import.meta.url), 'utf8');
+    const card = (id) =>
+        template.replaceAll('{{ ride.id }}', String(id)).replace('{{ ride.heure_depart|slice(0,5) }}', '07:15');
+    document.querySelector('#app').innerHTML = card(11) + card(12);
+    const [first, second] = document.querySelectorAll('.ride-edit');
+    const [firstDialog, secondDialog] = [first, second].map((card) => card.querySelector('dialog'));
+    for (const dialog of [firstDialog, secondDialog]) {
+        dialog.showModal = () => {
+            dialog.open = true;
+        };
+        dialog.close = () => {
+            dialog.open = false;
+            dialog.dispatchEvent(new Event('close'));
+        };
+    }
+    app.register('ride-edit', RideEditController);
+    await flush();
+
+    second.querySelector('button').click();
+    assert.equal(firstDialog.open, false);
+    assert.equal(secondDialog.open, true);
+    const time = second.querySelector('[name=departure]');
+    time.value = '08:00';
+    second.querySelector('button[data-action="ride-edit#close"]').click();
+    assert.equal(secondDialog.open, false);
+    assert.equal(time.value, '07:15');
+
+    second.querySelector('button').click();
+    time.value = '09:00';
+    document.dispatchEvent(new Event('turbo:before-cache'));
+    assert.equal(secondDialog.open, false);
+    assert.equal(time.value, '07:15');
 });

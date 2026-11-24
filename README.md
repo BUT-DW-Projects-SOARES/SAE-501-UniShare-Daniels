@@ -176,7 +176,7 @@ Trois comptes pour tester l’application et la présentation.
 
 La commande idempotente `php bin/console app:seed-users` crée les comptes. Elle est lancée automatiquement en CI et sur Plesk. Sous XAMPP, la lancer après les migrations.
 
-Le jeu de démonstration (trajets, réservation et créneaux ADE) est créé sous XAMPP par `php bin/console app:seed-demo`. Ses dates sont calculées à partir du jour d’exécution. Relancer avec `--reset` pour l’actualiser. Dans Administration → Configuration → Exemples, l’interrupteur retire ou restaure les exemples et suspend ou réactive les deux comptes enseignants de démonstration. Le compte admin reste actif.
+Le jeu de démonstration (trajets à venir et passés, réservations, notifications et créneaux ADE) est créé sous XAMPP par `php bin/console app:seed-demo`. Ses dates sont calculées à partir du jour d’exécution. Relancer avec `--reset` pour l’actualiser. Dans Administration → Configuration → Exemples, l’interrupteur retire ou restaure les exemples et suspend ou réactive les deux comptes enseignants de démonstration. Les notifications créées par les actions sur les trajets de démonstration disparaissent avec ces trajets. Les notifications préremplies dans le jeu sont visibles dans le site et ne déclenchent aucun envoi. Le compte admin reste actif.
 
 **Mot de passe commun** · `demo1234` en développement, en test et sur l’instance de présentation Plesk. L’inscription (`/inscription`) crée un compte enseignant. L’accès est ouvert après confirmation de l’adresse et approbation admin.
 

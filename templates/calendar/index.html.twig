@@ -11,7 +11,11 @@
             </p>
         </div>
         {% set modes = {jour: 'Jour', semaine: 'Semaine', mois: 'Mois', personnalise: 'Personnalisé'} %}
-        <form id="week-navigation" action="{{ path('unishare_calendar') }}" method="get">
+        <form
+            id="week-navigation"
+            action="{{ path('unishare_calendar') }}"
+            method="get"
+        >
             <input type="hidden" name="vue" value="{{ mode }}">
             {% for name, value in range -%}
                 <input type="hidden" name="{{ name }}" value="{{ value }}">
@@ -97,7 +101,7 @@
                             data-ride-day="{{ day.date }}"
                         >
                             {% for ride in day.offers %}
-                                {% include 'calendar/_ride.html.twig' with {ride: ride, ownPresence: day.own, history: not ride.upcoming} %}
+                                {% include 'calendar/_ride.html.twig' with {ride: ride, history: not ride.upcoming} %}
                             {% endfor %}
                         </div>
                     {% else %}
@@ -150,16 +154,27 @@
                                         </div>
                                     {% endif %}
                                     <ul class="presence-rows">
-                                        {% for teacher in colleagues %}
+                                        {% set visibleCount = day.own ? 3 : 4 %}
+                                        {% for teacher in colleagues|slice(0, visibleCount) %}
                                             {% include 'calendar/_presence.html.twig' with {teacher: teacher, own: false} %}
                                         {% endfor %}
                                     </ul>
+                                    {% if colleagues|length > visibleCount %}
+                                        <details>
+                                            <summary>Voir les autres enseignants</summary>
+                                            <ul class="presence-rows">
+                                                {% for teacher in colleagues|slice(visibleCount) %}
+                                                    {% include 'calendar/_presence.html.twig' with {teacher: teacher, own: false} %}
+                                                {% endfor %}
+                                            </ul>
+                                        </details>
+                                    {% endif %}
                                 </section>
                             {% endif %}
                         </div>
                     {% else %}
                         <p class="empty">
-                            Aucune présence planifiée pour cette date. Ajoutez votre lien ADE dans
+                            Aucune présence planifiée pour cette date. Renseignez votre numéro ADE dans
                             <a href="{{ path('unishare_account') }}">Mon compte</a>.
                         </p>
                     {% endif %}
@@ -171,6 +186,7 @@
 {% block dialogs %}
     {% if day.proposalDirections %}
         {% set returnOnly = 'aller' not in day.proposalDirections %}
+        {% set groupDefault = day.proposalDirections|length == 2 and canProposeRoundTrip %}
         <dialog id="dialog" aria-labelledby="dialog-title">
             <form id="form" action="{{ path('unishare_trip_propose') }}" method="post">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_propose') }}">
@@ -185,13 +201,15 @@
                         {% if 'retour' in day.proposalDirections %}
                             <option value="retour">Retour · IUT → Rotonde</option>
                         {% endif %}
-                        {% if day.proposalDirections|length == 2 and canProposeRoundTrip %}
-                            <option value="aller_retour">Aller et retour</option>
+                        {% if groupDefault %}
+                            <option value="aller_retour" selected>Aller et retour</option>
                         {% endif %}
                     </select></label
                 >
                 <label id="departure-time-field" {{ returnOnly ? 'hidden' }}>
-                    <span id="departure-label">Heure de départ</span>
+                    <span id="departure-label">
+                        {{- groupDefault ? 'Heure de départ de l’aller' : 'Heure de départ' -}}
+                    </span>
                     <input
                         name="departure"
                         type="time"
@@ -202,7 +220,7 @@
                         {{ returnOnly ? 'disabled' : 'required' }}
                     >
                 </label>
-                <label id="return-time-field" {{ returnOnly ? '' : 'hidden' }}>
+                <label id="return-time-field" {{ returnOnly or groupDefault ? '' : 'hidden' }}>
                     Heure de départ du retour
                     <input
                         name="{{ returnOnly ? 'departure' : 'return_time' }}"
@@ -211,7 +229,7 @@
                         {% if proposalMinimum %}
                             min="{{ proposalMinimum }}"
                         {% endif %}
-                        {{ returnOnly ? 'required' : 'disabled' }}
+                        {{ returnOnly or groupDefault ? 'required' : 'disabled' }}
                     >
                 </label>
                 <p>Chaque sens se réserve et s’annule séparément.</p>

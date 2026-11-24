@@ -36,6 +36,14 @@ export function initCalendar(signal) {
         form.reset();
         updateDirection();
     };
+    dialog.addEventListener(
+        'close',
+        () => {
+            form.reset();
+            updateDirection();
+        },
+        { signal },
+    );
     direction.addEventListener('change', updateDirection, { signal });
     departureTime.addEventListener('input', validateTimes, { signal });
     returnTime.addEventListener('input', validateTimes, { signal });

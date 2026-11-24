@@ -52,20 +52,20 @@ final class AccountProfile
         ) + ['has_avatar' => $row['avatar'] !== null];
     }
 
-    public function changeIdentity(int $id, string $first, string $last, string $ade): void
+    public function changeIdentity(int $id, string $first, string $last, ?string $ade = null): void
     {
-        foreach ([$first, $last, $ade] as $value) {
+        foreach ($ade === null ? [$first, $last] : [$first, $last, $ade] as $value) {
             if ($value === '' || mb_strlen($value) > 100 || preg_match('/[\p{Cc}\p{Cf}]/u', $value) !== 0) {
                 throw new \DomainException(
-                    'Renseignez le prénom, le nom et un identifiant ADE de 100 caractères maximum.',
+                    'Vérifiez le prénom, le nom et, si fourni, l’identifiant ADE. Chaque champ accepte jusqu’à 100 caractères.',
                 );
             }
         }
-        $this->updateActiveProfile($id, [
-            'prenom' => $first,
-            'nom' => $last,
-            'ade_identifiant' => $ade,
-        ]);
+        $changes = ['prenom' => $first, 'nom' => $last];
+        if ($ade !== null) {
+            $changes['ade_identifiant'] = $ade;
+        }
+        $this->updateActiveProfile($id, $changes);
     }
 
     public function minimumPasswordLength(): int

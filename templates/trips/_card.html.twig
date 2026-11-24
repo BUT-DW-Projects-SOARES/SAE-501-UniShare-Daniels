@@ -39,6 +39,9 @@
         </p>
     {% elseif driver or booked %}
         <p>{{ driver ? 'Vous conduisez ce trajet.' : 'Votre place est réservée.' }}</p>
+        {% if driver %}
+            {% include 'trips/_edit.html.twig' with {ride: ride} only %}
+        {% endif %}
         <details>
             <summary>{{ driver ? 'Annuler le covoiturage' : 'Quitter le covoiturage' }}</summary>
             {% set action = driver ? 'annuler' : 'quitter' %}
@@ -50,7 +53,7 @@
             </form>
         </details>
     {% elseif calendar|default(false) %}
-        {% if ownPresence and ride.available > 0 %}
+        {% if ride.can_join|default(false) %}
             <form action="{{ path('unishare_trip_action', {id: ride.id, action: 'rejoindre'}) }}" method="post">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_rejoindre_' ~ ride.id) }}">
                 <p class="muted">En rejoignant ce covoiturage, vous acceptez de vous adapter à son heure de départ.</p>
@@ -59,7 +62,7 @@
         {% elseif ride.available <= 0 %}
             <p>Ce covoiturage est complet.</p>
         {% else %}
-            <p>Une présence ADE à cette date est nécessaire.</p>
+            <p>Ce covoiturage ne peut pas être réservé.</p>
         {% endif %}
     {% endif %}
 </article>

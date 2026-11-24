@@ -40,14 +40,6 @@
                         maxlength="100"
                         required
                     >
-                    <label for="profile-ade">Identifiant ADE</label>
-                    <input
-                        id="profile-ade"
-                        name="ade_identifier"
-                        value="{{ profile.ade_identifiant }}"
-                        maxlength="100"
-                        required
-                    >
                     <button class="primary" type="submit">Enregistrer le profil</button>
                 </form>
             </section>
@@ -116,7 +108,7 @@
                         </p>
                     {% endif %}
                 {% else %}
-                    <p>Ajoutez le lien d’export de votre emploi du temps pour importer vos présences.</p>
+                    <p>Renseignez votre numéro ADE pour importer vos présences.</p>
                 {% endif %}
                 <form
                     class="account-form"
@@ -125,19 +117,22 @@
                     data-turbo="false"
                 >
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_calendrier') }}">
-                    <label for="calendar-url">Lien d’export iCal ADE</label>
+                    <label for="calendar-resource">Numéro ADE</label>
                     <input
-                        id="calendar-url"
-                        name="calendar_url"
-                        type="url"
-                        value="{{ calendarUrl }}"
-                        placeholder="https://adecons.unistra.fr/…"
-                        maxlength="2048"
+                        id="calendar-resource"
+                        name="calendar_resource"
+                        type="text"
+                        inputmode="numeric"
+                        value="{{ calendarResource }}"
+                        pattern="[1-9][0-9]{0,19}"
+                        maxlength="20"
                         required
                     >
                     <p class="muted">
-                        Dans ADE, sélectionnez votre emploi du temps puis utilisez l’export iCalendar. Ce lien reste
-                        visible uniquement dans votre compte.
+                        Saisissez le numéro après <code>resources=</code> dans votre export.
+                        <a href="{{ path('unishare_help', {rubrique: 'ade', _fragment: 'guide-ade'}) }}"
+                            >Trouver mon numéro ADE</a
+                        >
                     </p>
                     <button class="primary" type="submit">Enregistrer et synchroniser le calendrier</button>
                 </form>

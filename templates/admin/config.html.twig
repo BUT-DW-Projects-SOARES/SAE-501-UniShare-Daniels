@@ -191,7 +191,7 @@
                     <p>Le changement d’année automatique est en attente de configuration sur le serveur.</p>
                     <p>Les liens iCal déjà enregistrés continuent à être synchronisés.</p>
                 {% endif %}
-                <p>Chaque enseignant ajoute son lien iCal dans Mon compte.</p>
+                <p>Chaque enseignant renseigne son numéro ADE dans Mon compte.</p>
             </section>
             <section class="admin-card admin-config">
                 <h3>Salles ADE à Haguenau</h3>
@@ -216,13 +216,13 @@
                 <section class="admin-card admin-config">
                     <h3>Exemples</h3>
                     <p>
-                        La désactivation retire les trajets et créneaux d’exemple et suspend les deux comptes démo
-                        enseignants. Le compte admin reste actif.
+                        La désactivation efface les trajets, les réservations, les notifications et les présences de
+                        démonstration. Elle suspend les deux comptes enseignants démo. Le compte admin reste actif.
                     </p>
                     <p>
-                        {{ examplesEnabled ? 'Les trajets et créneaux d’exemple sont activés.' : 'Les exemples sont désactivés.' }}
+                        {{ examplesEnabled ? 'Les exemples sont activés.' : 'Les exemples sont désactivés.' }}
                     </p>
-                    <p>Les comptes et les imports ADE réels sont conservés.</p>
+                    <p>Les comptes et les données réelles sont conservés.</p>
                     <form action="{{ path('unishare_admin_examples') }}" method="post">
                         <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_examples') }}">
                         <button

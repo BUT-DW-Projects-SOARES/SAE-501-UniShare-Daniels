@@ -766,7 +766,6 @@ final class AccountTest extends WebTestCase
                 $form = $page->selectButton('Enregistrer le profil')->form([
                     'first_name' => 'Identité',
                     'last_name' => 'Rétablie',
-                    'ade_identifier' => 'ADE-RETABLI',
                 ]);
             } else {
                 $form = $page
@@ -1001,7 +1000,7 @@ final class AccountTest extends WebTestCase
         self::assertNotNull($row['anonymise_le']);
     }
 
-    public function testAdeRejectsAnUntrustedUrlAndShowsTheError(): void
+    public function testAdeRejectsAnInvalidResourceNumberAndShowsTheError(): void
     {
         $client = self::createClient();
         $client->disableReboot();
@@ -1010,12 +1009,12 @@ final class AccountTest extends WebTestCase
         $page = $client->request('GET', '/compte');
         $client->submit(
             $page->selectButton('Enregistrer et synchroniser le calendrier')->form([
-                'calendar_url' => 'http://127.0.0.1/private',
+                'calendar_resource' => 'https://adecons.unistra.fr/',
             ]),
         );
         self::assertResponseRedirects('/compte', 303);
         $client->followRedirect();
-        self::assertSelectorTextContains('[role="alert"]', 'Utilisez un lien d’export iCal HTTPS d’ADE Unistra.');
+        self::assertSelectorTextContains('[role="alert"]', 'Saisissez le numéro ADE');
     }
 
     public function testRemovingPlanningDeletesOnlyItsOwnersImportedData(): void

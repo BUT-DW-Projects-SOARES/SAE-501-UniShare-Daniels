@@ -80,20 +80,26 @@
         {% elseif ride.can_join %}
             <form action="{{ path('unishare_trip_action', {id: ride.id, action: 'rejoindre'}) }}" method="post">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_rejoindre_' ~ ride.id) }}">
+                <details class="ride-join-comment">
+                    <summary>Ajouter un commentaire au conducteur</summary>
+                    <label>
+                        Commentaire (facultatif)
+                        <textarea name="comment" maxlength="300" rows="2"></textarea>
+                    </label>
+                </details>
                 <button class="primary" type="submit" aria-label="Rejoindre ce covoiturage">Rejoindre</button>
             </form>
         {% else %}
             <p class="ride-day-notice">
                 {% if ride.available <= 0 %}
                     Ce covoiturage est complet.
-                {% elseif not ride.driver_has_presence %}
-                    Le conducteur n’a plus de cours prévu à Haguenau à cette date.
                 {% elseif ride.direction_engaged %}
                     Vous avez déjà un covoiturage dans ce sens à cette date.
-                {% elseif not ownPresence %}
-                    Un cours à Haguenau dans votre planning ADE permet de réserver une place.
                 {% endif %}
             </p>
+        {% endif %}
+        {% if driver and not history %}
+            {% include 'trips/_edit.html.twig' with {ride: ride} only %}
         {% endif %}
         <details class="calendar-ride-details">
             <summary class="text-button">Détails</summary>

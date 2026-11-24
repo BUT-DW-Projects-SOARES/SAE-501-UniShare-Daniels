@@ -30,3 +30,33 @@
         animation: none;
     }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+    @supports (transition-behavior: allow-discrete) and (overlay: auto) {
+        dialog,
+        dialog::backdrop {
+            opacity: 0;
+            transition:
+                opacity 160ms ease,
+                display 160ms allow-discrete,
+                overlay 160ms allow-discrete;
+        }
+
+        dialog[open],
+        dialog[open]::backdrop {
+            opacity: 1;
+        }
+
+        dialog:not([open]),
+        dialog:not([open])::backdrop {
+            pointer-events: none;
+        }
+
+        @starting-style {
+            dialog[open],
+            dialog[open]::backdrop {
+                opacity: 0;
+            }
+        }
+    }
+}

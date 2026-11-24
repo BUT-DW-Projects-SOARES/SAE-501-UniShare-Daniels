@@ -1,0 +1,51 @@
+<div class="ride-edit" data-controller="ride-edit" data-action="turbo:before-cache@document->ride-edit#close">
+    <button
+        type="button"
+        class="outline"
+        aria-haspopup="dialog"
+        aria-controls="ride-edit-{{ ride.id }}"
+        data-action="ride-edit#open"
+    >
+        Modifier le trajet
+    </button>
+    <dialog
+        id="ride-edit-{{ ride.id }}"
+        aria-labelledby="ride-edit-title-{{ ride.id }}"
+        data-ride-edit-target="dialog"
+        data-action="close->ride-edit#resetForm"
+    >
+        <form action="{{ path('unishare_trip_edit', {id: ride.id}) }}" method="post" data-ride-edit-target="form">
+            <h2 id="ride-edit-title-{{ ride.id }}">Modifier le trajet</h2>
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_modifier_' ~ ride.id) }}">
+            {% if ride.associated_id %}
+                <p>Les trajets aller et retour associés gardent la même date et leur sens.</p>
+                <input type="hidden" name="date" value="{{ ride.date_locale }}">
+                <input type="hidden" name="direction" value="{{ ride.sens }}">
+            {% else %}
+                <label>
+                    Date
+                    <input type="date" name="date" value="{{ ride.date_locale }}" required>
+                </label>
+                <label>
+                    Sens
+                    <select name="direction">
+                        <option value="aller" {{ ride.sens == 'aller' ? ' selected' : '' }}>Aller</option>
+                        <option value="retour" {{ ride.sens == 'retour' ? ' selected' : '' }}>Retour</option>
+                    </select>
+                </label>
+            {% endif %}
+            <label>
+                Heure de départ
+                <input type="time" name="departure" value="{{ ride.heure_depart|slice(0,5) }}" required autofocus>
+            </label>
+            <label>
+                Places proposées
+                <input type="number" name="capacity" min="1" max="8" value="{{ ride.capacite }}" required>
+            </label>
+            <div class="actions">
+                <button type="button" class="outline" data-action="ride-edit#close">Annuler</button>
+                <button type="submit" class="primary">Enregistrer le trajet</button>
+            </div>
+        </form>
+    </dialog>
+</div>

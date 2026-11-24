@@ -437,7 +437,7 @@ try {
         check('Lien ADE chiffré et relisible', $calendar->link($id) === $adeUrl);
         $db->update(
             'calendrier_ade',
-            ['derniere_tentative_le' => gmdate('Y-m-d H:i:s', time() - 1801)],
+            ['derniere_tentative_le' => gmdate('Y-m-d H:i:s', time() - 86401)],
             ['utilisateur_id' => $id],
         );
         $orm->manager()->clear();

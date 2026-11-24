@@ -87,10 +87,49 @@ final class CalendarImport
         });
     }
 
-    public function sync(int $userId, string $url): int
+    public function resourceNumber(int $userId, ?string $profileId): string
+    {
+        $url = $this->link($userId);
+        $query = is_string($url) && $url !== '' ? parse_url($url, PHP_URL_QUERY) : null;
+        parse_str(is_string($query) ? $query : '', $params);
+        $resource = $params['resources'] ?? $profileId;
+
+        return is_string($resource) && preg_match('/^[1-9][0-9]{0,19}$/D', $resource) === 1 ? $resource : '';
+    }
+
+    public function syncResource(int $userId, string $resource): int
+    {
+        if (preg_match('/^[1-9][0-9]{0,19}$/D', $resource) !== 1) {
+            throw new \DomainException('Saisissez le numéro ADE indiqué après « resources= » dans votre export.');
+        }
+        $project = $this->projectId();
+        if ($project === null && AdeProjectApi::academicYear(new DateTimeImmutable()) === '2026-2027') {
+            $project = '7';
+        }
+        if ($project === null) {
+            $query = parse_url($this->link($userId), PHP_URL_QUERY);
+            parse_str(is_string($query) ? $query : '', $saved);
+            $project = $saved['projectId'] ?? null;
+        }
+        if (!is_string($project) || preg_match('/^[1-9][0-9]{0,19}$/D', $project) !== 1) {
+            throw new \DomainException('Le projet ADE de l’année est indisponible. Réessayez plus tard.');
+        }
+
+        $url =
+            'https://adecons.unistra.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?' .
+            http_build_query([
+                'resources' => $resource,
+                'projectId' => $project,
+                'calType' => 'ical',
+                'nbWeeks' => 4,
+            ]);
+        return $this->sync($userId, $url, $resource);
+    }
+
+    public function sync(int $userId, string $url, ?string $resource = null): int
     {
         $this->validateUrl($url);
-        $snapshot = $this->claim($userId, $url);
+        $snapshot = $this->claim($userId, $url, resource: $resource);
         if ($snapshot === null) {
             throw new \DomainException('Le compte ne permet plus la synchronisation ADE.');
         }
@@ -108,9 +147,9 @@ final class CalendarImport
     }
 
     /** Le nonce distingue les tentatives, y compris celles utilisant le même lien. */
-    private function claim(int $userId, ?string $url, ?array $expected = null): ?array
+    private function claim(int $userId, ?string $url, ?array $expected = null, ?string $resource = null): ?array
     {
-        return $this->orm->transactional(function (Connection $db) use ($userId, $url, $expected): ?array {
+        return $this->orm->transactional(function (Connection $db) use ($userId, $url, $expected, $resource): ?array {
             $user = $db->fetchAssociative(
                 'SELECT id, suspendu_le, anonymise_le FROM utilisateur WHERE id = ? FOR UPDATE',
                 [$userId],
@@ -128,7 +167,8 @@ final class CalendarImport
                     (int) $current['id'] !== (int) $expected['id'] ||
                     $current['url_ical_chiffree'] !== $expected['url_ical_chiffree'] ||
                     ($current['derniere_tentative_le'] !== null &&
-                        $current['derniere_tentative_le'] > gmdate('Y-m-d H:i:s', time() - 1800)))
+                        $current['derniere_tentative_le'] >
+                            gmdate('Y-m-d H:i:s', time() - ScheduledCalendarSync::REFRESH_INTERVAL_SECONDS)))
             ) {
                 return null;
             }
@@ -141,6 +181,9 @@ final class CalendarImport
             }
             if (!$current) {
                 $values['statut_sync'] = 'en_attente';
+            }
+            if ($resource !== null) {
+                $this->orm->update('utilisateur', ['ade_identifiant' => $resource], ['id' => $userId]);
             }
             $this->orm->save('calendrier_ade', ['utilisateur_id' => $userId], $values);
             return $db->fetchAssociative('SELECT * FROM calendrier_ade WHERE utilisateur_id = ?', [$userId]);
@@ -621,9 +664,8 @@ final class CalendarImport
         if (count($parts) < 2) {
             return $url;
         }
-        $projectId =
-            $this->orm->one('parametre', ['cle' => ScheduledCalendarSync::PROJECT_ID_SETTING])['valeur'] ?? null;
-        if (!is_string($projectId) || preg_match('/^[1-9][0-9]{0,19}$/D', $projectId) !== 1) {
+        $projectId = $this->projectId();
+        if ($projectId === null) {
             return $url;
         }
 
@@ -635,6 +677,12 @@ final class CalendarImport
             $parts[1],
         );
         return $parts[0] . '?' . $query;
+    }
+
+    private function projectId(): ?string
+    {
+        $id = $this->orm->one('parametre', ['cle' => ScheduledCalendarSync::PROJECT_ID_SETTING])['valeur'] ?? null;
+        return is_string($id) && preg_match('/^[1-9][0-9]{0,19}$/D', $id) === 1 ? $id : null;
     }
 
     private static function isHaguenauLocation(string $location, array $roomAliases): bool

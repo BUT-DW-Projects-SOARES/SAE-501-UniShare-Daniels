@@ -3,6 +3,7 @@
 namespace App\Service\Notification;
 
 use App\Security\User;
+use App\Service\Covoiturage\DemoFixtures;
 use Doctrine\DBAL\Connection;
 use App\Service\Persistence\OrmStore;
 
@@ -23,6 +24,7 @@ final class NotificationService
         ?int $actorId = null,
         bool $sendEmail = false,
         string $sitePrefix = '',
+        ?int $rideId = null,
     ): ?int {
         return $this->orm->transactional(function () use (
             $userId,
@@ -31,6 +33,7 @@ final class NotificationService
             $actorId,
             $sendEmail,
             $sitePrefix,
+            $rideId,
         ): ?int {
             $user = $this->connection->fetchAssociative(
                 'SELECT notifications_site, email, (notifications_email = 1 AND ' .
@@ -48,6 +51,9 @@ final class NotificationService
                 'masquee_le' => $user['notifications_site'] ?? false ? null : gmdate('Y-m-d H:i:s'),
             ]);
             $id = $notification->getId();
+            if ($rideId !== null) {
+                DemoFixtures::markRideNotification($this->connection, $rideId, $id);
+            }
             $this->push->enqueue($userId, $id);
             if (
                 !$sendEmail ||
