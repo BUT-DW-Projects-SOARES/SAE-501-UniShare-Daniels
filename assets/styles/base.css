@@ -203,6 +203,10 @@ h3 {
     width: 100%;
     max-width: none;
 }
+.site-info-panel a {
+    font-weight: 700;
+    text-decoration: none;
+}
 .panel h2:not(:first-child) {
     margin-top: 24px;
 }
