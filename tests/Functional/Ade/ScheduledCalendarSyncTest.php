@@ -3,6 +3,7 @@
 namespace App\Tests\Functional\Ade;
 
 use App\Command\SyncCalendarsCommand;
+use App\Service\Ade\AdeProjectApi;
 use App\Service\Ade\CalendarImport;
 use App\Service\Ade\ScheduledCalendarSync;
 use App\Service\Persistence\OrmStore;
@@ -34,6 +35,49 @@ final class ScheduledCalendarSyncTest extends KernelTestCase
             $db->rollBack();
         }
         parent::tearDown();
+    }
+
+    public function testAcademicProjectRefreshHonorsDryRunAndKeepsTheLastIdOnFailure(): void
+    {
+        $url = 'https://adecons.unistra.fr/export&projectId=4?resources=123&project%49d=4&calType=ical';
+        $calendar = $this->calendar($url);
+        $now = new \DateTimeImmutable('2027-09-01T00:15:00+02:00');
+        $this->orm->save(
+            'parametre',
+            ['cle' => 'ade_project_checked_at'],
+            ['valeur' => (string) $now->modify('-30 minutes')->getTimestamp()],
+        );
+        $this->orm->save('parametre', ['cle' => 'ade_project_id'], ['valeur' => '5']);
+        $year = '2027-2028';
+        $apiHttp = new MockHttpClient([
+            new MockResponse('<session id="fixture"/>'),
+            new MockResponse('<projects><project id="7" name="Unistra ' . $year . '" loaded="true"/></projects>'),
+            new MockResponse('<session/>'),
+            new MockResponse('', ['http_code' => 503]),
+        ]);
+        $icalHttp = new MockHttpClient(function (string $method, string $target): MockResponse {
+            self::assertSame(
+                'https://adecons.unistra.fr/export&projectId=4?resources=123&projectId=7&calType=ical',
+                $target,
+            );
+            return new MockResponse($this->ical());
+        });
+        $import = new CalendarImport($this->orm, 'fixture-key', $icalHttp);
+        $worker = new ScheduledCalendarSync($this->orm, $import, new AdeProjectApi('reader', 'fixture', $apiHttp));
+
+        self::assertSame(1, $worker->run(dryRun: true, now: $now)['selectionnes']);
+        self::assertSame(0, $apiHttp->getRequestsCount());
+        self::assertSame(1, $worker->run(now: $now)['reussi']);
+        self::assertSame($url, $import->link((int) $calendar['utilisateur_id']));
+        $worker->run(now: $now);
+        self::assertSame(3, $apiHttp->getRequestsCount());
+
+        $this->orm->update('calendrier_ade', ['derniere_tentative_le' => null], ['id' => $calendar['id']]);
+        $result = $worker->run(now: $now->modify('+1 hour'));
+        self::assertSame(1, $result['reussi']);
+        self::assertFalse($result['projet_actualise']);
+        self::assertSame('7', $this->orm->one('parametre', ['cle' => 'ade_project_id'])['valeur']);
+        self::assertSame(4, $apiHttp->getRequestsCount());
     }
 
     public function testChangedAndCancelledCoursesReplaceWithoutNewLink(): void
@@ -521,7 +565,7 @@ final class ScheduledCalendarSyncTest extends KernelTestCase
         return new ScheduledCalendarSync($this->orm, new CalendarImport($this->orm, 'fixture-key', $http));
     }
 
-    private function calendar(): array
+    private function calendar(string $url = 'https://adecons.unistra.fr/export?resource=private'): array
     {
         $user = $this->orm->insert('utilisateur', [
             'email' => bin2hex(random_bytes(12)) . '@example.invalid',
@@ -536,10 +580,7 @@ final class ScheduledCalendarSyncTest extends KernelTestCase
         $http = new MockHttpClient(
             new MockResponse("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Fixture//FR\r\nEND:VCALENDAR\r\n"),
         );
-        (new CalendarImport($this->orm, 'fixture-key', $http))->sync(
-            $user->getId(),
-            'https://adecons.unistra.fr/export?resource=private',
-        );
+        (new CalendarImport($this->orm, 'fixture-key', $http))->sync($user->getId(), $url);
         $this->orm->update(
             'calendrier_ade',
             ['derniere_tentative_le' => null, 'derniere_reussite_le' => null],

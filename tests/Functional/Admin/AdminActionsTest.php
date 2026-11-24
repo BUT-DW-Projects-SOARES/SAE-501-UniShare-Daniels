@@ -106,6 +106,7 @@ final class AdminActionsTest extends TestCase
         $page = $browser->request('GET', '/admin/configuration');
         self::assertSame(200, $browser->getResponse()->getStatusCode());
         self::assertSame('', $page->filter('#mail-password')->attr('value'));
+        self::assertCount(0, $page->filter('[name=project_id]'));
         foreach (['Général', 'Sécurité', 'Courriels', 'Apparence', 'Changement d’année ADE'] as $heading) {
             self::assertStringContainsString($heading, $page->text());
         }

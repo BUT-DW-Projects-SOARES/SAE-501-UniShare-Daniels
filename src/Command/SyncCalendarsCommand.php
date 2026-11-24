@@ -51,6 +51,9 @@ final class SyncCalendarsCommand extends Command
                 $result['ignore'],
             ),
         );
+        if ($result['projet_actualise'] === false) {
+            $output->writeln('Projet annuel ADE indisponible. Les imports continuent avec le dernier réglage connu.');
+        }
         return $result['echec'] > 0 ? Command::FAILURE : Command::SUCCESS;
     }
 }

@@ -89,11 +89,12 @@ final class CalendarImport
 
     public function sync(int $userId, string $url): int
     {
-        $source = $this->sourceUrl($url);
+        $this->validateUrl($url);
         $snapshot = $this->claim($userId, $url);
         if ($snapshot === null) {
             throw new \DomainException('Le compte ne permet plus la synchronisation ADE.');
         }
+        $source = $this->sourceUrl($url);
         try {
             $rows = $this->download($source);
         } catch (\Throwable) {
@@ -160,6 +161,7 @@ final class CalendarImport
         $rows = [];
         $status = 'reussi';
         try {
+            $this->validateUrl($url);
             $rows = $this->download($this->sourceUrl($url));
         } catch (ConnectionLost $error) {
             throw $error;
@@ -595,7 +597,7 @@ final class CalendarImport
         return [$from, $until];
     }
 
-    private function sourceUrl(string $url): string
+    private function validateUrl(string $url): void
     {
         $parts = parse_url($url);
         if (
@@ -611,9 +613,28 @@ final class CalendarImport
         ) {
             throw new \DomainException('Utilisez un lien d’export iCal HTTPS d’ADE Unistra.');
         }
-        $projectId = $this->orm->one('parametre', ['cle' => 'ade_project_id'])['valeur'] ?? null;
+    }
 
-        return $projectId ? preg_replace('/([?&]projectId=)[^&]*/i', '${1}' . $projectId, $url) : $url;
+    private function sourceUrl(string $url): string
+    {
+        $parts = explode('?', $url, 2);
+        if (count($parts) < 2) {
+            return $url;
+        }
+        $projectId =
+            $this->orm->one('parametre', ['cle' => ScheduledCalendarSync::PROJECT_ID_SETTING])['valeur'] ?? null;
+        if (!is_string($projectId) || preg_match('/^[1-9][0-9]{0,19}$/D', $projectId) !== 1) {
+            return $url;
+        }
+
+        $query = preg_replace_callback(
+            '/(^|&)([^=&]+)=[^&]*/',
+            static fn(array $match): string => strcasecmp(rawurldecode($match[2]), 'projectId') === 0
+                ? $match[1] . 'projectId=' . $projectId
+                : $match[0],
+            $parts[1],
+        );
+        return $parts[0] . '?' . $query;
     }
 
     private static function isHaguenauLocation(string $location, array $roomAliases): bool

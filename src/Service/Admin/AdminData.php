@@ -10,7 +10,6 @@ final class AdminData
         private readonly AdminUserService $usersService,
         private readonly AdminTripService $tripsService,
         private readonly AdminNotificationService $notificationsService,
-        private readonly AdminSettings $settings,
     ) {}
 
     public function dashboard(): array
@@ -76,15 +75,5 @@ final class AdminData
     public function notificationTypes(): array
     {
         return $this->notificationsService->notificationTypes();
-    }
-
-    public function projectId(): string
-    {
-        return $this->settings->projectId();
-    }
-
-    public function changeProjectId(string $projectId): void
-    {
-        $this->settings->changeProjectId($projectId);
     }
 }

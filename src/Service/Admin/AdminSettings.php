@@ -293,25 +293,6 @@ final class AdminSettings
         return $binding;
     }
 
-    public function projectId(): string
-    {
-        return $this->text('ade_project_id');
-    }
-
-    public function changeProjectId(string $projectId): void
-    {
-        if ($projectId === '') {
-            $this->orm->delete('parametre', ['cle' => 'ade_project_id']);
-
-            return;
-        }
-        if (preg_match('/^[1-9][0-9]{0,19}$/D', $projectId) !== 1) {
-            throw new AdminOperationException('Le projectId ADE doit être un entier positif de 20 chiffres maximum.');
-        }
-
-        $this->orm->save('parametre', ['cle' => 'ade_project_id'], ['valeur' => $projectId]);
-    }
-
     public function changeAdeRoomAliases(string $value): void
     {
         $aliases = array_filter(
