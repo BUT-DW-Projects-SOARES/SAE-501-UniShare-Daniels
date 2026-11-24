@@ -119,17 +119,12 @@
     }
 }
 
-.ride-edit form {
-    display: grid;
-    gap: 8px;
+.ride-edit dialog {
+    color: var(--ink);
+    background: var(--surface);
 }
-.ride-edit label {
-    display: grid;
-    gap: 4px;
-    min-width: 0;
-}
-.ride-edit select {
-    min-height: 44px;
+.ride-actions > .ride-edit > button {
+    width: 100%;
 }
 .ride-actions > form {
     display: flex;
@@ -207,7 +202,8 @@
     color: var(--blue);
     cursor: pointer;
 }
-#dialog select {
+#dialog select,
+.ride-edit select {
     width: 100%;
     min-height: 44px;
     margin-top: 4px;

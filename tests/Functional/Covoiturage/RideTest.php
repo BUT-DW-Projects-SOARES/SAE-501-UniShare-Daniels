@@ -428,7 +428,11 @@ final class RideTest extends TestCase
         $browser->loginUser($this->securityUser($driver));
         $page = $browser->request('GET', '/calendrier?date=' . $this->date);
         self::assertCount(1, $page->filter('.ride-edit'));
+        self::assertSame('ride-edit-' . $trip, $page->selectButton('Modifier le trajet')->attr('aria-controls'));
+        self::assertCount(1, $page->filter('dialog#ride-edit-' . $trip));
         $page = $browser->request('GET', '/trajets');
+        self::assertCount(1, $page->selectButton('Modifier le trajet'));
+        self::assertCount(1, $page->filter('dialog#ride-edit-' . $trip));
         $form = $page->selectButton('Enregistrer le trajet')->form([
             'date' => $destination,
             'direction' => 'retour',
