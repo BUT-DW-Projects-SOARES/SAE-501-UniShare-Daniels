@@ -3,17 +3,17 @@
 - `schema.sql` contient le schéma complet MariaDB, sans données personnelles ni secrets. Il est destiné à l’inspection et à l’import dans une base MariaDB vide.
 - [`schema.dbml`](schema.dbml) permet de visualiser le schéma dans [dbdiagram.io](https://dbdiagram.io/).
 - `mcd_unishare.png` et `mcd_unishare.svg` présentent les quatorze entités et leurs cardinalités. La source Graphviz est `mcd_unishare.dot`.
-- Les dix-huit fichiers PHP dans `migrations/` sont l’historique à exécuter pour une installation ou une mise à jour avec Doctrine Migrations. Ne pas importer `schema.sql` dans une base déjà migrée.
+- Les fichiers PHP dans `migrations/` sont l’historique à exécuter pour une installation ou une mise à jour avec Doctrine Migrations. Ne pas importer `schema.sql` dans une base déjà migrée.
 
 ### Installation et historique Doctrine
 
 Pour une installation applicative neuve, appliquer directement les migrations sur la base vide. Un import de `schema.sql` crée les tables sans initialiser leur historique Doctrine.
 
-Pour reprendre une base qui a déjà importé **ce snapshot exact**, vérifier d’abord son équivalence avec le schéma de la version `20261118060000` et disposer d’une sauvegarde. Enregistrer uniquement les migrations déjà représentées par ce snapshot, puis appliquer les suivantes.
+Pour reprendre une base qui a déjà importé **ce snapshot exact**, vérifier d’abord son équivalence avec le schéma de la version `20261124110000` et disposer d’une sauvegarde. Enregistrer uniquement les migrations déjà représentées par ce snapshot, puis appliquer les suivantes.
 
 ```sh
 php bin/console doctrine:migrations:sync-metadata-storage
-php bin/console doctrine:migrations:version --add --range-from='DoctrineMigrations\Version20261117000000' --range-to='DoctrineMigrations\Version20261118060000' --no-interaction
+php bin/console doctrine:migrations:version --add --range-from='DoctrineMigrations\Version20261117000000' --range-to='DoctrineMigrations\Version20261124110000' --no-interaction
 php bin/console doctrine:migrations:migrate --no-interaction
 ```
 
@@ -39,6 +39,8 @@ Les demandes de changement d’adresse préparées pour l’envoi conservent une
 `parametre` contient les réglages globaux et n’a pas d’association utilisateur. La demande de changement d’e-mail utilise l’identifiant du compte comme identifiant partagé. Les clés étrangères sont représentées par les associations dans le MCD.
 
 Les créneaux sont stockés en UTC et regroupés par date civile Europe/Paris. L’unicité du calendrier par compte, des jetons et d’une réservation par compte et trajet est contrôlée en base. Les changements de réservation verrouillent les lignes pour éviter le dépassement des places disponibles.
+
+`historique_trajets_masque_jusqua` conserve la date et l’heure locales du dernier nettoyage de l’historique pour un compte. La clé du même nom dans `parametre` fixe le seuil global. Ce nettoyage masque les départs passés dans les listes et conserve les trajets et réservations nécessaires aux statistiques.
 
 Les liens ADE et le secret SMTP enregistré dans les réglages sont chiffrés. Les mots de passe sont hachés et les jetons de confirmation ne sont stockés qu’avec leur empreinte.
 

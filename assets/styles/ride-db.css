@@ -290,11 +290,6 @@
     max-width: none;
     min-width: 0;
 }
-@media (min-width: 1020px) {
-    .statistics-details.is-personal {
-        grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
-    }
-}
 .statistics-tabs a {
     display: inline-grid;
     min-height: 44px;

@@ -157,6 +157,7 @@ final class AdminUserService
                         'notifications_email' => 0,
                         'presence_iut_jusqua' => null,
                         'presence_lieu' => null,
+                        'historique_trajets_masque_jusqua' => null,
                     ],
                     ['id' => $id],
                 );

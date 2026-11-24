@@ -159,6 +159,16 @@ final class AdminController
         ]);
     }
 
+    #[Route('/trajets/nettoyer', name: 'unishare_admin_trips_clean', methods: ['POST'])]
+    public function cleanTripHistory(Request $request): Response
+    {
+        $this->checkToken($request, 'admin_trips_clean');
+        $this->data->cleanTripHistory();
+        $this->flash($request, 'success', 'Les anciens trajets ont été masqués pour tous les comptes.');
+
+        return $this->redirect('unishare_admin_trips');
+    }
+
     #[Route('/trajets/{id}', name: 'unishare_admin_trip', requirements: ['id' => '[1-9][0-9]{0,9}'], methods: ['GET'])]
     public function crew(Request $request, int $id): Response
     {

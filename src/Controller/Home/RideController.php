@@ -4,6 +4,7 @@ namespace App\Controller\Home;
 
 use App\Security\User;
 use App\Service\Common\PageView;
+use App\Service\Covoiturage\RideHistory;
 use App\Service\Covoiturage\RideService;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -219,10 +220,11 @@ final class RideController
     }
 
     #[Route('/trajets', name: 'unishare_trips', methods: ['GET'])]
-    public function mine(Request $request): Response
+    public function mine(Request $request, RideHistory $rideHistory): Response
     {
         $now = $this->rides->now();
         $userId = $this->user()->getId();
+        $cutoff = $rideHistory->personalCutoff($userId);
         $active = $history = [];
         foreach ($this->rides->myRides($userId) as $ride) {
             if (
@@ -231,12 +233,22 @@ final class RideController
                 $this->rides->isUpcoming($ride['date_locale'], $ride['heure_depart'], $now)
             ) {
                 $active[] = $ride;
-            } else {
+            } elseif ($ride['date_locale'] . ' ' . $ride['heure_depart'] > $cutoff) {
                 $history[] = $ride;
             }
         }
 
         return $this->view->render($request, 'trips/index', compact('active', 'history'));
+    }
+
+    #[Route('/trajets/nettoyer', name: 'unishare_trips_clean', methods: ['POST'])]
+    public function cleanHistory(Request $request, RideHistory $rideHistory): Response
+    {
+        $this->checkCsrf($request, 'trips_clean');
+        $rideHistory->cleanForUser($this->user()->getId(), $this->rides->now());
+        $request->getSession()->getFlashBag()->add('ride_success', 'Les anciens trajets ont été masqués.');
+
+        return new RedirectResponse($this->urls->generate('unishare_trips'), Response::HTTP_SEE_OTHER);
     }
 
     #[Route('/trajets/proposer', name: 'unishare_trip_propose', methods: ['POST'])]

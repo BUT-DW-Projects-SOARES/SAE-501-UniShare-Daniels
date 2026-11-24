@@ -103,7 +103,7 @@
         </div>
         {% set values = personal ? stats.personalSeries : stats.generalSeries %}
         {% set peak = max(1, max(values)) %}
-        <div class="statistics-details{{ personal ? ' is-personal' : '' }}">
+        <div class="statistics-details">
             <section class="panel statistics-chart" aria-labelledby="statistics-chart-title">
                 <h2 id="statistics-chart-title">Trajets par mois en {{ year }}</h2>
                 {% if max(values) == 0 %}

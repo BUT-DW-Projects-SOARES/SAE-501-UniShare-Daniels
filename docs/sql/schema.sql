@@ -23,6 +23,7 @@ CREATE TABLE `utilisateur` (
     `notifications_push` tinyint(1) NOT NULL DEFAULT 0,
     `attente_max_aller` int(11) NOT NULL DEFAULT 120,
     `attente_max_retour` int(11) NOT NULL DEFAULT 120,
+    `historique_trajets_masque_jusqua` datetime DEFAULT NULL,
     `notifications_site` tinyint(1) NOT NULL DEFAULT 1,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_utilisateur_email` (`email`),

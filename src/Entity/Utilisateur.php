@@ -78,6 +78,9 @@ class Utilisateur
     #[ORM\Column(name: 'attente_max_retour', type: 'integer', options: ['default' => 120])]
     private int $attenteMaxRetour = 120;
 
+    #[ORM\Column(name: 'historique_trajets_masque_jusqua', type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $historiqueTrajetsMasqueJusqua = null;
+
     public function getAttenteMaxAller(): int
     {
         return $this->attenteMaxAller;

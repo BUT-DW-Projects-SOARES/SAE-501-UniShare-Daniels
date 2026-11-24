@@ -2,6 +2,7 @@
 
 namespace App\Service\Admin;
 
+use App\Service\Covoiturage\RideHistory;
 use App\Service\Covoiturage\RideService;
 use App\Service\Notification\NotificationService;
 use Doctrine\DBAL\Connection;
@@ -18,6 +19,7 @@ final class AdminTripService
         private readonly OrmStore $orm,
         private readonly NotificationService $notifications,
         private readonly RideService $rides,
+        private readonly RideHistory $history,
     ) {
         $this->connection = $orm->connection();
     }
@@ -44,6 +46,16 @@ final class AdminTripService
             ->addOrderBy('t.heure_depart')
             ->addOrderBy('t.id');
 
+        $cutoff = $this->history->globalCutoff();
+        if ($cutoff !== '') {
+            $builder
+                ->andWhere(
+                    '(t.date_locale > :cutoff_date OR (t.date_locale = :cutoff_date AND t.heure_depart > :cutoff_time))',
+                )
+                ->setParameter('cutoff_date', substr($cutoff, 0, 10))
+                ->setParameter('cutoff_time', substr($cutoff, 11));
+        }
+
         foreach (['date_locale' => $date, 'sens' => $direction, 'statut' => $status] as $column => $value) {
             if ($value !== '') {
                 $builder->andWhere('t.' . $column . ' = :' . $column)->setParameter($column, $value);
@@ -51,6 +63,11 @@ final class AdminTripService
         }
 
         return $this->paginate($builder, $page);
+    }
+
+    public function cleanHistory(): void
+    {
+        $this->history->cleanGlobally($this->rides->now());
     }
 
     public function crew(int $id): ?array

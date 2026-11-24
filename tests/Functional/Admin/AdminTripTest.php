@@ -5,6 +5,7 @@ namespace App\Tests\Functional\Admin;
 use App\Kernel;
 use App\Service\Admin\AdminOperationException;
 use App\Service\Admin\AdminTripService;
+use App\Service\Covoiturage\RideHistory;
 use App\Service\Covoiturage\RideService;
 use App\Service\Notification\NotificationService;
 use App\Service\Notification\RideMailQueue;
@@ -20,6 +21,7 @@ final class AdminTripTest extends TestCase
     private Connection $db;
     private AdminTripService $admin;
     private RideService $rides;
+    private RideHistory $history;
     private RideMailQueue $mailQueue;
     private string $date;
     private array $messages = [];
@@ -50,7 +52,8 @@ final class AdminTripTest extends TestCase
         $orm = new OrmStore($container->get('doctrine'));
         $notifications = $services->get(NotificationService::class);
         $this->rides = new RideService($orm, $notifications);
-        $this->admin = new AdminTripService($orm, $notifications, $this->rides);
+        $this->history = new RideHistory($orm);
+        $this->admin = new AdminTripService($orm, $notifications, $this->rides, $this->history);
         $this->mailQueue = new RideMailQueue($orm, $mailer);
         $this->date = (new \DateTimeImmutable('tomorrow', new \DateTimeZone('Europe/Paris')))->format('Y-m-d');
     }
@@ -61,6 +64,32 @@ final class AdminTripTest extends TestCase
             $this->db->rollBack();
         }
         $this->kernel->shutdown();
+    }
+
+    public function testCleaningHistoryPreservesTripsAndReservationsAndKeepsFutureTripsVisible(): void
+    {
+        $driver = $this->teacher();
+        $passenger = $this->teacher();
+        $pair = $this->rides->proposeRoundTrip($driver, $this->date, '08:00', '17:00', 2);
+        $this->rides->changeReservation($passenger, $pair['aller'], true);
+        $cutoff = new \DateTimeImmutable($this->date . ' 08:00:00', new \DateTimeZone('Europe/Paris'));
+
+        $this->history->cleanForUser($driver, $cutoff);
+        $this->history->cleanForUser($driver, $cutoff->modify('-1 hour'));
+        self::assertSame($cutoff->format('Y-m-d H:i:s'), $this->history->personalCutoff($driver));
+        self::assertSame('', $this->history->personalCutoff($passenger));
+
+        $this->history->cleanGlobally($cutoff);
+        $this->history->cleanGlobally($cutoff->modify('-1 hour'));
+        self::assertSame($cutoff->format('Y-m-d H:i:s'), $this->history->personalCutoff($passenger));
+        $visible = array_map('intval', array_column($this->admin->trips($this->date, '', '', 1)['rows'], 'id'));
+        self::assertNotContains($pair['aller'], $visible);
+        self::assertContains($pair['retour'], $visible);
+        self::assertSame(
+            'active',
+            $this->db->fetchOne('SELECT statut FROM reservation WHERE trajet_id = ?', [$pair['aller']]),
+        );
+        self::assertNotNull($this->admin->crew($pair['aller']));
     }
 
     public function testInvalidPairEditsAreAtomicAndSilent(): void

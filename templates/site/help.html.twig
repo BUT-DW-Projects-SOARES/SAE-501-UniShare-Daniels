@@ -7,6 +7,14 @@
             <p>Retrouvez les réponses pour utiliser UniShare au quotidien.</p>
         </div>
         <div class="panel panel-wide">
+            <details>
+                <summary>Comment accéder à mon compte ?</summary>
+                <p>
+                    Après <a href="{{ path('unishare_register') }}">l’inscription</a>, confirmez votre adresse e-mail
+                    puis attendez la validation par l’administration. Si vous avez oublié votre mot de passe,
+                    <a href="{{ path('unishare_password_forgotten') }}">demandez un lien de réinitialisation</a>.
+                </p>
+            </details>
             <details open>
                 <summary>Où se retrouver ?</summary>
                 <p>
@@ -42,7 +50,18 @@
                         <strong>Planning ADE</strong>, puis cliquez sur « Enregistrer et synchroniser le calendrier ».
                     </li>
                 </ol>
-                <p>Si le lien affiche plusieurs numéros, refaites l’export avec votre nom seul.</p>
+                <p>
+                    Si le lien affiche plusieurs numéros, refaites l’export avec votre nom seul. Le planning est
+                    actualisé environ toutes les 24 heures. Vous pouvez aussi le resynchroniser depuis Mon compte.
+                </p>
+            </details>
+            <details>
+                <summary>Comment changer la période du calendrier ?</summary>
+                <p>
+                    Choisissez Jour, Semaine, Mois ou Personnalisé en haut du calendrier. Sélectionnez ensuite une date
+                    pour voir ses trajets et ses présences ADE. Utilisez les flèches pour changer de période ou «
+                    Aujourd’hui » pour revenir à la date du jour.
+                </p>
             </details>
             <details>
                 <summary>Que signifie la compatibilité ?</summary>
@@ -56,8 +75,47 @@
                 </p>
             </details>
             <details>
-                <summary>Comment annuler une réservation ?</summary>
-                <p>Ouvrez Mes trajets et choisissez Quitter le trajet. La place se libère.</p>
+                <summary>Comment proposer, rejoindre ou modifier un trajet ?</summary>
+                <p>
+                    Dans le calendrier, sélectionnez le jour voulu. Pour proposer une voiture, choisissez l’aller, le
+                    retour ou les deux, puis indiquez les heures de départ et le nombre de places. Pour réserver,
+                    cliquez sur « Rejoindre » et ajoutez un commentaire si nécessaire.
+                </p>
+                <p>
+                    Dans Mes trajets, cliquez sur « Modifier le trajet » pour corriger votre proposition ou sur «
+                    Quitter le covoiturage » pour libérer une place. Une mise à jour du planning ADE ne modifie pas vos
+                    trajets publiés.
+                </p>
+            </details>
+            <details>
+                <summary>Où régler les notifications ?</summary>
+                <p>
+                    Ouvrez Notifications et choisissez le site, l’e-mail ou le navigateur. Le navigateur demande votre
+                    accord sur chaque appareil. « Ne recevoir aucune notification » coupe les alertes de covoiturage.
+                    Les e-mails de sécurité de votre compte sont toujours envoyés.
+                </p>
+            </details>
+            <details>
+                <summary>Que montrent les statistiques ?</summary>
+                <p>
+                    « Moi » présente vos trajets et les personnes avec qui vous avez covoituré. « Globale » affiche les
+                    totaux du groupe. Les résultats portent sur les trajets terminés avec au moins un passager.
+                </p>
+                <p>
+                    Dans Mes trajets, « Nettoyer l’historique » masque les trajets passés de votre liste. Ils restent
+                    comptabilisés dans vos statistiques.
+                </p>
+            </details>
+            <details>
+                <summary>Qui peut voir mes données ?</summary>
+                <p>
+                    Les utilisateurs connectés peuvent voir les plages de présence à Haguenau. Le détail « Avec qui j’ai
+                    covoituré » porte sur vos propres trajets. Consultez les
+                    <a href="{{ path('unishare_legal') }}#donnees-personnelles"
+                        >informations sur les données personnelles</a
+                    >
+                    pour en savoir plus.
+                </p>
             </details>
         </div>
     </section>

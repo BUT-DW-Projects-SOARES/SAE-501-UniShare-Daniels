@@ -228,6 +228,19 @@ summary {
 details + details {
     border-top: 1px solid var(--line);
 }
+@media (prefers-reduced-motion: no-preference) {
+    @supports selector(::details-content) {
+        details::details-content {
+            opacity: 0;
+            transition:
+                opacity 160ms ease,
+                content-visibility 160ms allow-discrete;
+        }
+        details[open]::details-content {
+            opacity: 1;
+        }
+    }
+}
 
 input[type='search'],
 input[type='url'],
