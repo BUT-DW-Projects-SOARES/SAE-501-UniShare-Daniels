@@ -3,6 +3,7 @@
 namespace App\Tests\Functional\Admin;
 
 use App\Kernel;
+use App\Security\User;
 use App\Service\Admin\AdminOperationException;
 use App\Service\Admin\AdminTripService;
 use App\Service\Covoiturage\RideHistory;
@@ -14,6 +15,7 @@ use App\Service\Persistence\OrmStore;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\TestCase;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 
 final class AdminTripTest extends TestCase
 {
@@ -90,6 +92,52 @@ final class AdminTripTest extends TestCase
             $this->db->fetchOne('SELECT statut FROM reservation WHERE trajet_id = ?', [$pair['aller']]),
         );
         self::assertNotNull($this->admin->crew($pair['aller']));
+    }
+
+    public function testBulkDeletionRequiresAdminTokenAndConfirmation(): void
+    {
+        $driver = $this->teacher();
+        $passenger = $this->teacher();
+        $admin = $this->teacher();
+        $this->db->update('utilisateur', ['role' => 'ROLE_ADMIN'], ['id' => $admin]);
+        $pair = $this->rides->proposeRoundTrip($driver, $this->date, '08:00', '17:00', 2);
+        $this->rides->changeReservation($passenger, $pair['aller'], true);
+        $this->admin->cancelTrip($pair['retour']);
+
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $path = '/admin/trajets/tout-supprimer';
+        foreach ([$driver => 'ROLE_ENSEIGNANT', $admin => 'ROLE_ADMIN'] as $id => $role) {
+            $email = $this->db->fetchOne('SELECT email FROM utilisateur WHERE id = ?', [$id]);
+            $browser->loginUser(new User($id, $email, 'Camille Test', $role, 'fixture'));
+            $browser->request('POST', $path, ['confirmation' => 'SUPPRIMER', '_csrf_token' => 'invalide']);
+            self::assertSame(403, $browser->getResponse()->getStatusCode());
+        }
+
+        $page = $browser->request('GET', '/admin/trajets?statut=annule');
+        $form = $page->selectButton('Confirmer la suppression de tous les trajets')->form();
+        $browser->submit($form, ['confirmation' => 'NON']);
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        self::assertSame(
+            2,
+            (int) $this->db->fetchOne('SELECT COUNT(*) FROM trajet WHERE conducteur_id = ?', [$driver]),
+        );
+
+        $page = $browser->followRedirect();
+        $form = $page->selectButton('Confirmer la suppression de tous les trajets')->form();
+        $browser->submit($form, ['confirmation' => 'SUPPRIMER']);
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM trajet'));
+        self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM reservation'));
+        self::assertSame(
+            3,
+            (int) $this->db->fetchOne('SELECT COUNT(*) FROM utilisateur WHERE id IN (?, ?, ?)', [
+                $driver,
+                $passenger,
+                $admin,
+            ]),
+        );
+        self::assertSame(0, $this->admin->deleteAllTrips());
     }
 
     public function testInvalidPairEditsAreAtomicAndSilent(): void

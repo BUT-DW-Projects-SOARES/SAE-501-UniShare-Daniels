@@ -70,6 +70,22 @@ final class AdminTripService
         $this->history->cleanGlobally($this->rides->now());
     }
 
+    public function deleteAllTrips(): int
+    {
+        return $this->orm->transactionalWithRetry(static function (Connection $db): int {
+            $lastId = $db->fetchOne('SELECT MAX(id) FROM trajet');
+            if ($lastId === null || $lastId === false) {
+                return 0;
+            }
+
+            // Fige le périmètre et bloque les réservations concurrentes avant la suppression.
+            $db->executeQuery('SELECT id FROM trajet WHERE id <= ? ORDER BY id FOR UPDATE', [$lastId])->free();
+            $db->executeStatement('DELETE FROM reservation WHERE trajet_id <= ?', [$lastId]);
+
+            return $db->executeStatement('DELETE FROM trajet WHERE id <= ?', [$lastId]);
+        });
+    }
+
     public function crew(int $id): ?array
     {
         $trip = $this->connection->fetchAssociative(

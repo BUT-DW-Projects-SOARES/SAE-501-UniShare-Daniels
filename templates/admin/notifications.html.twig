@@ -5,17 +5,15 @@
 
 {% block admin_body %}
     {{ section('Notifications', 'Consultez les messages envoyés et gérez leur historique.') }}
-    <details class="admin-card">
-        <summary>Nettoyer l’historique</summary>
-        <p>
-            Supprimer définitivement toutes les notifications de tous les comptes, y compris les notifications non lues
-            ?
-        </p>
-        <form action="{{ path('unishare_admin_notifications_clean') }}" method="post">
-            <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_notifications_clean') }}">
-            <button class="outline" type="submit">Supprimer toutes les notifications</button>
-        </form>
-    </details>
+    {%
+        include 'admin/_confirm_bulk_delete.html.twig' with {
+            title: 'Supprimer toutes les notifications',
+            message: 'Toutes les notifications de tous les comptes, y compris les notifications non lues, seront supprimées définitivement.',
+            route: 'unishare_admin_notifications_clean',
+            intent: 'admin_notifications_clean',
+            button: 'Confirmer la suppression de toutes les notifications'
+        } only
+    %}
     <form class="admin-filters" action="{{ path('unishare_admin_notifications') }}" method="get">
         <label
             >Type

@@ -207,7 +207,14 @@ final class AdminActionsTest extends TestCase
             ]),
         );
         $page = $browser->request('GET', '/admin/notifications');
-        $browser->submit($page->selectButton('Supprimer toutes les notifications')->form());
+        $form = $page->selectButton('Confirmer la suppression de toutes les notifications')->form();
+        $browser->submit($form, ['confirmation' => 'NON']);
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        self::assertGreaterThan(0, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM notification'));
+
+        $page = $browser->followRedirect();
+        $form = $page->selectButton('Confirmer la suppression de toutes les notifications')->form();
+        $browser->submit($form, ['confirmation' => 'SUPPRIMER']);
         self::assertSame(303, $browser->getResponse()->getStatusCode());
         self::assertSame(
             [],

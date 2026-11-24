@@ -17,6 +17,15 @@
             <button class="outline" type="submit">Masquer les anciens trajets pour tous</button>
         </form>
     </details>
+    {%
+        include 'admin/_confirm_bulk_delete.html.twig' with {
+            title: 'Supprimer tous les trajets',
+            message: 'Tous les trajets passés et à venir ainsi que leurs réservations seront supprimés définitivement, pour tous les comptes. Les statistiques de covoiturage seront remises à zéro.',
+            route: 'unishare_admin_trips_delete_all',
+            intent: 'admin_trips_delete_all',
+            button: 'Confirmer la suppression de tous les trajets'
+        } only
+    %}
     <form class="admin-filters" action="{{ path('unishare_admin_trips') }}" method="get">
         <label>Date <input type="date" name="date" value="{{ date }}"></label>
         <label

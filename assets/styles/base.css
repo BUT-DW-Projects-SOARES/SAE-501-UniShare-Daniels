@@ -228,18 +228,40 @@ summary {
 details + details {
     border-top: 1px solid var(--line);
 }
+summary.has-disclosure-marker {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    list-style: none;
+}
+summary.has-disclosure-marker::-webkit-details-marker {
+    display: none;
+}
+details[open]:not(.is-disclosure-closing) > summary > .disclosure-marker {
+    transform: rotate(90deg);
+}
+:is(#date-options, .calendar-period)[open] > summary > .interface-icon {
+    transform: rotate(180deg);
+}
 @media (prefers-reduced-motion: no-preference) {
+    .disclosure-marker,
+    :is(#date-options, .calendar-period) > summary > .interface-icon {
+        transition: transform 220ms ease-in-out;
+    }
     @supports selector(::details-content) {
-        details::details-content {
+        :is(#date-options, .calendar-period, .site-search, .footer-share)::details-content {
             opacity: 0;
             transition:
-                opacity 160ms ease,
-                content-visibility 160ms allow-discrete;
+                opacity 220ms ease,
+                content-visibility 220ms allow-discrete;
         }
-        details[open]::details-content {
+        :is(#date-options, .calendar-period, .site-search, .footer-share)[open]::details-content {
             opacity: 1;
         }
     }
+}
+details.is-disclosure-animating {
+    overflow: clip;
 }
 
 input[type='search'],

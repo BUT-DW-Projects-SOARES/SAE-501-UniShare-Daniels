@@ -202,10 +202,9 @@
     background: var(--pale);
     color: var(--blue);
 }
-.calendar-ride-details summary {
-    padding: 8px 4px;
+:is(.calendar-ride-details, .ride-join-comment) > summary {
+    padding-block: 8px;
     color: var(--blue);
-    cursor: pointer;
 }
 #dialog select,
 .ride-edit select {
