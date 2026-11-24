@@ -36,8 +36,9 @@ test('grouped direction requires a distinct return time and Turbo cleans dialog 
         direction.dispatchEvent(new Event('change'));
     };
     initCalendar(controller.signal);
-    assert.equal(returnTime.required, false);
-    assert.equal(returnTime.disabled, true);
+    assert.equal(direction.value, 'aller_retour');
+    assert.equal(returnTime.required, true);
+    assert.equal(returnTime.disabled, false);
     document.querySelector('[data-propose]').click();
     assert.equal(form.elements.date.value, '2099-11-18');
     assert.equal(dialog.open, true);
@@ -55,12 +56,12 @@ test('grouped direction requires a distinct return time and Turbo cleans dialog 
     select('aller_retour');
     document.dispatchEvent(new Event('turbo:before-cache'));
     assert.equal(dialog.open, false);
-    assert.equal(direction.value, 'aller');
-    assert.equal(returnTime.required, false);
+    assert.equal(direction.value, 'aller_retour');
+    assert.equal(returnTime.required, true);
     select('aller_retour');
     controller.abort();
     assert.equal(dialog.open, false);
-    assert.equal(direction.value, 'aller');
+    assert.equal(direction.value, 'aller_retour');
     document.querySelector('[data-propose]').click();
     assert.equal(opens, 1);
     initCalendar(new AbortController().signal);

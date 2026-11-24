@@ -333,8 +333,13 @@ final class RideService
         });
     }
 
-    public function changeReservation(int $userId, int $tripId, bool $join): bool
+    public function changeReservation(int $userId, int $tripId, bool $join, string $comment = ''): bool
     {
+        $comment = $join ? trim($comment) : '';
+        if (mb_strlen($comment) > 300 || preg_match('//u', $comment) !== 1) {
+            throw new \DomainException('Le commentaire est limité à 300 caractères.');
+        }
+        $comment = trim(preg_replace('/[\p{Cc}\p{Cf}\s]+/u', ' ', $comment) ?? '');
         $driver = $this->database->fetchOne('SELECT conducteur_id FROM trajet WHERE id = ?', [$tripId]);
         if ($driver === false) {
             throw new \DomainException('Ce trajet est introuvable.');
@@ -351,6 +356,7 @@ final class RideService
             $join,
             $driver,
             $participants,
+            $comment,
         ): bool {
             foreach ($participants as $participant) {
                 if ($participant === $userId) {
@@ -411,6 +417,9 @@ final class RideService
                 $trip['date_locale'],
                 substr($trip['heure_depart'], 0, 5),
             );
+            if ($comment !== '') {
+                $message .= ' Commentaire : ' . $comment;
+            }
             $this->notifications->publish(
                 (int) $trip['conducteur_id'],
                 $join ? 'reservation' : 'reservation_annulee',

@@ -513,7 +513,7 @@ final class ScheduledCalendarSyncTest extends KernelTestCase
         $oldHttp = new MockHttpClient(function () use ($calendar, $scheduled): MockResponse {
             $this->orm->update(
                 'calendrier_ade',
-                ['derniere_tentative_le' => gmdate('Y-m-d H:i:s', time() - 1801)],
+                ['derniere_tentative_le' => gmdate('Y-m-d H:i:s', time() - 86401)],
                 ['id' => $calendar['id']],
             );
             self::assertSame(

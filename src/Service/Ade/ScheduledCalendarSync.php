@@ -10,6 +10,7 @@ use Doctrine\DBAL\Exception\ConnectionLost;
 final class ScheduledCalendarSync
 {
     public const PROJECT_ID_SETTING = 'ade_project_id';
+    public const REFRESH_INTERVAL_SECONDS = 86400;
 
     private const PROJECT_CHECK_SETTING = 'ade_project_checked_at';
 
@@ -46,7 +47,7 @@ final class ScheduledCalendarSync
                 AND c.url_ical_chiffree <> \'\'
                 AND (c.derniere_tentative_le IS NULL OR c.derniere_tentative_le <= ?)
                 ORDER BY c.derniere_tentative_le ASC, c.id ASC LIMIT ' . $limit,
-                [gmdate('Y-m-d H:i:s', time() - 1800)],
+                [gmdate('Y-m-d H:i:s', time() - self::REFRESH_INTERVAL_SECONDS)],
             );
         };
         if ($dryRun) {
@@ -83,6 +84,18 @@ final class ScheduledCalendarSync
             $result['verrouille'] = true;
         }
         return $batch ?? $result;
+    }
+
+    public function syncForUser(int $userId): void
+    {
+        $snapshot = $this->orm->connection()->fetchAssociative(
+            "SELECT * FROM calendrier_ade WHERE utilisateur_id = ? AND url_ical_chiffree <> ''
+             AND (derniere_tentative_le IS NULL OR derniere_tentative_le <= ?)",
+            [$userId, gmdate('Y-m-d H:i:s', time() - self::REFRESH_INTERVAL_SECONDS)],
+        );
+        if ($snapshot) {
+            $this->import->syncExisting($snapshot);
+        }
     }
 
     private function refreshProject(DateTimeImmutable $now): ?bool

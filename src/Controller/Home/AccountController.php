@@ -39,11 +39,12 @@ final class AccountController
     public function index(Request $request): Response
     {
         $id = $this->user()->getId();
+        $profile = $this->profile->information($id);
         $response = $this->view->render($request, 'account/index', [
-            'profile' => $this->profile->information($id),
+            'profile' => $profile,
             'pushPublicKey' => $this->push->publicKey(),
             'passwordMinimum' => $this->profile->minimumPasswordLength(),
-            'calendarUrl' => $this->calendar->link($id),
+            'calendarResource' => $this->calendar->resourceNumber($id, $profile['ade_identifiant']),
             'calendarStatus' =>
                 $this->database->fetchAssociative(
                     'SELECT statut_sync, derniere_reussite_le, derniere_tentative_le FROM calendrier_ade WHERE utilisateur_id = ?',
@@ -73,7 +74,9 @@ final class AccountController
                         $id,
                         trim($request->request->getString('first_name')),
                         trim($request->request->getString('last_name')),
-                        trim($request->request->getString('ade_identifier')),
+                        $request->request->has('ade_identifier')
+                            ? trim($request->request->getString('ade_identifier'))
+                            : null,
                     );
                     $message = 'Votre profil a été enregistré.';
                     break;
@@ -111,7 +114,9 @@ final class AccountController
                     $message = 'Votre planning et son lien ADE ont été supprimés.';
                     break;
                 case 'calendrier':
-                    $count = $this->calendar->sync($id, trim($request->request->getString('calendar_url')));
+                    $count = $request->request->has('calendar_resource')
+                        ? $this->calendar->syncResource($id, trim($request->request->getString('calendar_resource')))
+                        : $this->calendar->sync($id, trim($request->request->getString('calendar_url')));
                     if ($count === 0) {
                         $request
                             ->getSession()

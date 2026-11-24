@@ -80,6 +80,13 @@
         {% elseif ride.can_join %}
             <form action="{{ path('unishare_trip_action', {id: ride.id, action: 'rejoindre'}) }}" method="post">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_rejoindre_' ~ ride.id) }}">
+                <details class="ride-join-comment">
+                    <summary>Ajouter un commentaire au conducteur</summary>
+                    <label>
+                        Commentaire (facultatif)
+                        <textarea name="comment" maxlength="300" rows="2"></textarea>
+                    </label>
+                </details>
                 <button class="primary" type="submit" aria-label="Rejoindre ce covoiturage">Rejoindre</button>
             </form>
         {% else %}

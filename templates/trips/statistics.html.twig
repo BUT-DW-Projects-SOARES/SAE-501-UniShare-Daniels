@@ -1,0 +1,168 @@
+{% extends 'base.html.twig' %}
+{% block title %}Statistiques · UniShare{% endblock %}
+{% block content %}
+    <section class="statistics" aria-labelledby="statistics-title">
+        <div class="intro">
+            <h1 id="statistics-title">Statistiques</h1>
+            <p>Trajets terminés avec au moins un passager, calculés d’après les réservations.</p>
+        </div>
+        {% set monthNames = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'] %}
+        <div class="calendar-date statistics-controls">
+            <div class="calendar-toolbar">
+                <a class="calendar-today" href="{{ path('unishare_statistics', {vue: scope, mois: maxMonth}) }}"
+                    >Ce mois-ci</a
+                >
+                <div class="calendar-week-navigation">
+                    <a
+                        href="{{ path('unishare_statistics', {vue: scope, mois: previousMonth}) }}"
+                        aria-label="Mois précédent"
+                    >
+                        <span class="interface-icon" aria-hidden="true"><span class="us us-angle-left"></span></span>
+                    </a>
+                    <p id="statistics-period-title">
+                        {{ monthNames[monthNumber - 1] }}
+                        {{ year }}
+                    </p>
+                    {% if nextMonth %}
+                        <a
+                            href="{{ path('unishare_statistics', {vue: scope, mois: nextMonth}) }}"
+                            aria-label="Mois suivant"
+                        >
+                            <span class="interface-icon" aria-hidden="true"
+                                ><span class="us us-angle-right"></span
+                            ></span>
+                        </a>
+                    {% else %}
+                        <span class="statistics-next-space" aria-hidden="true"></span>
+                    {% endif %}
+                </div>
+                <details class="calendar-period">
+                    <summary>
+                        Choisir un mois
+                        <span class="interface-icon" aria-hidden="true"><span class="us us-angle-down"></span></span>
+                    </summary>
+                    <div class="calendar-week-menu statistics-period-menu">
+                        {% for monthName in monthNames %}
+                            {% set target = '%s-%02d'|format(year, loop.index) %}
+                            {% if target <= maxMonth %}
+                                <a
+                                    href="{{ path('unishare_statistics', {vue: scope, mois: target}) }}"
+                                    {% if target == month %}
+                                        aria-current="true"
+                                    {% endif %}
+                                >
+                                    {{- monthName }}
+                                    {{ year -}}
+                                </a>
+                            {% endif %}
+                        {% endfor %}
+                        <a href="{{ path('unishare_statistics', {vue: scope, mois: previousYear}) }}"
+                            >Année précédente</a
+                        >
+                        {% if nextYear %}
+                            <a href="{{ path('unishare_statistics', {vue: scope, mois: nextYear}) }}">Année suivante</a>
+                        {% endif %}
+                    </div>
+                </details>
+            </div>
+            <nav class="statistics-tabs" aria-label="Vue des statistiques">
+                {% for view, label in {moi: 'Moi', globale: 'Globale'} %}
+                    <a
+                        href="{{ path('unishare_statistics', {vue: view, mois: month}) }}"
+                        {% if scope == view %}
+                            aria-current="page"
+                        {% endif %}
+                    >
+                        {{- label -}}
+                    </a>
+                {% endfor %}
+            </nav>
+        </div>
+        {% set personal = scope == 'moi' %}
+        {% set countMonth = personal ? stats.personalMonth : stats.generalMonth %}
+        {% set countYear = personal ? stats.personalYear : stats.generalYear %}
+        <div class="statistics-metrics">
+            {% for key, title in {rides: 'Trajets', days: 'Jours covoiturés', averageOccupants: 'Occupants par voiture'} %}
+                <section class="panel statistics-metric">
+                    <h2>{{ title }}</h2>
+                    {% if key == 'averageOccupants' %}
+                        <p>Moyenne, conducteur compris</p>
+                    {% endif %}
+                    <dl>
+                        {% for label, value in { (monthLabel): countMonth[key], (year): countYear[key] } %}
+                            <div>
+                                <dt>{{ label }}</dt>
+                                <dd>
+                                    {{ value is null ? '—' : (key == 'averageOccupants' ? value|number_format(1, ',', ' ') : value) }}
+                                </dd>
+                            </div>
+                        {% endfor %}
+                    </dl>
+                </section>
+            {% endfor %}
+        </div>
+        {% set values = personal ? stats.personalSeries : stats.generalSeries %}
+        {% set peak = max(1, max(values)) %}
+        <div class="statistics-details{{ personal ? ' is-personal' : '' }}">
+            <section class="panel statistics-chart" aria-labelledby="statistics-chart-title">
+                <h2 id="statistics-chart-title">Trajets par mois en {{ year }}</h2>
+                {% if max(values) == 0 %}
+                    <p>Aucun covoiturage terminé sur cette année.</p>
+                {% else %}
+                    <ul class="statistics-bars">
+                        {% for value in values %}
+                            {% set monthName = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.'][loop.index0] %}
+                            {% set target = '%s-%02d'|format(year, loop.index) %}
+                            <li
+                                {% if loop.index == monthNumber %}
+                                    class="is-selected"
+                                {% endif %}
+                            >
+                                {% if target <= maxMonth %}
+                                    <a
+                                        href="{{ path('unishare_statistics', {vue: scope, mois: target}) }}"
+                                        {% if loop.index == monthNumber %}
+                                            aria-current="true"
+                                        {% endif %}
+                                    >
+                                {% else %}
+                                    <div class="statistics-future-month">
+                                {% endif %}
+                                <span class="statistics-bar-value">{{ value }}</span>
+                                <span class="statistics-bar-track" aria-hidden="true">
+                                    <span style="--bar-height: {{ (value * 100 / peak)|round }}%"></span>
+                                </span>
+                                <span>{{ monthName }}</span>
+                                {% if target <= maxMonth %}</a>{% else %}</div>{% endif %}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+            </section>
+            {% if personal %}
+                <section class="panel statistics-history" aria-labelledby="statistics-history-title">
+                    <h2 id="statistics-history-title">Avec qui j’ai covoituré en {{ monthLabel }}</h2>
+                    {% if stats.history %}
+                        <ul class="info-links">
+                            {% for ride in stats.history %}
+                                <li>
+                                    <strong>
+                                        {{- ride.date_locale|date('d/m/Y') }} ·
+                                        {{ ride.sens == 'aller' ? 'Aller' : 'Retour' }} ·
+                                        {{ ride.heure_depart|slice(0,5) -}}
+                                    </strong>
+                                    <p>
+                                        {{ ride.occupants }} personnes ·
+                                        {{ ride.companions ? ride.companions|join(', ') : 'Noms indisponibles' }}
+                                    </p>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    {% else %}
+                        <p>Aucun covoiturage dans votre historique pour ce mois.</p>
+                    {% endif %}
+                </section>
+            {% endif %}
+        </div>
+    </section>
+{% endblock %}

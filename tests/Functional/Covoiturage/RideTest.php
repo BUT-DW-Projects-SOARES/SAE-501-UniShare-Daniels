@@ -464,6 +464,56 @@ final class RideTest extends TestCase
         $this->rides->edit($trip, $destination, 'retour', '18:00', 3, $passenger);
     }
 
+    public function testStatisticsCountFinishedRidesAndOnlyExposePersonalCompanions(): void
+    {
+        $driver = $this->teacher();
+        $passenger = $this->teacher();
+        $stranger = $this->teacher();
+        $other = $this->teacher();
+        $this->database->update('utilisateur', ['nom' => 'CompagnonVisible'], ['id' => $driver]);
+        $this->database->update('utilisateur', ['nom' => 'CompagnonPrive'], ['id' => $stranger]);
+
+        $mine = $this->rides->propose($driver, $this->date, 'aller', '07:15', 2);
+        $external = $this->rides->propose($stranger, $this->date, 'retour', '18:00', 2);
+        $solo = $this->rides->propose($stranger, $this->date, 'aller', '08:00', 1);
+        $this->rides->changeReservation($passenger, $mine, true, 'Rendez-vous à l’entrée.');
+        $this->rides->changeReservation($other, $external, true);
+        self::assertStringContainsString(
+            'Rendez-vous à l’entrée.',
+            (string) $this->database->fetchOne(
+                "SELECT contenu FROM notification WHERE utilisateur_id = ? AND type = 'reservation'",
+                [$driver],
+            ),
+        );
+
+        $this->database->update('trajet', ['date_locale' => '2020-05-12'], ['id' => $mine]);
+        $this->database->update('trajet', ['date_locale' => '2020-04-01'], ['id' => $external]);
+        $this->database->update('trajet', ['date_locale' => '2020-05-12'], ['id' => $solo]);
+
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->request('GET', '/statistiques?mois=2020-05');
+        self::assertSame(302, $browser->getResponse()->getStatusCode());
+        $browser->loginUser($this->securityUser($passenger));
+        $page = $browser->request('GET', '/statistiques?mois=2020-05');
+        self::assertSame(200, $browser->getResponse()->getStatusCode());
+        self::assertSame('Moi', $page->filter('.statistics-tabs a[aria-current]')->text());
+        self::assertCount(12, $page->filter('.statistics-bars li'));
+        self::assertSame('1', $page->filter('.statistics-bars .is-selected .statistics-bar-value')->text());
+        self::assertCount(1, $page->filter('.statistics-history li'));
+        self::assertStringContainsString('CompagnonVisible', $page->text());
+        self::assertStringNotContainsString('CompagnonPrive', $page->text());
+        self::assertStringContainsString('no-store', (string) $browser->getResponse()->headers->get('Cache-Control'));
+        $global = $browser->request('GET', '/statistiques?mois=2020-05&vue=globale');
+        self::assertSame('Globale', $global->filter('.statistics-tabs a[aria-current]')->text());
+        self::assertSame(
+            ['1', '2'],
+            $global->filter('.statistics-metric')->first()->filter('dd')->each(static fn($cell) => $cell->text()),
+        );
+        self::assertCount(0, $global->filter('.statistics-history'));
+        self::assertStringNotContainsString('CompagnonVisible', $global->text());
+    }
+
     public function testOneTripPerDirectionAndIndependentReturn(): void
     {
         $firstDriver = $this->teacher();

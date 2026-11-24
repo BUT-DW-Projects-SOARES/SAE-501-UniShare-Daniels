@@ -297,7 +297,12 @@ final class RideController
             $changed =
                 $action === 'annuler'
                     ? $this->rides->cancel($userId, $id)
-                    : $this->rides->changeReservation($userId, $id, $action === 'rejoindre');
+                    : $this->rides->changeReservation(
+                        $userId,
+                        $id,
+                        $action === 'rejoindre',
+                        $request->request->getString('comment'),
+                    );
             $request
                 ->getSession()
                 ->getFlashBag()

@@ -12,10 +12,10 @@
     background: var(--app-accent, #22398e);
     color: white;
 }
-.calendar-toolbar > #today {
+.calendar-toolbar > :is(#today, .calendar-today) {
     justify-self: start;
 }
-.calendar-toolbar :is(#today, .calendar-week-navigation a) {
+.calendar-toolbar :is(:is(#today, .calendar-today), .calendar-week-navigation a) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -23,14 +23,14 @@
     text-decoration: none;
     font-weight: 700;
 }
-.calendar-toolbar :is(#today, .calendar-week-navigation a),
+.calendar-toolbar :is(:is(#today, .calendar-today), .calendar-week-navigation a),
 .calendar-toolbar summary {
     min-height: 44px;
     border: 1px solid currentColor;
     background: transparent;
     color: inherit;
 }
-.calendar-toolbar :is(#today, .calendar-week-navigation a):hover,
+.calendar-toolbar :is(:is(#today, .calendar-today), .calendar-week-navigation a):hover,
 .calendar-toolbar summary:hover {
     background: rgb(255 255 255 / 14%);
 }
@@ -50,7 +50,7 @@
     padding: 0;
     border-color: transparent;
 }
-#week-range {
+:is(#week-range, #statistics-period-title) {
     margin: 0;
     text-align: center;
     font-size: var(--text-size);
@@ -59,11 +59,11 @@
 #week-range time {
     white-space: nowrap;
 }
-#date-options {
+:is(#date-options, .calendar-period) {
     position: relative;
     justify-self: end;
 }
-#date-options summary {
+:is(#date-options, .calendar-period) summary {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -73,7 +73,7 @@
     font-weight: 700;
     cursor: pointer;
 }
-#date-options summary::-webkit-details-marker {
+:is(#date-options, .calendar-period) summary::-webkit-details-marker {
     display: none;
 }
 .calendar-week-menu {
@@ -120,7 +120,7 @@
         grid-column: 1 / -1;
         grid-row: 2;
     }
-    #date-options {
+    :is(#date-options, .calendar-period) {
         grid-column: 2;
         grid-row: 1;
     }

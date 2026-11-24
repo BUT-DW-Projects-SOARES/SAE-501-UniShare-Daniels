@@ -3,9 +3,14 @@
 namespace App\Tests\Functional\Security;
 
 use App\Kernel;
+use App\Service\Ade\CalendarImport;
+use App\Service\Ade\ScheduledCalendarSync;
+use App\Service\Persistence\OrmStore;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 
 final class LoginTest extends WebTestCase
 {
@@ -47,6 +52,40 @@ final class LoginTest extends WebTestCase
 
         $this->browser->request('GET', '/admin');
         self::assertResponseStatusCodeSame(403);
+    }
+
+    public function testLoginRefreshesAnExistingStaleCalendarAfterTheResponse(): void
+    {
+        $email = $this->createUser('ROLE_ENSEIGNANT');
+        $id = (int) $this->database->fetchOne('SELECT id FROM utilisateur WHERE email = ?', [$email]);
+        $this->browser->disableReboot();
+        $services = self::getContainer();
+        $orm = $services->get(OrmStore::class);
+        $calls = 0;
+        $http = new MockHttpClient(static function () use (&$calls): MockResponse {
+            ++$calls;
+            return new MockResponse("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Fixture//FR\r\nEND:VCALENDAR\r\n");
+        });
+        $import = new CalendarImport($orm, 'fixture-key', $http);
+        self::assertSame(0, $import->sync($id, 'https://adecons.unistra.fr/export?resources=8143&projectId=7'));
+        self::assertSame('8143', $import->resourceNumber($id, null));
+        self::assertStringContainsString('resources=8143', $import->link($id));
+        $this->database->update(
+            'calendrier_ade',
+            ['derniere_tentative_le' => '2020-01-01 00:00:00'],
+            ['utilisateur_id' => $id],
+        );
+        $services->set(ScheduledCalendarSync::class, new ScheduledCalendarSync($orm, $import));
+
+        $this->signIn($email);
+        self::assertResponseRedirects('/calendrier');
+        self::assertSame(2, $calls);
+        self::assertNotSame(
+            '2020-01-01 00:00:00',
+            $this->database->fetchOne('SELECT derniere_tentative_le FROM calendrier_ade WHERE utilisateur_id = ?', [
+                $id,
+            ]),
+        );
     }
 
     public function testAdminCanAccessAdminAndLogout(): void
