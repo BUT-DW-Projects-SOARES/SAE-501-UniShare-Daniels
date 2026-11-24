@@ -2,6 +2,7 @@
 
 namespace App\Command;
 
+use App\Service\Covoiturage\DemoFixtures;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
@@ -12,11 +13,9 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /** Marque les exemples pour permettre leur retrait sans toucher aux données réelles. */
-#[AsCommand(name: 'app:seed-demo', description: 'Gérer les trajets et créneaux de présentation')]
+#[AsCommand(name: 'app:seed-demo', description: 'Gérer les exemples de présentation')]
 final class SeedDemoCommand extends Command
 {
-    private const FIXTURE_KEY = 'demo_trajets';
-
     private const TEACHER_EMAILS = ['florian.seitz@sae501.fr', 'daniels.soares@sae501.fr'];
 
     public function __construct(
@@ -34,18 +33,8 @@ final class SeedDemoCommand extends Command
 
     protected function configure(): void
     {
-        $this->addOption(
-            'reset',
-            null,
-            InputOption::VALUE_NONE,
-            'Recréer les trajets de présentation et leurs réservations',
-        );
-        $this->addOption(
-            'clear',
-            null,
-            InputOption::VALUE_NONE,
-            'Supprimer uniquement les trajets et créneaux de présentation',
-        );
+        $this->addOption('reset', null, InputOption::VALUE_NONE, 'Recréer les exemples de présentation');
+        $this->addOption('clear', null, InputOption::VALUE_NONE, 'Supprimer les données de présentation');
         $this->addOption(
             'toggle-accounts',
             null,
@@ -69,16 +58,21 @@ final class SeedDemoCommand extends Command
                 if ($toggleAccounts) {
                     self::setTeacherAccountsActive($db, false);
                 }
-                $recorded = $db->fetchOne('SELECT valeur FROM parametre WHERE cle = ? FOR UPDATE', [self::FIXTURE_KEY]);
-                foreach ($recorded === false ? [] : json_decode($recorded, true, flags: JSON_THROW_ON_ERROR) as $id) {
-                    $db->delete('reservation', ['trajet_id' => $id]);
-                    $db->delete('trajet', ['id' => $id]);
-                }
+                $recorded = $db->fetchOne('SELECT valeur FROM parametre WHERE cle = ? FOR UPDATE', [
+                    DemoFixtures::TRIPS_KEY,
+                ]);
+                self::removeRides(
+                    $db,
+                    $recorded === false ? [] : json_decode($recorded, true, flags: JSON_THROW_ON_ERROR),
+                );
                 $db->executeStatement("DELETE FROM creneau_cours WHERE uid_ical LIKE 'unishare-demo-%'");
                 $db->executeStatement(
-                    "DELETE FROM calendrier_ade WHERE url_ical_chiffree = '' AND NOT EXISTS (SELECT 1 FROM creneau_cours c WHERE c.calendrier_id = calendrier_ade.id)",
+                    "DELETE a FROM calendrier_ade a JOIN utilisateur u ON u.id = a.utilisateur_id
+                     WHERE u.email IN (?, ?, ?) AND a.url_ical_chiffree = ''
+                     AND NOT EXISTS (SELECT 1 FROM creneau_cours c WHERE c.calendrier_id = a.id)",
+                    [...self::TEACHER_EMAILS, 'admin@sae501.fr'],
                 );
-                $db->delete('parametre', ['cle' => self::FIXTURE_KEY]);
+                $db->delete('parametre', ['cle' => DemoFixtures::TRIPS_KEY]);
             });
             $output->writeln('Les exemples ont été supprimés.');
 
@@ -125,12 +119,14 @@ final class SeedDemoCommand extends Command
             }
             $db->executeStatement(
                 "INSERT INTO parametre (cle, valeur) VALUES (?, '[]') ON DUPLICATE KEY UPDATE cle = cle",
-                [self::FIXTURE_KEY],
+                [DemoFixtures::TRIPS_KEY],
             );
-            $recorded = $db->fetchOne('SELECT valeur FROM parametre WHERE cle = ? FOR UPDATE', [self::FIXTURE_KEY]);
+            $recorded = $db->fetchOne('SELECT valeur FROM parametre WHERE cle = ? FOR UPDATE', [
+                DemoFixtures::TRIPS_KEY,
+            ]);
             $ids = json_decode($recorded, true, flags: JSON_THROW_ON_ERROR);
             if ($ids && !$reset) {
-                foreach ($ids as $index => $id) {
+                foreach (array_slice($ids, 0, 4) as $index => $id) {
                     $occupied = (int) $db->fetchOne(
                         "SELECT COUNT(*) FROM reservation WHERE trajet_id = ? AND statut = 'active'",
                         [$id],
@@ -140,10 +136,7 @@ final class SeedDemoCommand extends Command
                 return;
             }
 
-            foreach ($ids as $id) {
-                $db->delete('reservation', ['trajet_id' => $id]);
-                $db->delete('trajet', ['id' => $id]);
-            }
+            self::removeRides($db, $ids);
 
             foreach (
                 [(int) $driver => [8, 16], (int) $passenger => [9, 17], (int) $admin => [8, 17]]
@@ -189,42 +182,148 @@ final class SeedDemoCommand extends Command
                 }
             }
 
-            $ids = [];
-            foreach (
-                [
-                    [0, 'retour', '19:30:00', 3],
-                    [1, 'aller', '07:30:00', 2],
-                    [1, 'retour', '17:15:00', 4],
-                    [3, 'aller', '08:30:00', 1],
-                ]
-                as [$days, $direction, $time, $capacity]
-            ) {
-                $db->insert('trajet', [
-                    'conducteur_id' => $driver,
-                    'date_locale' => $today->modify('+' . $days . ' days')->format('Y-m-d'),
-                    'sens' => $direction,
-                    'heure_depart' => $time,
-                    'capacite' => $capacity,
-                    'statut' => 'ouvert',
-                ]);
-                $ids[] = (int) $db->lastInsertId();
-            }
-            $db->insert('reservation', [
-                'trajet_id' => $ids[0],
-                'passager_id' => $passenger,
-                'statut' => 'active',
-                'reserve_le' => gmdate('Y-m-d H:i:s'),
-            ]);
+            $ids = self::seedRides($db, $today, (int) $driver, (int) $passenger, (int) $admin);
+            self::seedNotifications($db, $today, (int) $driver, (int) $passenger, (int) $admin);
             $db->update(
                 'parametre',
                 ['valeur' => json_encode($ids, JSON_THROW_ON_ERROR)],
-                ['cle' => self::FIXTURE_KEY],
+                ['cle' => DemoFixtures::TRIPS_KEY],
             );
         });
 
         $output->writeln('Les trajets de présentation sont prêts.');
 
         return Command::SUCCESS;
+    }
+
+    private static function removeRides(Connection $database, array $ids): void
+    {
+        foreach ($ids as $id) {
+            $database->delete('reservation', ['trajet_id' => $id]);
+            $database->delete('trajet', ['id' => $id]);
+        }
+        DemoFixtures::removeNotifications($database);
+    }
+
+    private static function seedRides(
+        Connection $database,
+        DateTimeImmutable $today,
+        int $florian,
+        int $daniels,
+        int $admin,
+    ): array {
+        $tomorrow = $today->modify('+1 day');
+        $dayAfter = $today->modify('+2 days');
+        $endOfWeek = $today->modify('+4 days');
+        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $firstGroup = bin2hex(random_bytes(16));
+        $secondGroup = bin2hex(random_bytes(16));
+        $examples = [
+            [$today, $florian, 'retour', '19:30', 3, [$daniels]],
+            [$tomorrow, $florian, 'aller', '07:30', 2, [$admin], $firstGroup],
+            [$tomorrow, $florian, 'retour', '17:15', 4, [$daniels], $firstGroup],
+            [$today->modify('+3 days'), $florian, 'aller', '08:30', 1, []],
+            [$dayAfter, $daniels, 'aller', '08:10', 3, [$admin], $secondGroup],
+            [$dayAfter, $daniels, 'retour', '17:45', 2, [$admin], $secondGroup],
+            [$endOfWeek, $admin, 'retour', '16:45', 3, [$florian]],
+            [$endOfWeek, $admin, 'aller', '08:30', 3, [$daniels], null, 'annule'],
+            [$today->modify('-2 days'), $admin, 'aller', '07:45', 3, [$florian, $daniels]],
+            [$today->modify('-2 days'), $admin, 'retour', '17:10', 3, [$florian]],
+            [$today->modify('-7 days'), $daniels, 'aller', '08:00', 2, [$admin]],
+        ];
+        for ($month = 1; $month <= 3; ++$month) {
+            $date = $today->modify('first day of -' . $month . ' months')->modify('+10 days');
+            $examples[] = [$date, $florian, 'aller', '08:00', 3, [$daniels]];
+            $examples[] = [$date, $daniels, 'retour', '17:30', 3, [$florian, $admin]];
+        }
+
+        $ids = [];
+        foreach ($examples as $example) {
+            [$date, $driver, $direction, $time, $capacity, $passengers] = $example;
+            $status = $example[7] ?? 'ouvert';
+            $database->insert('trajet', [
+                'conducteur_id' => $driver,
+                'date_locale' => $date->format('Y-m-d'),
+                'sens' => $direction,
+                'heure_depart' => $time . ':00',
+                'capacite' => $capacity,
+                'statut' => $status,
+                'groupe_aller_retour' => $example[6] ?? null,
+            ]);
+            $id = (int) $database->lastInsertId();
+            $ids[] = $id;
+            foreach ($passengers as $passenger) {
+                $reservedAt = $date->modify('-1 day')->setTime(8, 0)->setTimezone(new DateTimeZone('UTC'));
+                $database->insert('reservation', [
+                    'trajet_id' => $id,
+                    'passager_id' => $passenger,
+                    'statut' => $status === 'annule' ? 'annulee' : 'active',
+                    'reserve_le' => min($reservedAt, $now->modify('-1 hour'))->format('Y-m-d H:i:s'),
+                    'annule_le' => $status === 'annule' ? $now->format('Y-m-d H:i:s') : null,
+                ]);
+            }
+        }
+
+        return $ids;
+    }
+
+    private static function seedNotifications(
+        Connection $database,
+        DateTimeImmutable $today,
+        int $florian,
+        int $daniels,
+        int $admin,
+    ): void {
+        $tomorrow = $today->modify('+1 day')->format('d/m/Y');
+        $dayAfter = $today->modify('+2 days')->format('d/m/Y');
+        $endOfWeek = $today->modify('+4 days')->format('d/m/Y');
+        $examples = [
+            [
+                $florian,
+                $admin,
+                'reservation',
+                'Une place a été réservée sur votre aller du ' .
+                $tomorrow .
+                ' à 07:30. Commentaire : rendez-vous à l’entrée du parking.',
+            ],
+            [
+                $florian,
+                $admin,
+                'trajet_modifie',
+                'Le retour du ' . $endOfWeek . ' part maintenant à 16:45 au lieu de 16:30.',
+            ],
+            [
+                $daniels,
+                $florian,
+                'reservation',
+                'Votre place est réservée pour le retour du ' . $tomorrow . ' à 17:15.',
+            ],
+            [$daniels, $admin, 'trajet_annule', 'Le trajet aller du ' . $endOfWeek . ' à 08:30 a été annulé.'],
+            [
+                $admin,
+                $daniels,
+                'trajet_modifie',
+                'Le retour du ' . $dayAfter . ' part maintenant à 17:45 au lieu de 17:30.',
+            ],
+            [
+                $admin,
+                $daniels,
+                'reservation_annulee',
+                'Une réservation a été annulée sur votre trajet du ' . $endOfWeek . '.',
+            ],
+        ];
+        foreach ($examples as $index => [$recipient, $actor, $type, $message]) {
+            $created = gmdate('Y-m-d H:i:s', time() - 60 * ($index + 1));
+            $database->insert('notification', [
+                'utilisateur_id' => $recipient,
+                'acteur_id' => $actor,
+                'type' => $type,
+                'contenu' => 'Exemple · ' . $message,
+                'cree_le' => $created,
+                'lue_le' => $index % 2 === 0 ? null : $created,
+            ]);
+            DemoFixtures::markNotification($database, (int) $database->lastInsertId());
+        }
     }
 
     private static function setTeacherAccountsActive(Connection $db, bool $active): void

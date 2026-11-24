@@ -5,6 +5,8 @@ namespace App\Tests\Functional\Command;
 use App\Command\SeedDemoCommand;
 use App\Command\SeedUsersCommand;
 use App\Kernel;
+use App\Service\Covoiturage\RideService;
+use App\Service\Covoiturage\RideStatistics;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -42,7 +44,10 @@ final class SeedDemoCommandTest extends TestCase
             $ids = json_decode($db->fetchOne("SELECT valeur FROM parametre WHERE cle = 'demo_trajets'"), true);
             self::assertSame(
                 [3, 2, 4, 1],
-                array_map(fn($id) => (int) $db->fetchOne('SELECT capacite FROM trajet WHERE id = ?', [$id]), $ids),
+                array_map(
+                    fn($id) => (int) $db->fetchOne('SELECT capacite FROM trajet WHERE id = ?', [$id]),
+                    array_slice($ids, 0, 4),
+                ),
             );
             $db->update('trajet', ['capacite' => 3], ['id' => $ids[3]]);
             foreach ([1, 2] as $index) {
@@ -187,7 +192,39 @@ final class SeedDemoCommandTest extends TestCase
                 ),
             );
 
+            $services = $kernel->getContainer()->get('test.service_container');
+            $rides = $services->get(RideService::class);
+            $daniels = (int) $db->fetchOne('SELECT id FROM utilisateur WHERE email = ?', ['daniels.soares@sae501.fr']);
+            $ids = json_decode($db->fetchOne("SELECT valeur FROM parametre WHERE cle = 'demo_trajets'"), true);
+            self::assertCount(17, $ids);
+            $date = $db->fetchOne('SELECT date_locale FROM trajet WHERE id = ?', [$ids[1]]);
+            self::assertTrue($rides->changeReservation($daniels, $ids[1], true, 'Test de la réservation'));
+            self::assertTrue($rides->edit($ids[1], $date, 'aller', '07:55', 2, (int) $teacherId));
+            $marked = $db->fetchFirstColumn("SELECT valeur FROM parametre WHERE LEFT(cle, 18) = 'demo_notification_'");
+            self::assertGreaterThanOrEqual(10, count($marked));
+            $db->insert('notification', [
+                'utilisateur_id' => $daniels,
+                'type' => 'reservation',
+                'contenu' => 'Notification réelle, hors démonstration',
+                'cree_le' => gmdate('Y-m-d H:i:s'),
+            ]);
+            $realNotification = (int) $db->lastInsertId();
+            $dates = $rides->now();
+            $currentReport = $services
+                ->get(RideStatistics::class)
+                ->report($dates->modify('first day of last month'), $dates, $daniels, true);
+            self::assertGreaterThanOrEqual(2, $currentReport['personalMonth']['rides']);
+            self::assertNotEmpty($currentReport['history']);
+
             self::assertSame(Command::SUCCESS, $toggle->execute(['--toggle-accounts' => true, '--clear' => true]));
+            foreach ($marked as $id) {
+                self::assertFalse($db->fetchOne('SELECT id FROM notification WHERE id = ?', [$id]));
+            }
+            self::assertNotFalse($db->fetchOne('SELECT id FROM notification WHERE id = ?', [$realNotification]));
+            foreach ($ids as $id) {
+                self::assertFalse($db->fetchOne('SELECT id FROM trajet WHERE id = ?', [$id]));
+                self::assertFalse($db->fetchOne('SELECT id FROM reservation WHERE trajet_id = ?', [$id]));
+            }
             $getStatuses = static fn(): array => $db->fetchAllKeyValue(
                 "SELECT email, suspendu_le FROM utilisateur WHERE email IN ('admin@sae501.fr', 'florian.seitz@sae501.fr', 'daniels.soares@sae501.fr') ORDER BY email",
             );

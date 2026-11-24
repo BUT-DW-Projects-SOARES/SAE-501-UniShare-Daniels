@@ -265,7 +265,7 @@ final class AdminUserService
             }
             $recipients = array_values(array_diff(array_unique($recipients), [$userId]));
             foreach ($recipients as $recipient) {
-                $this->notifications->publish($recipient, $type, $message, sendEmail: true);
+                $this->notifications->publish($recipient, $type, $message, sendEmail: true, rideId: (int) $trip['id']);
             }
         }
     }

@@ -426,6 +426,7 @@ final class RideService
                 $message,
                 $userId,
                 sendEmail: true,
+                rideId: $tripId,
             );
             $this->notifications->publish(
                 $userId,
@@ -434,6 +435,7 @@ final class RideService
                 $userId,
                 sendEmail: true,
                 sitePrefix: $join ? 'Votre place est réservée. ' : 'Votre réservation a été annulée. ',
+                rideId: $tripId,
             );
 
             return true;
@@ -582,7 +584,14 @@ final class RideService
                 $capacity,
             );
             foreach ($recipients as $userId) {
-                $this->notifications->publish($userId, 'trajet_modifie', $message, $driverId, sendEmail: true);
+                $this->notifications->publish(
+                    $userId,
+                    'trajet_modifie',
+                    $message,
+                    $driverId,
+                    sendEmail: true,
+                    rideId: $id,
+                );
             }
             return true;
         });
@@ -634,7 +643,14 @@ final class RideService
                 substr($trip['heure_depart'], 0, 5),
             );
             foreach ($recipients as $recipient) {
-                $this->notifications->publish($recipient, 'trajet_annule', $message, $userId, sendEmail: true);
+                $this->notifications->publish(
+                    $recipient,
+                    'trajet_annule',
+                    $message,
+                    $userId,
+                    sendEmail: true,
+                    rideId: $tripId,
+                );
             }
 
             return true;

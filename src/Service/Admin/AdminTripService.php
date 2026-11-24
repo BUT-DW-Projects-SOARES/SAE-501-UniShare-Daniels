@@ -133,7 +133,7 @@ final class AdminTripService
                     substr($trip['heure_depart'], 0, 5),
                 );
                 foreach ($recipients as $recipient) {
-                    $this->notifications->publish($recipient, 'trajet_annule', $message, sendEmail: true);
+                    $this->notifications->publish($recipient, 'trajet_annule', $message, sendEmail: true, rideId: $id);
                 }
 
                 return true;
