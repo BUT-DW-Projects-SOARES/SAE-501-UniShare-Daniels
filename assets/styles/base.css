@@ -106,8 +106,23 @@ button,
     }
 }
 .wrap {
-    width: min(calc(100% - 32px), 1040px);
+    width: calc(100% - 32px);
     margin-inline: auto;
+}
+@media (min-width: 992px) {
+    .wrap {
+        max-width: 940px;
+    }
+}
+@media (min-width: 1200px) {
+    .wrap {
+        max-width: 1140px;
+    }
+}
+@media (min-width: 1400px) {
+    .wrap {
+        max-width: 1340px;
+    }
 }
 .skip {
     position: absolute;
