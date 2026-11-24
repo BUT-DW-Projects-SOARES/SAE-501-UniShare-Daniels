@@ -159,6 +159,38 @@ final class AdminController
         ]);
     }
 
+    #[Route('/trajets/nettoyer', name: 'unishare_admin_trips_clean', methods: ['POST'])]
+    public function cleanTripHistory(Request $request): Response
+    {
+        $this->checkToken($request, 'admin_trips_clean');
+        $this->data->cleanTripHistory();
+        $this->flash($request, 'success', 'Les anciens trajets ont été masqués pour tous les comptes.');
+
+        return $this->redirect('unishare_admin_trips');
+    }
+
+    #[Route('/trajets/tout-supprimer', name: 'unishare_admin_trips_delete_all', methods: ['POST'])]
+    public function deleteAllTrips(Request $request): Response
+    {
+        if (!$this->confirmedDeletion($request, 'admin_trips_delete_all')) {
+            return $this->redirect('unishare_admin_trips');
+        }
+
+        try {
+            $count = $this->data->deleteAllTrips();
+            $message = match ($count) {
+                0 => 'Aucun trajet à supprimer.',
+                1 => 'Le trajet et ses réservations ont été supprimés.',
+                default => sprintf('%d trajets et leurs réservations ont été supprimés.', $count),
+            };
+            $this->flash($request, 'success', $message);
+        } catch (RetryableException) {
+            $this->flash($request, 'error', 'Les trajets sont momentanément occupés. Réessayez.');
+        }
+
+        return $this->redirect('unishare_admin_trips');
+    }
+
     #[Route('/trajets/{id}', name: 'unishare_admin_trip', requirements: ['id' => '[1-9][0-9]{0,9}'], methods: ['GET'])]
     public function crew(Request $request, int $id): Response
     {
@@ -244,7 +276,9 @@ final class AdminController
     #[Route('/notifications/nettoyer', name: 'unishare_admin_notifications_clean', methods: ['POST'])]
     public function cleanNotifications(Request $request): Response
     {
-        $this->checkToken($request, 'admin_notifications_clean');
+        if (!$this->confirmedDeletion($request, 'admin_notifications_clean')) {
+            return $this->redirect('unishare_admin_notifications');
+        }
         $count = $this->data->cleanNotifications();
         $this->flash($request, 'success', sprintf('%d notifications supprimées.', $count));
 
@@ -432,6 +466,18 @@ final class AdminController
         if (!$this->csrf->isTokenValid(new CsrfToken($id, $request->request->getString('_csrf_token')))) {
             throw new AccessDeniedHttpException('Le jeton de sécurité est invalide.');
         }
+    }
+
+    private function confirmedDeletion(Request $request, string $intent): bool
+    {
+        $this->checkToken($request, $intent);
+        if (trim($request->request->getString('confirmation')) === 'SUPPRIMER') {
+            return true;
+        }
+
+        $this->flash($request, 'error', 'Saisissez SUPPRIMER pour confirmer la suppression.');
+
+        return false;
     }
 
     private function page(Request $request): int

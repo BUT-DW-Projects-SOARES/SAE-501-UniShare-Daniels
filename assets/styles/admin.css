@@ -39,9 +39,6 @@
     font-weight: 700;
     color: var(--blue);
 }
-.admin-nav .admin-back {
-    text-decoration: underline;
-}
 .admin-overview {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: stretch;

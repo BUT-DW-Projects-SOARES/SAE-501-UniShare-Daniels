@@ -3,8 +3,10 @@
 namespace App\Tests\Functional\Admin;
 
 use App\Kernel;
+use App\Security\User;
 use App\Service\Admin\AdminOperationException;
 use App\Service\Admin\AdminTripService;
+use App\Service\Covoiturage\RideHistory;
 use App\Service\Covoiturage\RideService;
 use App\Service\Notification\NotificationService;
 use App\Service\Notification\RideMailQueue;
@@ -13,6 +15,7 @@ use App\Service\Persistence\OrmStore;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\TestCase;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 
 final class AdminTripTest extends TestCase
 {
@@ -20,6 +23,7 @@ final class AdminTripTest extends TestCase
     private Connection $db;
     private AdminTripService $admin;
     private RideService $rides;
+    private RideHistory $history;
     private RideMailQueue $mailQueue;
     private string $date;
     private array $messages = [];
@@ -50,7 +54,8 @@ final class AdminTripTest extends TestCase
         $orm = new OrmStore($container->get('doctrine'));
         $notifications = $services->get(NotificationService::class);
         $this->rides = new RideService($orm, $notifications);
-        $this->admin = new AdminTripService($orm, $notifications, $this->rides);
+        $this->history = new RideHistory($orm);
+        $this->admin = new AdminTripService($orm, $notifications, $this->rides, $this->history);
         $this->mailQueue = new RideMailQueue($orm, $mailer);
         $this->date = (new \DateTimeImmutable('tomorrow', new \DateTimeZone('Europe/Paris')))->format('Y-m-d');
     }
@@ -61,6 +66,78 @@ final class AdminTripTest extends TestCase
             $this->db->rollBack();
         }
         $this->kernel->shutdown();
+    }
+
+    public function testCleaningHistoryPreservesTripsAndReservationsAndKeepsFutureTripsVisible(): void
+    {
+        $driver = $this->teacher();
+        $passenger = $this->teacher();
+        $pair = $this->rides->proposeRoundTrip($driver, $this->date, '08:00', '17:00', 2);
+        $this->rides->changeReservation($passenger, $pair['aller'], true);
+        $cutoff = new \DateTimeImmutable($this->date . ' 08:00:00', new \DateTimeZone('Europe/Paris'));
+
+        $this->history->cleanForUser($driver, $cutoff);
+        $this->history->cleanForUser($driver, $cutoff->modify('-1 hour'));
+        self::assertSame($cutoff->format('Y-m-d H:i:s'), $this->history->personalCutoff($driver));
+        self::assertSame('', $this->history->personalCutoff($passenger));
+
+        $this->history->cleanGlobally($cutoff);
+        $this->history->cleanGlobally($cutoff->modify('-1 hour'));
+        self::assertSame($cutoff->format('Y-m-d H:i:s'), $this->history->personalCutoff($passenger));
+        $visible = array_map('intval', array_column($this->admin->trips($this->date, '', '', 1)['rows'], 'id'));
+        self::assertNotContains($pair['aller'], $visible);
+        self::assertContains($pair['retour'], $visible);
+        self::assertSame(
+            'active',
+            $this->db->fetchOne('SELECT statut FROM reservation WHERE trajet_id = ?', [$pair['aller']]),
+        );
+        self::assertNotNull($this->admin->crew($pair['aller']));
+    }
+
+    public function testBulkDeletionRequiresAdminTokenAndConfirmation(): void
+    {
+        $driver = $this->teacher();
+        $passenger = $this->teacher();
+        $admin = $this->teacher();
+        $this->db->update('utilisateur', ['role' => 'ROLE_ADMIN'], ['id' => $admin]);
+        $pair = $this->rides->proposeRoundTrip($driver, $this->date, '08:00', '17:00', 2);
+        $this->rides->changeReservation($passenger, $pair['aller'], true);
+        $this->admin->cancelTrip($pair['retour']);
+
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $path = '/admin/trajets/tout-supprimer';
+        foreach ([$driver => 'ROLE_ENSEIGNANT', $admin => 'ROLE_ADMIN'] as $id => $role) {
+            $email = $this->db->fetchOne('SELECT email FROM utilisateur WHERE id = ?', [$id]);
+            $browser->loginUser(new User($id, $email, 'Camille Test', $role, 'fixture'));
+            $browser->request('POST', $path, ['confirmation' => 'SUPPRIMER', '_csrf_token' => 'invalide']);
+            self::assertSame(403, $browser->getResponse()->getStatusCode());
+        }
+
+        $page = $browser->request('GET', '/admin/trajets?statut=annule');
+        $form = $page->selectButton('Confirmer la suppression de tous les trajets')->form();
+        $browser->submit($form, ['confirmation' => 'NON']);
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        self::assertSame(
+            2,
+            (int) $this->db->fetchOne('SELECT COUNT(*) FROM trajet WHERE conducteur_id = ?', [$driver]),
+        );
+
+        $page = $browser->followRedirect();
+        $form = $page->selectButton('Confirmer la suppression de tous les trajets')->form();
+        $browser->submit($form, ['confirmation' => 'SUPPRIMER']);
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM trajet'));
+        self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM reservation'));
+        self::assertSame(
+            3,
+            (int) $this->db->fetchOne('SELECT COUNT(*) FROM utilisateur WHERE id IN (?, ?, ?)', [
+                $driver,
+                $passenger,
+                $admin,
+            ]),
+        );
+        self::assertSame(0, $this->admin->deleteAllTrips());
     }
 
     public function testInvalidPairEditsAreAtomicAndSilent(): void

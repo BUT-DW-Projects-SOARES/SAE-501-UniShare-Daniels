@@ -9,6 +9,9 @@
     gap: 8px;
     margin: 0;
 }
+.trips-cleanup {
+    margin-block-end: var(--layout-gap);
+}
 .trips-layout,
 .my-rides {
     display: grid;

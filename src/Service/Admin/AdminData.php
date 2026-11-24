@@ -47,6 +47,16 @@ final class AdminData
         return $this->tripsService->crew($id);
     }
 
+    public function cleanTripHistory(): void
+    {
+        $this->tripsService->cleanHistory();
+    }
+
+    public function deleteAllTrips(): int
+    {
+        return $this->tripsService->deleteAllTrips();
+    }
+
     public function cancelTrip(int $id): bool
     {
         return $this->tripsService->cancelTrip($id);

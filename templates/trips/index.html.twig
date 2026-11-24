@@ -9,6 +9,16 @@
             </div>
             <a class="outline link-button" href="{{ path('unishare_calendar') }}">Voir le calendrier</a>
         </div>
+        <details class="panel panel-wide trips-cleanup">
+            <summary>Nettoyer l’historique</summary>
+            <p>
+                Masquer de cette page les trajets dont l’heure de départ est passée ? Les statistiques sont conservées.
+            </p>
+            <form action="{{ path('unishare_trips_clean') }}" method="post">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('trips_clean') }}">
+                <button class="outline" type="submit">Masquer les anciens trajets</button>
+            </form>
+        </details>
         <div class="trips-layout">
             <section class="panel trips-section-card" aria-labelledby="active-trips-title">
                 <h2 id="active-trips-title">Réservations et propositions</h2>

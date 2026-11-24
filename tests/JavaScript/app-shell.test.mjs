@@ -92,6 +92,33 @@ function key(value, shiftKey = false) {
     document.activeElement.dispatchEvent(event);
     return event;
 }
+test('accordions keep their content in flow until close completes and settle before caching', () => {
+    find('app').innerHTML = '<details open><summary>Détails</summary><p>Contenu</p></details>';
+    const details = find('app').querySelector('details');
+    const summary = details.querySelector('summary');
+    const motions = [];
+    details.getBoundingClientRect = () => ({ height: details.open ? 150 : 50 });
+    details.animate = (frames) => {
+        const animation = new window.EventTarget();
+        animation.cancel = () => {};
+        motions.push({ frames, animation });
+        return animation;
+    };
+
+    summary.click();
+    assert.deepEqual(motions[0].frames.height, ['150px', '50px']);
+    assert.equal(details.open, true);
+    motions[0].animation.dispatchEvent(new Event('finish'));
+    assert.equal(details.open, false);
+    assert.equal(details.classList.contains('is-disclosure-animating'), false);
+
+    summary.click();
+    assert.deepEqual(motions[1].frames.height, ['50px', '150px']);
+    document.dispatchEvent(new Event('turbo:before-cache'));
+    assert.equal(details.open, true);
+    assert.equal(details.classList.contains('is-disclosure-animating'), false);
+});
+
 test('mobile menu initializes closed and every closing action restores focus and ARIA', () => {
     assertMenu(false);
     const closures = [

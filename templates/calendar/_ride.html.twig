@@ -1,5 +1,6 @@
 {% from 'partials/_person.html.twig' import person %}
 {% set driver = ride.conducteur_id == app.user.id %}
+{% set canJoin = not history and not driver and not ride.booked and ride.can_join %}
 <article class="ride{{ (ride.booked or driver) and not history ? ' in-crew' : '' }}{{ ride.recommended and not ride.booked and not driver ? ' recommended-ride' : '' }}">
     {% if (ride.booked or driver) and not history %}
         <p class="ride-state">
@@ -77,8 +78,12 @@
                     {{ driver ? 'Supprimer le trajet' : 'Quitter le trajet' }}
                 </button>
             </form>
-        {% elseif ride.can_join %}
-            <form action="{{ path('unishare_trip_action', {id: ride.id, action: 'rejoindre'}) }}" method="post">
+        {% elseif canJoin %}
+            <form
+                id="join-ride-{{ ride.id }}"
+                action="{{ path('unishare_trip_action', {id: ride.id, action: 'rejoindre'}) }}"
+                method="post"
+            >
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_rejoindre_' ~ ride.id) }}">
                 <details class="ride-join-comment">
                     <summary>Ajouter un commentaire au conducteur</summary>
@@ -87,7 +92,6 @@
                         <textarea name="comment" maxlength="300" rows="2"></textarea>
                     </label>
                 </details>
-                <button class="primary" type="submit" aria-label="Rejoindre ce covoiturage">Rejoindre</button>
             </form>
         {% else %}
             <p class="ride-day-notice">
@@ -102,7 +106,7 @@
             {% include 'trips/_edit.html.twig' with {ride: ride} only %}
         {% endif %}
         <details class="calendar-ride-details">
-            <summary class="text-button">Détails</summary>
+            <summary>Détails</summary>
             <p>{{ ride.sens == 'aller' ? 'Rotonde P+R → IUT de Haguenau' : 'IUT de Haguenau → Rotonde P+R' }}</p>
             <p>En rejoignant ce trajet, vous acceptez de vous adapter à son heure de départ.</p>
             <h4>Passagers</h4>
@@ -123,5 +127,10 @@
                 </p>
             {% endif %}
         </details>
+        {% if canJoin %}
+            <button class="primary" type="submit" form="join-ride-{{ ride.id }}" aria-label="Rejoindre ce covoiturage">
+                Rejoindre
+            </button>
+        {% endif %}
     </div>
 </article>

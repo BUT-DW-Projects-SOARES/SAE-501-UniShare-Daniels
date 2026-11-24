@@ -303,6 +303,14 @@
     font-weight: 700;
     text-decoration: none;
 }
+@media (min-width: 900px) and (max-width: 1199px) {
+    .desktop-nav .wrap {
+        gap: 4px;
+    }
+    .desktop-nav a {
+        padding-inline: 8px;
+    }
+}
 .desktop-nav a:is(:hover, [aria-current='page']) {
     color: var(--blue);
     background: var(--pale);
