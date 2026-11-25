@@ -49,22 +49,12 @@
 .main-menu .notification-link {
     display: flex;
 }
-.notifications-heading,
 .notification-item {
     display: flex;
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 12px;
-}
-.notification-heading-actions {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-.notifications-heading .link-button {
-    margin: 0;
 }
 #notification-settings {
     scroll-margin-block-start: calc(var(--desktop-nav-height) + var(--signature-strip-height) + 12px);

@@ -186,6 +186,23 @@ h3 {
 .intro .link-button {
     margin: 0 6px 8px 0;
 }
+.intro-with-actions,
+.heading-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.intro-with-actions {
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 12px 20px;
+}
+.heading-actions {
+    align-items: center;
+}
+.intro .heading-actions .link-button {
+    margin: 0;
+}
 .steps {
     display: grid;
     gap: 16px;
