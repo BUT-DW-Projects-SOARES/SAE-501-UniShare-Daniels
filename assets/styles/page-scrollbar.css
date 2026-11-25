@@ -1,0 +1,57 @@
+#page-scrollbar {
+    display: none;
+}
+
+@media (pointer: fine) and (forced-colors: none) {
+    html.has-page-scrollbar {
+        scrollbar-width: none;
+    }
+    html.has-page-scrollbar::-webkit-scrollbar {
+        display: none;
+    }
+    html.has-page-scrollbar #page-scrollbar {
+        appearance: none;
+        display: block;
+        position: fixed;
+        z-index: 8;
+        inset: 0 0 0 auto;
+        width: 12px;
+        height: 100%;
+        min-height: 0;
+        border: 0;
+        padding: 0;
+        margin: 0;
+        border-radius: 0;
+        background: transparent;
+        writing-mode: vertical-lr;
+        direction: ltr;
+        cursor: pointer;
+    }
+    html.has-page-scrollbar:has(.app-shell:not(.sidebar-collapsed)) #page-scrollbar {
+        display: none;
+    }
+    #page-scrollbar::-webkit-slider-runnable-track {
+        background: transparent;
+    }
+    #page-scrollbar::-webkit-slider-thumb {
+        appearance: none;
+        width: 12px;
+        height: var(--scrollbar-thumb-height);
+        border: 0;
+        border-radius: 0;
+        background: var(--viewport-scrollbar-thumb);
+    }
+    #page-scrollbar::-moz-range-track {
+        background: transparent;
+    }
+    #page-scrollbar::-moz-range-thumb {
+        width: 12px;
+        height: var(--scrollbar-thumb-height);
+        border: 0;
+        border-radius: 0;
+        background: var(--viewport-scrollbar-thumb);
+    }
+    #page-scrollbar:focus-visible {
+        outline-offset: -3px;
+    }
+}

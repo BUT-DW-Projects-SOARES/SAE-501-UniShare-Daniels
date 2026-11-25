@@ -101,7 +101,9 @@ html {
 html:has(body[data-theme='sombre']) {
     --viewport-scrollbar-thumb: color-mix(in srgb, var(--viewport-accent, var(--blue)) 30%, white);
 }
-html::-webkit-scrollbar-track {
+html::-webkit-scrollbar,
+html::-webkit-scrollbar-track,
+html::-webkit-scrollbar-track-piece {
     background: transparent;
 }
 html::-webkit-scrollbar-thumb {

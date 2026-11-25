@@ -1,11 +1,9 @@
+import { initPageScrollbar } from './page-scrollbar.js';
+
 export function initShell(signal) {
     const find = (id) => document.getElementById(id);
 
-    // Turbo remplace le corps de page avec la couleur choisie.
-    document.documentElement.style.setProperty(
-        '--viewport-accent',
-        document.body.style.getPropertyValue('--app-accent'),
-    );
+    initPageScrollbar(signal);
 
     const menu = find('menu-toggle');
     const close = find('close-menu');
