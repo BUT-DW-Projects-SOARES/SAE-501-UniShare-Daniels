@@ -92,14 +92,14 @@
             <section class="calendar-panel ride-panel" aria-labelledby="ride-title">
                 <h2 id="ride-title">Covoiturages</h2>
                 <div id="rides">
+                    {% if day.proposalDirections %}
+                        <button class="primary" data-propose="{{ day.date }}" type="button">
+                            <span class="interface-icon" aria-hidden="true"><span class="us us-plus"></span></span>
+                            Ajouter une voiture (être conducteur)
+                        </button>
+                    {% endif %}
                     {% if day.offers %}
-                        <div
-                            class="ride-day-list"
-                            tabindex="0"
-                            role="region"
-                            aria-label="Trajets du {{ day.label }}"
-                            data-ride-day="{{ day.date }}"
-                        >
+                        <div class="ride-day-list" data-ride-day="{{ day.date }}">
                             {% for ride in day.offers %}
                                 {% include 'calendar/_ride.html.twig' with {ride: ride, history: not ride.upcoming} %}
                             {% endfor %}
@@ -107,12 +107,7 @@
                     {% else %}
                         <p class="empty">Aucun covoiturage proposé pour cette date.</p>
                     {% endif %}
-                    {% if day.proposalDirections %}
-                        <button class="outline" data-propose="{{ day.date }}" type="button">
-                            <span class="interface-icon" aria-hidden="true"><span class="us us-plus"></span></span>
-                            Proposer une voiture
-                        </button>
-                    {% elseif day.date >= today and not day.own %}
+                    {% if not day.proposalDirections and day.date >= today and not day.own %}
                         <p class="ride-day-notice">
                             Un cours à Haguenau dans votre planning ADE permet de proposer une voiture.
                         </p>
@@ -126,18 +121,15 @@
                         <div class="presence-cards">
                             <div class="presence-sticky">
                                 <p class="presence-key">
-                                    <i class="presence-span-key" aria-hidden="true"></i> Présence ADE
+                                    <span><i class="presence-span-key" aria-hidden="true"></i> Présence ADE</span>
                                     {% if day.own %}
-                                        <i class="presence-delay" aria-hidden="true"></i> Attente si covoiturage
+                                        <span
+                                            ><i class="presence-delay" aria-hidden="true"></i> Attente en cas d’écart</span
+                                        >
                                     {% endif %}
                                 </p>
                                 {% if day.own %}
-                                    <section class="presence-card presence-self" aria-label="Votre présence">
-                                        <span class="presence-self-label">Votre présence</span>
-                                        <div class="presence-axis" aria-hidden="true">
-                                            <span>{{ day.axisFirst }}</span><span>{{ day.axisMiddle }}</span
-                                            ><span>{{ day.axisLast }}</span>
-                                        </div>
+                                    <section class="presence-self" aria-label="Votre présence">
                                         <ul class="presence-rows">
                                             {% include 'calendar/_presence.html.twig' with {teacher: day.own, own: true} %}
                                         </ul>
@@ -146,13 +138,7 @@
                             </div>
                             {% set colleagues = day.teachers|filter(teacher => teacher.id != app.user.id) %}
                             {% if colleagues %}
-                                <section class="presence-card presence-colleagues" aria-label="Collègues à Haguenau">
-                                    {% if not day.own %}
-                                        <div class="presence-axis" aria-hidden="true">
-                                            <span>{{ day.axisFirst }}</span><span>{{ day.axisMiddle }}</span
-                                            ><span>{{ day.axisLast }}</span>
-                                        </div>
-                                    {% endif %}
+                                <section class="presence-colleagues" aria-label="Collègues à Haguenau">
                                     <ul class="presence-rows">
                                         {% set visibleCount = day.own ? 3 : 4 %}
                                         {% for teacher in colleagues|slice(0, visibleCount) %}
@@ -188,7 +174,12 @@
         {% set returnOnly = 'aller' not in day.proposalDirections %}
         {% set groupDefault = day.proposalDirections|length == 2 and canProposeRoundTrip %}
         <dialog id="dialog" aria-labelledby="dialog-title">
-            <form id="form" action="{{ path('unishare_trip_propose') }}" method="post">
+            <form
+                id="form"
+                action="{{ path('unishare_trip_propose') }}"
+                method="post"
+                data-turbo-confirm="Publier votre proposition de trajet ?"
+            >
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_propose') }}">
                 <input type="hidden" name="date" value="{{ date }}">
                 <h2 id="dialog-title">Proposer une voiture</h2>

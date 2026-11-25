@@ -1,0 +1,28 @@
+<div class="ride-times">
+    <span class="ride-departure">
+        <span class="ride-location" title="{{ ride.sens == 'aller' ? 'Rotonde P+R' : 'IUT de Haguenau' }}">
+            {{- ride.sens == 'aller' ? 'Rotonde' : 'IUT' -}}
+        </span>
+        <time datetime="{{ ride.heure_depart|slice(0,5) }}">
+            {{- ride.heure_depart|slice(0,5)|replace({':':' h '}) -}}
+        </time>
+    </span>
+    {% if ride.estimated_arrival %}
+        <span class="ride-arrival">
+            <span class="interface-icon" aria-hidden="true"><span class="us us-arrow-right"></span></span>
+            <span class="sr-only">Arrivée estimée</span>
+            <span>{% include 'calendar/_arrival_time.html.twig' with {ride: ride} only %}</span>
+            <span
+                class="ride-location"
+                title="{{ ride.sens == 'aller' ? 'IUT de Haguenau' : 'Rotonde P+R' }}"
+            >
+                {{- ride.sens == 'aller' ? 'IUT' : 'Rotonde' -}}
+            </span>
+            <span class="ride-location"
+                >(
+                {{- constant('App\\Service\\Covoiturage\\RideService::ESTIMATED_TRAVEL_MINUTES') }}
+                min)</span
+            >
+        </span>
+    {% endif %}
+</div>

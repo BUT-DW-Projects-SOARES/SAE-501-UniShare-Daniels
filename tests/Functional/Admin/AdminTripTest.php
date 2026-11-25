@@ -114,7 +114,10 @@ final class AdminTripTest extends TestCase
             self::assertSame(403, $browser->getResponse()->getStatusCode());
         }
 
-        $page = $browser->request('GET', '/admin/trajets?statut=annule');
+        $page = $browser->request('GET', '/admin/trajets?date=2000-01-01');
+        self::assertStringContainsString('Aucun trajet trouvé.', $page->text());
+        self::assertCount(0, $page->selectButton('Masquer les anciens trajets pour tous'));
+
         $form = $page->selectButton('Confirmer la suppression de tous les trajets')->form();
         $browser->submit($form, ['confirmation' => 'NON']);
         self::assertSame(303, $browser->getResponse()->getStatusCode());
@@ -138,6 +141,9 @@ final class AdminTripTest extends TestCase
             ]),
         );
         self::assertSame(0, $this->admin->deleteAllTrips());
+        $page = $browser->followRedirect();
+        self::assertCount(0, $page->selectButton('Confirmer la suppression de tous les trajets'));
+        self::assertCount(0, $page->selectButton('Masquer les anciens trajets pour tous'));
     }
 
     public function testInvalidPairEditsAreAtomicAndSilent(): void

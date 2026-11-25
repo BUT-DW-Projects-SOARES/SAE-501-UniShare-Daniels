@@ -16,6 +16,7 @@ use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -257,7 +258,12 @@ final class RideTest extends TestCase
                     'recommended_directions' => $recommended,
                 ],
                 'own' => false,
-                'day' => ['date' => '2099-01-01'],
+                'day' => [
+                    'date' => '2099-01-01',
+                    'axisFirst' => '8 h',
+                    'axisMiddle' => '12 h 30',
+                    'axisLast' => '17 h',
+                ],
                 'today' => '2099-01-02',
             ]);
             self::assertStringNotContainsString('presence-highlight-', $html);
@@ -267,6 +273,12 @@ final class RideTest extends TestCase
             self::assertStringNotContainsString('presence-status-placeholder', $html);
             self::assertStringContainsString('presence-comparison', $html);
             self::assertStringContainsString('presence-track', $html);
+            $expectedScore = match ($showRecommendation ? $recommended : []) {
+                ['aller'] => 100,
+                ['retour'] => 65,
+                default => 83,
+            };
+            self::assertStringContainsString($expectedScore . ' % compatible', $html);
         }
     }
 
@@ -665,9 +677,14 @@ final class RideTest extends TestCase
         $browser->submit($page->selectButton('Rejoindre')->first()->form());
         self::assertSame(303, $browser->getResponse()->getStatusCode());
         $page = $browser->followRedirect();
-        self::assertStringContainsString('Votre place est réservée.', $browser->getResponse()->getContent());
+        self::assertStringContainsString('Réservation confirmée', $page->filter('.trip-card-status')->text());
+        self::assertSame('Votre place est réservée.', $page->filter('.toast-message')->text());
         $browser->submit($page->selectButton('Confirmer mon départ')->form());
         self::assertSame(303, $browser->getResponse()->getStatusCode());
+        self::assertSame(
+            'Votre réservation a été annulée.',
+            $browser->followRedirect()->filter('.toast-message')->text(),
+        );
     }
 
     public function testRoundTripSharesDurableGroupAndActionsRemainIndependent(): void
@@ -854,7 +871,10 @@ final class RideTest extends TestCase
         self::assertSame(2, $page->filter('.ride')->count());
         self::assertStringContainsString('Retour associé à 17 h 15', $page->filter('.ride')->first()->text());
         $page = $browser->request('GET', '/trajets');
-        self::assertStringContainsString('Proposition aller-retour', $page->text());
+        self::assertStringContainsString(
+            'Retour associé à 17 h 15',
+            $page->filter('.ride-round-trip')->first()->text(),
+        );
     }
 
     public function testViewerTolerancesChangePresenceAndOfferOrderWithoutBlockingZeroScores(): void
@@ -983,6 +1003,7 @@ final class RideTest extends TestCase
     public function testCalendarAxisKeepsHalfHourMidpointAndWholeHourFormat(): void
     {
         $driver = $this->teacher();
+        $this->teacher();
         $this->database->executeStatement(
             'UPDATE creneau_cours c JOIN calendrier_ade a ON a.id = c.calendrier_id SET c.fin_utc = DATE_ADD(c.fin_utc, INTERVAL 1 HOUR) WHERE a.utilisateur_id = ? AND c.uid_ical = ?',
             [$driver, 'fixture-' . $driver . '-1'],
@@ -991,7 +1012,18 @@ final class RideTest extends TestCase
         $browser->loginUser($this->securityUser($driver));
         $page = $browser->request('GET', '/calendrier?date=' . $this->date);
         self::assertSame(200, $browser->getResponse()->getStatusCode());
-        self::assertStringContainsString('12 h 30', $page->text());
+        $axes = $page->filter('.presence-row > .presence-axis');
+        self::assertCount(2, $axes);
+        foreach ($axes as $axis) {
+            self::assertSame(
+                ['8 h', '12 h 30', '17 h'],
+                (new Crawler($axis))->filter('span')->each(static fn(Crawler $label): string => $label->text()),
+            );
+        }
+        $delay = $page->filter('.presence-axis + .presence-track .presence-delay');
+        self::assertCount(1, $delay);
+        self::assertSame('16', $delay->attr('y'));
+        self::assertSame('11', $delay->attr('height'));
         $label = new \ReflectionMethod(\App\Controller\Home\RideController::class, 'axisLabel');
         self::assertSame('8 h', $label->invoke(null, 480));
         self::assertSame('17 h', $label->invoke(null, 1020));
@@ -1021,11 +1053,13 @@ final class RideTest extends TestCase
         self::assertCount(1, $span);
         self::assertSame('27', $span->attr('height'));
         self::assertCount(0, $timeline->filter('.presence-course'));
-        self::assertCount(1, $page->filter('.presence-self .presence-block-times br'));
-        $arrivals = $page->filter('.ride-times time');
+        self::assertStringNotContainsString('Cours de', $page->filter('.presence-self')->text());
+        $arrivals = $page->filter('.ride-arrival time');
         self::assertCount(1, $arrivals);
         self::assertSame('07 h 50', $arrivals->text());
-        self::assertStringContainsString('Arrivée estimée · 35 min', $page->filter('.ride-times')->text());
+        self::assertSame('07 h 15', $page->filter('.ride-departure time')->text());
+        self::assertStringContainsString('(35 min)', $page->filter('.ride-arrival')->text());
+        self::assertSame('Places restantes · 2', $page->filter('.ride-places')->text());
 
         $empty = $page->filter('.calendar-week-days button[aria-pressed="false"]')->first()->attr('value');
         $page = $browser->request('GET', '/calendrier?date=' . $empty);
@@ -1177,6 +1211,47 @@ final class RideTest extends TestCase
         self::assertStringContainsString('Trajet terminé', $page->filter('#rides')->text());
         $page = $browser->request('GET', '/trajets');
         self::assertCount(0, $page->selectButton('Confirmer mon départ'));
+    }
+
+    public function testPassengerCanContactOnlyTheDriverOfAnActiveReservation(): void
+    {
+        $driver = $this->teacher();
+        $passenger = $this->teacher();
+        $trip = $this->rides->propose($driver, $this->date, 'aller', '07:15', 2);
+        $this->rides->changeReservation($passenger, $trip, true);
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($passenger));
+        $page = $browser->request('GET', '/trajets');
+        self::assertCount(1, $page->filter('.trip-card-contact'));
+        self::assertStringContainsString('Réservation confirmée', $page->filter('.trip-card-status')->text());
+        $form = $page->selectButton('Envoyer le message')->form(['comment' => 'On se retrouve à l’entrée ?']);
+        $browser->submit($form);
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        self::assertSame(
+            'Votre message a été envoyé au conducteur.',
+            $browser->followRedirect()->filter('.toast-message')->text(),
+        );
+        $messages = $this->database->fetchAllAssociative(
+            "SELECT utilisateur_id, acteur_id, contenu FROM notification WHERE type = 'trajet_message' AND acteur_id = ?",
+            [$passenger],
+        );
+        self::assertCount(1, $messages);
+        self::assertSame($driver, (int) $messages[0]['utilisateur_id']);
+        self::assertStringContainsString('On se retrouve à l’entrée ?', $messages[0]['contenu']);
+
+        $this->rides->changeReservation($passenger, $trip, false);
+        $browser->submit($form);
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        $page = $browser->followRedirect();
+        self::assertCount(0, $page->filter('.trip-card-contact'));
+        self::assertSame(
+            1,
+            (int) $this->database->fetchOne(
+                "SELECT COUNT(*) FROM notification WHERE type = 'trajet_message' AND acteur_id = ?",
+                [$passenger],
+            ),
+        );
     }
 
     private function securityUser(int $id): User

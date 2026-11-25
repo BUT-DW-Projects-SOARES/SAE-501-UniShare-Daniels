@@ -1,11 +1,12 @@
 {% if ride.groupe_aller_retour %}
-    <p class="muted">
-        Proposition aller-retour
-        {%- if ride.associated_id %}
-            · {{ ride.associated_direction == 'aller' ? 'Aller' : 'Retour' }} associé à
-            {{ ride.associated_time|slice(0,5)|replace({':':' h '}) }} le {{ ride.associated_date|date('d/m/Y') -}}
-            {{- ride.associated_status == 'annule' ? ' (annulé)' : '' -}}
-        {%- endif -%}
-        . Réservation et annulation séparées pour chaque sens.
+    <p class="muted ride-round-trip">
+        {% if ride.associated_id %}
+            {{ ride.associated_direction == 'aller' ? 'Aller' : 'Retour' }} associé à
+            {{ ride.associated_time|slice(0,5)|replace({':':' h '}) -}}
+            {% if ride.associated_date != ride.date_locale %} le {{ ride.associated_date|date('d/m/Y') }}{% endif -%}
+            {{- ride.associated_status == 'annule' ? ' (annulé)' : '' }}
+        {% else %}
+            Aller-retour
+        {% endif %}
     </p>
 {% endif %}

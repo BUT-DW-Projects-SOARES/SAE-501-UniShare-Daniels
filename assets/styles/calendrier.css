@@ -174,48 +174,28 @@
     border: 1px solid var(--line);
     background: var(--surface);
 }
-.ride-panel .ride {
-    background: var(--canvas);
-}
 .ride p {
     margin: 4px 0;
 }
 .ride-overview {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 126px;
-    gap: 10px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
     align-items: start;
-}
-.ride-capacity {
-    display: grid;
-    justify-items: center;
-    gap: 4px;
-    margin: 0;
-    min-width: 0;
 }
 .ride-overview > div {
     min-width: 0;
     overflow-wrap: anywhere;
 }
-@container (max-width: 290px) {
-    .ride-overview {
-        grid-template-columns: minmax(0, 1fr);
-    }
-    .ride-capacity {
-        justify-self: start;
-    }
-}
-.ride-capacity figcaption {
-    color: var(--muted);
-    font-size: var(--small-text-size);
-    text-align: center;
+.ride-overview h3 {
+    margin-block: 0 4px;
 }
 .car-top {
     position: relative;
-    width: 112px;
-    padding: 13px 5px 10px;
+    width: 76px;
+    padding: 11px 4px;
+    margin-inline: 6px;
     border: 1px solid var(--blue);
-    border-radius: 0;
     background: var(--pale);
 }
 .car-top::before,
@@ -238,7 +218,7 @@
 .car-cabin {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-auto-rows: 34px;
+    grid-auto-rows: 24px;
     gap: 4px 2px;
     padding: 4px 2px;
     border-block: 2px solid var(--blue);
@@ -247,18 +227,15 @@
 .car-seat {
     display: grid;
     place-content: center;
-    gap: 1px;
+    min-width: 0;
     border: 1px solid var(--blue-line);
-    border-radius: 0;
     background: var(--canvas);
 }
 .car-seat:nth-child(2) {
     grid-column: 3;
 }
-.car-seat {
-    height: 34px;
-    min-width: 0;
-    box-sizing: border-box;
+.car-seat .interface-icon {
+    --interface-icon-size: 14px;
 }
 .car-seat.unavailable {
     opacity: 0.3;
@@ -269,20 +246,28 @@
     border-color: var(--blue);
     background: var(--pale);
 }
+.ride-times,
+.ride-departure,
+.ride-arrival,
+.ride-state-label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+}
 .ride-times {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-    margin: 12px 0;
-}
-.ride-times dt {
-    color: var(--muted);
+    margin-block: 8px;
     font-size: var(--small-text-size);
-}
-.ride-times dd {
-    margin: 2px 0 0;
-    font-size: var(--text-size);
     font-weight: 700;
+}
+.ride-times time {
+    white-space: nowrap;
+}
+.ride-times .interface-icon {
+    --interface-icon-size: 18px;
+}
+.ride-location {
+    color: var(--muted);
 }
 .ride-actions {
     display: flex;
@@ -293,6 +278,19 @@
 }
 .ride-actions > :first-child {
     flex: 1 1 auto;
+}
+.ride-passengers {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.calendar-ride-details h4 {
+    margin-block: 6px;
+}
+.ride-ade-details {
+    margin-block: 10px 4px;
 }
 .booking-note {
     color: var(--blue);
@@ -305,158 +303,9 @@
 }
 [data-propose] {
     width: 100%;
-    margin-top: 6px;
+    margin-bottom: 12px;
 }
 
-.presence-cards {
-    display: grid;
-    gap: 12px;
-    container-type: inline-size;
-}
-.presence-card {
-    min-width: 0;
-    padding: 12px;
-    border: 1px solid var(--line);
-}
-.presence-card.presence-self {
-    border: 2px solid var(--blue);
-    border-inline-start-width: 5px;
-    padding-inline: 9px 12px;
-    background: var(--pale);
-}
-.presence-self-label {
-    display: inline-block;
-    margin-bottom: 12px;
-    padding: 5px 10px;
-    background: var(--app-accent, #22398e);
-    color: white;
-    font-weight: 700;
-}
-.presence-self .presence-heading > strong {
-    font-size: var(--text-size);
-}
-.presence-sticky {
-    position: sticky;
-    top: 48px;
-    z-index: 1;
-    padding-block: 8px;
-    background: var(--surface);
-}
-.presence-sticky .presence-key {
-    margin-bottom: 10px;
-}
-.presence-self {
-    background: var(--canvas);
-}
-.presence-axis {
-    display: flex;
-    justify-content: space-between;
-    color: var(--muted);
-    font-size: var(--small-text-size);
-    font-variant-numeric: tabular-nums;
-}
-.presence-rows {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-}
-.presence-row {
-    --presence-tint: color-mix(in srgb, var(--app-accent, #22398e) 20%, var(--canvas));
-    padding-block: 12px;
-}
-.presence-row:last-child {
-    padding-bottom: 0;
-}
-.presence-row + .presence-row {
-    border-top: 1px solid var(--line);
-}
-.presence-heading {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 4px 10px;
-    flex-wrap: wrap;
-    font-size: var(--text-size);
-}
-.presence-hours {
-    font-weight: 700;
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-}
-.presence-track {
-    display: block;
-    width: 100%;
-    height: 27px;
-    margin: 8px 0;
-    background: var(--presence-tint);
-}
-.presence-span {
-    fill: var(--app-accent, #22398e);
-}
-.presence-span-key {
-    background: var(--app-accent, #22398e);
-}
-.presence-hatch-ground {
-    fill: var(--orange-light);
-}
-.presence-hatch-line {
-    fill: var(--orange);
-}
-.presence-delay {
-    background: repeating-linear-gradient(45deg, var(--orange-light) 0 4px, var(--orange) 4px 6px);
-}
-.presence-track:has(.presence-delay) {
-    height: 38px;
-}
-.presence-key {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 7px;
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--small-text-size);
-}
-.presence-key i {
-    width: 20px;
-    height: 14px;
-}
-.presence-crew {
-    display: block;
-    width: 100%;
-    box-sizing: border-box;
-    margin: 0 0 10px;
-    padding: 6px 10px;
-    background: var(--green);
-    color: white;
-    font-size: var(--small-text-size);
-    font-weight: 700;
-}
-.presence-score {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 6px;
-    margin: 2px 0 4px;
-    padding: 4px 9px;
-    border-inline-start: 3px solid var(--blue);
-    background: var(--pale);
-    color: var(--dark-blue);
-    font-weight: 700;
-}
-.presence-score strong {
-    font-size: var(--text-size);
-    font-variant-numeric: tabular-nums;
-}
-.presence-wait {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 12px;
-    list-style: none;
-    margin: 2px 0 0;
-    padding: 0;
-    color: var(--muted);
-    font-size: var(--small-text-size);
-}
 .sr-only {
     position: absolute;
     width: 1px;
@@ -526,15 +375,6 @@ label input {
     .calendar-content {
         gap: 22px;
     }
-    .ride-times dd {
-        font-size: var(--text-size);
-    }
-    .presence-row {
-        padding-block: 15px;
-    }
-    .presence-track {
-        margin-block: 10px;
-    }
     .steps {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
@@ -559,50 +399,6 @@ label input {
     }
 }
 
-.presence-comparison {
-    margin-top: 10px;
-    padding-top: 8px;
-    border-top: 1px solid var(--line);
-    text-align: right;
-}
-.presence-comparison .presence-wait {
-    justify-content: flex-end;
-}
-@container (min-width: 528px) {
-    .presence-axis {
-        margin-inline-end: 190px;
-    }
-    .presence-row {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) 174px;
-        grid-template-rows: auto auto 1fr;
-        column-gap: 16px;
-    }
-    .presence-heading,
-    .presence-crew,
-    .presence-recommendation {
-        grid-column: 1;
-        align-self: start;
-    }
-    .presence-track {
-        grid-column: 1;
-        align-self: start;
-    }
-    .presence-comparison {
-        grid-column: 2;
-        grid-row: 1 / -1;
-        align-self: start;
-        margin: 0;
-        padding: 0 0 0 12px;
-        border-top: 0;
-        border-inline-start: 1px solid var(--line);
-        text-align: left;
-    }
-    .presence-comparison .presence-wait {
-        display: grid;
-        justify-content: start;
-    }
-}
 .ride-score {
     color: var(--blue);
     font-size: var(--small-text-size);
@@ -611,24 +407,6 @@ label input {
     outline: 2px dashed var(--blue);
     outline-offset: -2px;
 }
-.presence-recommendation {
-    display: block;
-    width: 100%;
-    box-sizing: border-box;
-    margin: 0 0 10px;
-    padding: 6px 10px;
-    background: var(--pale);
-    color: var(--blue);
-    font-size: var(--small-text-size);
-    font-weight: 700;
-}
-.presence-row.recommended-presence {
-    outline: 2px dashed var(--blue);
-    outline-offset: -2px;
-    padding: 12px;
-    margin-block: 8px;
-}
-
 .ride-recommendation {
     color: var(--blue);
     font-size: var(--small-text-size);
@@ -636,26 +414,27 @@ label input {
 }
 
 .ride-day-list {
-    display: flex;
+    display: grid;
     gap: 12px;
-    overflow-x: auto;
-    scroll-snap-type: x proximity;
-    padding-bottom: 6px;
 }
 .ride-day-list > .ride {
-    flex: 0 0 calc(100% - 28px);
-    min-width: 0;
     margin: 0;
+    padding: 10px;
+    border: 2px solid var(--blue-line);
+}
+.ride-day-list .ride-state {
     display: flex;
-    flex-direction: column;
-    scroll-snap-align: start;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 12px;
 }
-.ride-day-list > .ride:only-child {
-    flex-basis: 100%;
+.ride-day-list .ride-state-label .interface-icon {
+    --interface-icon-size: 20px;
 }
-.ride-day-list .ride-actions {
+.ride-day-list .ride > .ride-actions {
     margin-top: auto;
-    padding-top: 10px;
+    padding-block-start: 0;
 }
 
 .presence-week-title {
@@ -720,17 +499,11 @@ label input {
         max-height: calc(100dvh - var(--desktop-nav-height) - var(--signature-strip-height));
         overflow-y: auto;
     }
-    .presence-sticky {
-        top: calc(var(--desktop-nav-height) + var(--signature-strip-height) + 48px);
-    }
 }
 
 @media (max-width: 899px) {
     .presence-week-title {
         top: var(--mobile-toolbar-height);
-    }
-    .presence-sticky {
-        top: calc(var(--mobile-toolbar-height) + 48px);
     }
 }
 

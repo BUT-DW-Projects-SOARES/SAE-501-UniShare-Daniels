@@ -140,13 +140,15 @@ final class NotificationService
         );
     }
 
-    public function markRead(int $userId, int $id): void
+    public function markRead(int $userId, int $id): bool
     {
-        $this->connection->executeStatement(
+        $changed = $this->connection->executeStatement(
             'UPDATE notification SET lue_le = UTC_TIMESTAMP() WHERE utilisateur_id = ? AND id = ? AND masquee_le IS NULL AND lue_le IS NULL',
             [$userId, $id],
         );
         $this->orm->manager()->clear();
+
+        return $changed > 0;
     }
 
     public function markAllRead(int $userId): void

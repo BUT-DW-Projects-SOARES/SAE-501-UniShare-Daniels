@@ -79,7 +79,14 @@ final class NotificationController
     public function read(Request $request, int $id): Response
     {
         $this->checkToken($request, 'notification-read-' . $id);
-        $this->notifications->markRead($this->userId(), $id);
+        $changed = $this->notifications->markRead($this->userId(), $id);
+        $request
+            ->getSession()
+            ->getFlashBag()
+            ->add(
+                $changed ? 'notification_success' : 'info',
+                $changed ? 'Notification marquée comme lue.' : 'Cette notification est déjà lue ou indisponible.',
+            );
 
         return $this->redirectToList();
     }
@@ -89,6 +96,10 @@ final class NotificationController
     {
         $this->checkToken($request, 'notification-read-all');
         $this->notifications->markAllRead($this->userId());
+        $request
+            ->getSession()
+            ->getFlashBag()
+            ->add('notification_success', 'Toutes vos notifications sont marquées comme lues.');
 
         return $this->redirectToList();
     }
@@ -98,6 +109,10 @@ final class NotificationController
     {
         $this->checkToken($request, 'notification-clear');
         $this->notifications->clearHistory($this->userId());
+        $request
+            ->getSession()
+            ->getFlashBag()
+            ->add('notification_success', 'Votre historique de notifications a été vidé.');
 
         return $this->redirectToList();
     }

@@ -51,6 +51,7 @@
             class="admin-card admin-config"
             method="post"
             action="{{ path('unishare_admin_trip_edit', {id: trip.id}) }}"
+            data-turbo-confirm="Enregistrer les modifications de ce trajet ?"
         >
             <h3>Modifier le trajet</h3>
             <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_trip_edit_' ~ trip.id) }}">
