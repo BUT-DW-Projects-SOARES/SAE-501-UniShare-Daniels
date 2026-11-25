@@ -267,6 +267,12 @@ final class RideTest extends TestCase
             self::assertStringNotContainsString('presence-status-placeholder', $html);
             self::assertStringContainsString('presence-comparison', $html);
             self::assertStringContainsString('presence-track', $html);
+            $expectedScore = match ($showRecommendation ? $recommended : []) {
+                ['aller'] => 100,
+                ['retour'] => 65,
+                default => 83,
+            };
+            self::assertStringContainsString($expectedScore . ' % compatible', $html);
         }
     }
 
@@ -1021,7 +1027,7 @@ final class RideTest extends TestCase
         self::assertCount(1, $span);
         self::assertSame('27', $span->attr('height'));
         self::assertCount(0, $timeline->filter('.presence-course'));
-        self::assertCount(1, $page->filter('.presence-self .presence-block-times br'));
+        self::assertStringNotContainsString('Cours de', $page->filter('.presence-self')->text());
         $arrivals = $page->filter('.ride-times time');
         self::assertCount(1, $arrivals);
         self::assertSame('07 h 50', $arrivals->text());

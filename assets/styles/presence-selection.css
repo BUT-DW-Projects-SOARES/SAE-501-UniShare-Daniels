@@ -1,69 +1,167 @@
-.presence-card.presence-colleagues {
-    padding: 0;
-    border: 2px solid var(--line);
+.presence-cards,
+.presence-rows {
+    display: grid;
+    gap: 10px;
 }
-.presence-colleagues .presence-row {
-    position: relative;
-    isolation: isolate;
-    border: 0;
-    padding: 12px;
+.presence-sticky {
+    position: sticky;
+    top: 48px;
+    z-index: 1;
+    display: grid;
+    gap: 10px;
+    padding-block: 8px;
+    background: var(--surface);
+}
+.presence-axis {
+    display: flex;
+    justify-content: space-between;
+    margin-inline: 12px;
+    color: var(--muted);
+    font-size: var(--small-text-size);
+    font-variant-numeric: tabular-nums;
+}
+.presence-rows {
+    list-style: none;
     margin: 0;
-    background: transparent;
+    padding: 0;
 }
-.presence-colleagues .presence-row + .presence-row {
-    border-top: 1px solid var(--line);
+.presence-colleagues > details {
+    margin-block-start: 10px;
 }
-.presence-colleagues .presence-row:is(.in-crew, .recommended-presence) {
-    outline: none;
+.presence-colleagues > details .presence-rows {
+    margin-block-start: 8px;
 }
-.presence-colleagues .presence-row:is(.in-crew, .recommended-presence)::before {
-    content: '';
-    position: absolute;
-    z-index: -1;
-    inset: -2px;
-    pointer-events: none;
-    border: 2px dashed var(--app-accent, #22398e);
+.presence-row {
+    --presence-tint: color-mix(in srgb, var(--blue) 20%, var(--canvas));
+    --presence-span-color: var(--blue);
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    padding: 10px;
+    border: 2px solid var(--blue-line);
+}
+.presence-self-row {
     background: var(--pale);
+    border-color: var(--blue);
+    border-width: 3px;
+    padding: 9px;
 }
-.presence-colleagues .presence-row.in-crew::before {
-    border-style: solid;
+.presence-row.recommended-presence {
+    border-color: var(--blue);
+    border-style: dashed;
+}
+.presence-row.in-crew {
+    --presence-tint: color-mix(in srgb, var(--joined-line) 20%, var(--canvas));
+    --presence-span-color: var(--green);
     border-color: var(--joined-line);
+    border-inline-start-width: 5px;
     background: var(--joined-bg);
+    padding-inline-start: 7px;
 }
-.presence-colleagues:has(> .presence-rows > .in-crew):not(:has(> .presence-rows > :not(.in-crew))) {
-    border-color: var(--joined-line);
-    background: var(--joined-bg);
+.presence-card-header,
+.presence-card-status,
+.presence-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
 }
-.presence-colleagues:has(> .presence-rows > .recommended-presence):not(
-        :has(> .presence-rows > :not(.recommended-presence))
-    ) {
-    border: 2px dashed var(--app-accent, #22398e);
-    background: var(--pale);
+.presence-card-header,
+.presence-heading {
+    justify-content: space-between;
 }
-.presence-colleagues:not(:has(> .presence-rows > :not(.in-crew))) > .presence-rows > .in-crew::before,
-.presence-colleagues:not(:has(> .presence-rows > :not(.recommended-presence)))
-    > .presence-rows
-    > .recommended-presence::before {
-    content: none;
+.presence-card-status,
+.presence-hours,
+.presence-score {
+    font-weight: 700;
 }
-.presence-colleagues > .presence-axis {
-    padding: 12px 12px 0;
+.presence-hours {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.presence-score,
+.presence-recommendation {
+    color: var(--blue);
+}
+.presence-recommendation,
+.presence-crew {
+    padding: 4px 8px;
+}
+.ride-state.ride-recommendation {
+    background: color-mix(in srgb, var(--app-accent, #22398e) 20%, var(--canvas));
+}
+.presence-recommendation {
+    background: var(--presence-tint);
+}
+.presence-crew {
+    background: var(--green);
+    color: white;
+}
+.presence-crew .presence-score {
+    color: inherit;
+}
+.presence-track {
+    display: block;
+    width: 100%;
+    height: 27px;
+    background: var(--presence-tint);
+}
+.presence-track:has(.presence-delay) {
+    height: 38px;
+}
+.presence-span {
+    fill: var(--presence-span-color);
+}
+.presence-hatch-ground {
+    fill: var(--orange-line);
+}
+.presence-hatch-line {
+    fill: var(--orange);
+}
+.presence-key,
+.presence-key > span,
+.presence-wait,
+.presence-wait li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+}
+.presence-key,
+.presence-wait {
+    gap: 4px 12px;
+    margin: 0;
+    padding: 0;
+    font-size: var(--small-text-size);
+}
+.presence-key > span,
+.presence-wait li {
+    gap: 4px 6px;
+}
+.presence-key i {
+    width: 24px;
+    height: 16px;
+}
+.presence-span-key {
+    background: var(--blue);
+}
+.presence-key .presence-delay {
+    background: repeating-linear-gradient(45deg, var(--orange-line) 0 4px, var(--orange) 4px 6px);
+}
+.presence-wait {
+    justify-content: space-between;
+    list-style: none;
+}
+.presence-wait .interface-icon {
+    --interface-icon-size: 18px;
 }
 
-.presence-colleagues > .presence-rows {
-    display: grid;
-    grid-auto-rows: 1fr;
+@media (min-width: 900px) {
+    .presence-sticky {
+        top: calc(var(--desktop-nav-height) + var(--signature-strip-height) + 48px);
+    }
 }
-.presence-colleagues .presence-row {
-    padding-block: var(--frame-space);
-    align-content: start;
-}
-.presence-colleagues :is(.presence-crew, .presence-recommendation) {
-    min-height: 40px;
-    margin-block: 0 10px;
-    grid-column: 1;
-}
-.ride-state.ride-recommendation,
-.presence-recommendation {
-    background: var(--presence-tint, color-mix(in srgb, var(--app-accent, #22398e) 20%, var(--canvas)));
+@media (max-width: 899px) {
+    .presence-sticky {
+        top: calc(var(--mobile-toolbar-height) + 48px);
+    }
 }

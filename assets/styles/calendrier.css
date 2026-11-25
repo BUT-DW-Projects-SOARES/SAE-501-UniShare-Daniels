@@ -308,155 +308,6 @@
     margin-bottom: 12px;
 }
 
-.presence-cards {
-    display: grid;
-    gap: 12px;
-    container-type: inline-size;
-}
-.presence-card {
-    min-width: 0;
-    padding: 12px;
-    border: 1px solid var(--line);
-}
-.presence-card.presence-self {
-    border: 2px solid var(--blue);
-    border-inline-start-width: 5px;
-    padding-inline: 9px 12px;
-    background: var(--pale);
-}
-.presence-self-label {
-    display: inline-block;
-    margin-bottom: 12px;
-    padding: 5px 10px;
-    background: var(--app-accent, #22398e);
-    color: white;
-    font-weight: 700;
-}
-.presence-self .presence-heading > strong {
-    font-size: var(--text-size);
-}
-.presence-sticky {
-    position: sticky;
-    top: 48px;
-    z-index: 1;
-    padding-block: 8px;
-    background: var(--surface);
-}
-.presence-sticky .presence-key {
-    margin-bottom: 10px;
-}
-.presence-self {
-    background: var(--canvas);
-}
-.presence-axis {
-    display: flex;
-    justify-content: space-between;
-    color: var(--muted);
-    font-size: var(--small-text-size);
-    font-variant-numeric: tabular-nums;
-}
-.presence-rows {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-}
-.presence-row {
-    --presence-tint: color-mix(in srgb, var(--app-accent, #22398e) 20%, var(--canvas));
-    padding-block: 12px;
-}
-.presence-row:last-child {
-    padding-bottom: 0;
-}
-.presence-row + .presence-row {
-    border-top: 1px solid var(--line);
-}
-.presence-heading {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 4px 10px;
-    flex-wrap: wrap;
-    font-size: var(--text-size);
-}
-.presence-hours {
-    font-weight: 700;
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-}
-.presence-track {
-    display: block;
-    width: 100%;
-    height: 27px;
-    margin: 8px 0;
-    background: var(--presence-tint);
-}
-.presence-span {
-    fill: var(--app-accent, #22398e);
-}
-.presence-span-key {
-    background: var(--app-accent, #22398e);
-}
-.presence-hatch-ground {
-    fill: var(--orange-light);
-}
-.presence-hatch-line {
-    fill: var(--orange);
-}
-.presence-delay {
-    background: repeating-linear-gradient(45deg, var(--orange-light) 0 4px, var(--orange) 4px 6px);
-}
-.presence-track:has(.presence-delay) {
-    height: 38px;
-}
-.presence-key {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 7px;
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--small-text-size);
-}
-.presence-key i {
-    width: 20px;
-    height: 14px;
-}
-.presence-crew {
-    display: block;
-    width: 100%;
-    box-sizing: border-box;
-    margin: 0 0 10px;
-    padding: 6px 10px;
-    background: var(--green);
-    color: white;
-    font-size: var(--small-text-size);
-    font-weight: 700;
-}
-.presence-score {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 6px;
-    margin: 2px 0 4px;
-    padding: 4px 9px;
-    border-inline-start: 3px solid var(--blue);
-    background: var(--pale);
-    color: var(--dark-blue);
-    font-weight: 700;
-}
-.presence-score strong {
-    font-size: var(--text-size);
-    font-variant-numeric: tabular-nums;
-}
-.presence-wait {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 12px;
-    list-style: none;
-    margin: 2px 0 0;
-    padding: 0;
-    color: var(--muted);
-    font-size: var(--small-text-size);
-}
 .sr-only {
     position: absolute;
     width: 1px;
@@ -529,12 +380,6 @@ label input {
     .ride-times dd {
         font-size: var(--text-size);
     }
-    .presence-row {
-        padding-block: 15px;
-    }
-    .presence-track {
-        margin-block: 10px;
-    }
     .steps {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
@@ -559,50 +404,6 @@ label input {
     }
 }
 
-.presence-comparison {
-    margin-top: 10px;
-    padding-top: 8px;
-    border-top: 1px solid var(--line);
-    text-align: right;
-}
-.presence-comparison .presence-wait {
-    justify-content: flex-end;
-}
-@container (min-width: 528px) {
-    .presence-axis {
-        margin-inline-end: 190px;
-    }
-    .presence-row {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) 174px;
-        grid-template-rows: auto auto 1fr;
-        column-gap: 16px;
-    }
-    .presence-heading,
-    .presence-crew,
-    .presence-recommendation {
-        grid-column: 1;
-        align-self: start;
-    }
-    .presence-track {
-        grid-column: 1;
-        align-self: start;
-    }
-    .presence-comparison {
-        grid-column: 2;
-        grid-row: 1 / -1;
-        align-self: start;
-        margin: 0;
-        padding: 0 0 0 12px;
-        border-top: 0;
-        border-inline-start: 1px solid var(--line);
-        text-align: left;
-    }
-    .presence-comparison .presence-wait {
-        display: grid;
-        justify-content: start;
-    }
-}
 .ride-score {
     color: var(--blue);
     font-size: var(--small-text-size);
@@ -611,24 +412,6 @@ label input {
     outline: 2px dashed var(--blue);
     outline-offset: -2px;
 }
-.presence-recommendation {
-    display: block;
-    width: 100%;
-    box-sizing: border-box;
-    margin: 0 0 10px;
-    padding: 6px 10px;
-    background: var(--pale);
-    color: var(--blue);
-    font-size: var(--small-text-size);
-    font-weight: 700;
-}
-.presence-row.recommended-presence {
-    outline: 2px dashed var(--blue);
-    outline-offset: -2px;
-    padding: 12px;
-    margin-block: 8px;
-}
-
 .ride-recommendation {
     color: var(--blue);
     font-size: var(--small-text-size);
@@ -717,17 +500,11 @@ label input {
         max-height: calc(100dvh - var(--desktop-nav-height) - var(--signature-strip-height));
         overflow-y: auto;
     }
-    .presence-sticky {
-        top: calc(var(--desktop-nav-height) + var(--signature-strip-height) + 48px);
-    }
 }
 
 @media (max-width: 899px) {
     .presence-week-title {
         top: var(--mobile-toolbar-height);
-    }
-    .presence-sticky {
-        top: calc(var(--mobile-toolbar-height) + 48px);
     }
 }
 

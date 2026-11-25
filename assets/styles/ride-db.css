@@ -149,39 +149,13 @@
     border-inline-start-width: 5px;
     background: var(--joined-bg);
 }
-.ride.in-crew,
-.presence-row.in-crew {
-    --presence-tint: color-mix(in srgb, var(--joined-line) 20%, var(--canvas));
+.ride.in-crew {
     --blue: var(--joined-ink);
     --blue-line: var(--joined-line);
     --pale: var(--joined-bg);
 }
-.presence-row.in-crew {
-    border: 2px solid var(--joined-line);
-    border-inline-start-width: 5px;
-    padding: 12px;
-    margin-block: 8px;
-    background: var(--joined-bg);
-}
 .ride.in-crew > .ride-state {
     background: var(--green);
-}
-.presence-row.in-crew .presence-track {
-    outline: none;
-}
-.presence-row.in-crew .presence-score {
-    color: var(--joined-ink);
-    background: var(--presence-tint);
-    border-color: var(--joined-line);
-}
-.presence-row.in-crew .presence-wait {
-    color: var(--ink);
-}
-.presence-row.in-crew .presence-span {
-    fill: var(--green);
-}
-.presence-score {
-    background: var(--presence-tint);
 }
 .in-crew .person-initials {
     background: var(--green);
@@ -220,49 +194,6 @@
 .presence-baseline {
     fill: var(--blue-line);
 }
-.presence-wait {
-    margin: 0;
-}
-
-.presence-block-times {
-    margin: 4px 0 0;
-    font-size: var(--small-text-size);
-    color: var(--muted);
-}
-
-@media (min-width: 741px) {
-    .presence-row {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) 174px;
-        grid-template-rows: auto auto auto;
-        column-gap: 16px;
-    }
-    .presence-heading,
-    .presence-track,
-    .presence-block-times,
-    .presence-crew,
-    .presence-recommendation {
-        grid-column: 1;
-    }
-    .presence-comparison {
-        grid-column: 2;
-        grid-row: 1 / -1;
-        align-self: start;
-        margin: 0;
-        padding: 0 0 0 12px;
-        border-top: 0;
-        border-inline-start: 1px solid var(--line);
-        text-align: left;
-    }
-    .presence-comparison .presence-wait {
-        display: grid;
-        justify-content: start;
-    }
-    .presence-axis {
-        margin-inline-end: 190px;
-    }
-}
-
 .statistics-metrics {
     margin-bottom: var(--layout-gap);
 }

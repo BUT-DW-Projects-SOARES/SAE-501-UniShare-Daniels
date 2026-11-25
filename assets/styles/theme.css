@@ -88,12 +88,6 @@ body[data-theme='sombre'] :is(.signature-row > *, .signature-university) {
 body[data-theme='sombre'] .desktop-signature .wrap > :is(strong, span) {
     color: var(--ink);
 }
-body[data-theme='sombre'] .presence-span {
-    fill: var(--blue);
-}
-body[data-theme='sombre'] .presence-span-key {
-    background: var(--blue);
-}
 body {
     scrollbar-color: var(--blue) var(--canvas);
     scrollbar-width: thin;
@@ -146,7 +140,7 @@ body[data-theme='sombre']
 }
 
 body[data-theme='sombre']
-    :is(.calendar-date, .calendar-panel, .presence-week-title, .presence-sticky, .presence-card, .car-cabin, dialog) {
+    :is(.calendar-date, .calendar-panel, .presence-week-title, .presence-sticky, .car-cabin, dialog) {
     background: #2c313b;
     color: var(--ink);
 }
@@ -170,12 +164,6 @@ body[data-theme='sombre'] :is(.week-day-title, .calendar-week-days button) {
     background: var(--day-bg);
     color: var(--day-ink);
     border-color: var(--day-ink);
-}
-body[data-theme='sombre'] .presence-score {
-    color: var(--blue);
-}
-body[data-theme='sombre'] .presence-card.presence-self {
-    background: var(--pale);
 }
 body[data-theme='sombre'] .ride.in-crew {
     background: var(--joined-bg);
