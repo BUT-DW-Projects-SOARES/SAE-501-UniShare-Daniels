@@ -1,53 +1,67 @@
 {% from 'partials/_person.html.twig' import person %}
 {% set driver = ride.conducteur_id == app.user.id %}
 {% set canJoin = not history and not driver and not ride.booked and ride.can_join %}
-<article class="ride{{ (ride.booked or driver) and not history ? ' in-crew' : '' }}{{ ride.recommended and not ride.booked and not driver ? ' recommended-ride' : '' }}">
-    {% if (ride.booked or driver) and not history %}
-        <p class="ride-state">
-            <span class="interface-icon" aria-hidden="true"><span class="us us-check"></span></span>
-            Votre covoiturage · {{ ride.sens == 'aller' ? 'Aller' : 'Retour' -}}
-            {{- driver ? ' · Vous conduisez' : '' }}
-        </p>
-    {% elseif ride.recommended %}
-        <p class="ride-state ride-recommendation">
-            <span class="interface-icon" aria-hidden="true"><span class="us us-check-alt"></span></span> Trajet
-            recommandé · {{ ride.sens == 'aller' ? 'Aller' : 'Retour' }}
-        </p>
+{% set inCrew = (ride.booked or driver) and not history %}
+{% set recommended = ride.recommended and not ride.booked and not driver %}
+{% set score = ride.comparison ? (ride.sens == 'aller' ? ride.comparison.morning_score : ride.comparison.evening_score) : null %}
+<article class="ride{{ inCrew ? ' in-crew' : '' }}{{ recommended ? ' recommended-ride' : '' }}">
+    {% if inCrew or recommended %}
+        <div class="ride-state{{ recommended ? ' ride-recommendation' : '' }}">
+            <span class="ride-state-label">
+                <span class="interface-icon" aria-hidden="true"
+                    ><span class="us us-{{ inCrew ? 'check' : 'check-alt' }}"></span
+                ></span>
+                {{ inCrew ? 'Votre covoiturage' : 'Trajet recommandé' }} ·
+                {{ ride.sens == 'aller' ? 'Aller' : 'Retour' -}}
+                {{- driver ? ' · Vous conduisez' : '' }}
+            </span>
+            {% if score is not null %}
+                <span>{{ score }} % compatible</span>
+            {% endif %}
+        </div>
     {% endif %}
-    {% include 'calendar/_round_trip.html.twig' with {ride: ride} %}
     <div class="ride-overview">
         <div>
             <h3>{{ person(ride.conducteur_id, ride.driver, ride.has_avatar) }}</h3>
-            {% if ride.comparison %}
-                <p class="ride-score" title="Compatibilité des horaires ADE pour ce sens">
-                    <strong>
-                        {{- ride.sens == 'aller' ? ride.comparison.morning_score : ride.comparison.evening_score }} %
-                        compatible</strong
-                    >
+            {% if score is not null and not (inCrew or recommended) %}
+                <p class="ride-score">
+                    <strong>{{ score }} % compatible</strong>
                 </p>
             {% endif %}
-            <dl class="ride-times">
-                <div>
-                    <dt>{{ ride.sens == 'aller' ? 'Départ · Rotonde' : 'Départ · IUT' }}</dt>
-                    <dd>{{ ride.heure_depart|slice(0,5)|replace({':':' h '}) }}</dd>
-                </div>
+            <div class="ride-times">
+                <span class="ride-departure">
+                    <span class="ride-location" title="{{ ride.sens == 'aller' ? 'Rotonde P+R' : 'IUT de Haguenau' }}">
+                        {{- ride.sens == 'aller' ? 'Rotonde' : 'IUT' -}}
+                    </span>
+                    <time datetime="{{ ride.heure_depart|slice(0,5) }}">
+                        {{- ride.heure_depart|slice(0,5)|replace({':':' h '}) -}}
+                    </time>
+                </span>
                 {% if ride.estimated_arrival %}
-                    <div>
-                        <dt>
-                            Arrivée estimée ·
-                            {{ constant('App\\Service\\Covoiturage\\RideService::ESTIMATED_TRAVEL_MINUTES') }} min
-                        </dt>
-                        <dd>{% include 'calendar/_arrival_time.html.twig' with {ride: ride} only %}</dd>
-                    </div>
+                    <span class="ride-arrival">
+                        <span class="interface-icon" aria-hidden="true"><span class="us us-arrow-right"></span></span>
+                        <span class="sr-only">Arrivée estimée</span>
+                        <span>{% include 'calendar/_arrival_time.html.twig' with {ride: ride} only %}</span>
+                        <span
+                            class="ride-location"
+                            title="{{ ride.sens == 'aller' ? 'IUT de Haguenau' : 'Rotonde P+R' }}"
+                        >
+                            {{- ride.sens == 'aller' ? 'IUT' : 'Rotonde' -}}
+                        </span>
+                        <span class="ride-location"
+                            >(
+                            {{- constant('App\\Service\\Covoiturage\\RideService::ESTIMATED_TRAVEL_MINUTES') }}
+                            min)</span
+                        >
+                    </span>
                 {% endif %}
-                <div>
-                    <dt>Places proposées</dt>
-                    <dd>{{ ride.capacite }}</dd>
-                </div>
-            </dl>
+            </div>
+            <p class="ride-places">
+                <strong>Places restantes · {{ ride.available }}</strong>
+            </p>
         </div>
-        <figure class="ride-capacity">
-            <div class="car-top" aria-hidden="true">
+        <div class="ride-capacity" aria-hidden="true">
+            <div class="car-top">
                 <div class="car-cabin">
                     {% for index in 0..max(4, ride.capacite) %}
                         {% set occupied = index == 0 or index <= ride.capacite - ride.available %}
@@ -59,14 +73,12 @@
                     {% endfor %}
                 </div>
             </div>
-            <figcaption>
-                {{ ride.available > 0 ? ride.available ~ (ride.available == 1 ? ' place libre' : ' places libres') : 'Complet' }}
-            </figcaption>
-        </figure>
+        </div>
     </div>
     <details class="calendar-ride-details">
         <summary>Détails</summary>
         <p>{{ ride.sens == 'aller' ? 'Rotonde P+R → IUT de Haguenau' : 'IUT de Haguenau → Rotonde P+R' }}</p>
+        {% include 'calendar/_round_trip.html.twig' with {ride: ride} %}
         <p>En rejoignant ce trajet, vous acceptez de vous adapter à son heure de départ.</p>
         <h4>Passagers</h4>
         {% if ride.passengers %}
@@ -116,13 +128,11 @@
                 </details>
             </form>
         {% else %}
-            <p class="ride-day-notice">
-                {% if ride.available <= 0 %}
-                    Ce covoiturage est complet.
-                {% elseif ride.direction_engaged %}
-                    Vous avez déjà un covoiturage dans ce sens à cette date.
-                {% endif %}
-            </p>
+            {% if ride.available <= 0 %}
+                <p class="ride-day-notice">Ce covoiturage est complet.</p>
+            {% elseif ride.direction_engaged %}
+                <p class="ride-day-notice">Vous avez déjà un covoiturage dans ce sens à cette date.</p>
+            {% endif %}
         {% endif %}
         {% if driver and not history %}
             {% include 'trips/_edit.html.twig' with {ride: ride} only %}

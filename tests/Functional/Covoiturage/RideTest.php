@@ -1046,10 +1046,12 @@ final class RideTest extends TestCase
         self::assertSame('27', $span->attr('height'));
         self::assertCount(0, $timeline->filter('.presence-course'));
         self::assertStringNotContainsString('Cours de', $page->filter('.presence-self')->text());
-        $arrivals = $page->filter('.ride-times time');
+        $arrivals = $page->filter('.ride-arrival time');
         self::assertCount(1, $arrivals);
         self::assertSame('07 h 50', $arrivals->text());
-        self::assertStringContainsString('Arrivée estimée · 35 min', $page->filter('.ride-times')->text());
+        self::assertSame('07 h 15', $page->filter('.ride-departure time')->text());
+        self::assertStringContainsString('(35 min)', $page->filter('.ride-arrival')->text());
+        self::assertSame('Places restantes · 2', $page->filter('.ride-places')->text());
 
         $empty = $page->filter('.calendar-week-days button[aria-pressed="false"]')->first()->attr('value');
         $page = $browser->request('GET', '/calendrier?date=' . $empty);
