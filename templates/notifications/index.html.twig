@@ -32,7 +32,7 @@
             <p class="panel">Vous n’avez aucune notification.</p>
         {% else %}
             <details class="panel panel-wide notification-clear">
-                <summary>Vider l’historique</summary>
+                <summary class="disclosure-button">Vider l’historique</summary>
                 <form
                     method="post"
                     action="{{ path('unishare_notifications_clear') }}"

@@ -288,6 +288,9 @@
     padding: 0;
     list-style: none;
 }
+.calendar-ride-details {
+    margin-block: 8px;
+}
 .calendar-ride-details h4 {
     margin-block: 6px;
 }

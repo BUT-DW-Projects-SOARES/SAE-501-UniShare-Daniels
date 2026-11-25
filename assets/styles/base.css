@@ -232,6 +232,20 @@ summary {
 details + details {
     border-top: 1px solid var(--line);
 }
+summary.disclosure-button {
+    min-height: 44px;
+    padding: var(--control-padding);
+    border: 1px solid var(--blue);
+    color: var(--blue);
+}
+details[open] > summary.disclosure-button {
+    margin-block-end: 8px;
+}
+@media (hover: hover) {
+    summary.disclosure-button:hover {
+        background: var(--pale);
+    }
+}
 summary.has-disclosure-marker {
     display: flex;
     align-items: center;

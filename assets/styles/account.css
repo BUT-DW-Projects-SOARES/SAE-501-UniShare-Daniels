@@ -84,13 +84,6 @@
 .account-card-actions button {
     width: 100%;
 }
-.account-calendar-delete > summary {
-    padding: 12px 14px;
-    border: 1px solid var(--blue);
-    color: var(--blue);
-    font-weight: 700;
-    cursor: pointer;
-}
 .account-form input[type='file']::file-selector-button {
     min-height: 44px;
     padding: 8px 14px;

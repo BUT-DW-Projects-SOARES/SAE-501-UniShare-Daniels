@@ -174,10 +174,6 @@
     display: grid;
     gap: 12px;
 }
-.admin-confirmation summary {
-    cursor: pointer;
-    text-decoration: underline;
-}
 .admin-actions details form,
 .admin-confirmation form {
     margin-top: 8px;

@@ -40,7 +40,7 @@
         <p class="booking-note">Votre place est réservée.</p>
     {% endif %}
     <details class="calendar-ride-details">
-        <summary>Détails</summary>
+        <summary class="disclosure-button">Détails</summary>
         {% include 'calendar/_round_trip.html.twig' with {ride: ride} only %}
         {% if canJoin and ride.associated_id and ride.associated_status == 'ouvert' %}
             <p class="muted">Réservation par trajet.</p>
@@ -95,7 +95,7 @@
             >
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_rejoindre_' ~ ride.id) }}">
                 <details class="ride-join-comment">
-                    <summary>Ajouter un commentaire au conducteur</summary>
+                    <summary class="disclosure-button">Ajouter un commentaire au conducteur</summary>
                     <label>
                         Commentaire (facultatif)
                         <textarea name="comment" maxlength="300" rows="2"></textarea>
