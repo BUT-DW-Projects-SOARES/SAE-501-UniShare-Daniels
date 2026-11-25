@@ -1,12 +1,33 @@
-<details class="admin-card admin-attention">
-    <summary class="disclosure-button">{{ title }}</summary>
-    <p>{{ message }}</p>
-    <form class="admin-filters" action="{{ path(route) }}" method="post" data-turbo-confirm="{{ message }}">
-        <input type="hidden" name="_csrf_token" value="{{ csrf_token(intent) }}">
-        <label>
-            Pour confirmer, saisissez SUPPRIMER
-            <input name="confirmation" type="text" required autocomplete="off">
-        </label>
-        <button class="primary" type="submit">{{ button }}</button>
-    </form>
-</details>
+<div data-controller="form-dialog" data-action="turbo:before-cache@document->form-dialog#close">
+    <button
+        type="button"
+        class="outline"
+        aria-haspopup="dialog"
+        aria-controls="{{ intent }}-dialog"
+        data-action="form-dialog#open"
+    >
+        {{ title }}
+    </button>
+    <dialog
+        id="{{ intent }}-dialog"
+        class="action-confirmation"
+        aria-labelledby="{{ intent }}-title"
+        aria-describedby="{{ intent }}-message"
+        data-form-dialog-target="dialog"
+        data-action="close->form-dialog#resetForm"
+    >
+        <h2 id="{{ intent }}-title">{{ title }}</h2>
+        <p id="{{ intent }}-message">{{ message }}</p>
+        <form action="{{ path(route) }}" method="post" data-form-dialog-target="form">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token(intent) }}">
+            <label>
+                Pour confirmer, saisissez SUPPRIMER
+                <input name="confirmation" type="text" required pattern="SUPPRIMER" autocomplete="off">
+            </label>
+            <div class="actions">
+                <button type="button" class="outline" data-action="form-dialog#close" autofocus>Annuler</button>
+                <button type="submit" class="primary">Supprimer</button>
+            </div>
+        </form>
+    </dialog>
+</div>

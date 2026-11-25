@@ -47,18 +47,14 @@
         </table>
     {% endif %}
     {% if trip.statut == 'ouvert' %}
-        <details class="admin-card admin-confirmation">
-            <summary class="disclosure-button">Annuler le trajet</summary>
-            <p>Les réservations actives seront annulées. Le conducteur et les passagers recevront une notification.</p>
-            <form
-                action="{{ path('unishare_admin_trip_cancel', {id: trip.id}) }}"
-                method="post"
-                data-turbo-confirm="Annuler ce trajet et ses réservations actives ?"
-            >
-                <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_trip_cancel_' ~ trip.id) }}">
-                <button type="submit" class="outline">Confirmer l’annulation du trajet</button>
-            </form>
-        </details>
+        <form
+            action="{{ path('unishare_admin_trip_cancel', {id: trip.id}) }}"
+            method="post"
+            data-turbo-confirm="Annuler ce trajet et ses réservations actives ? Le conducteur et les passagers recevront une notification."
+        >
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_trip_cancel_' ~ trip.id) }}">
+            <button type="submit" class="outline">Annuler le trajet</button>
+        </form>
         <form
             class="admin-card admin-config"
             method="post"
@@ -103,17 +99,13 @@
             <button type="submit" class="primary">Enregistrer le trajet</button>
         </form>
     {% else %}
-        <details class="admin-card admin-confirmation">
-            <summary class="disclosure-button">Supprimer le trajet</summary>
-            <p>Le trajet annulé et son historique de réservations seront supprimés définitivement.</p>
-            <form
-                action="{{ path('unishare_admin_trip_delete', {id: trip.id}) }}"
-                method="post"
-                data-turbo-confirm="Supprimer définitivement ce trajet et son historique de réservations ?"
-            >
-                <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_trip_delete_' ~ trip.id) }}">
-                <button class="outline" type="submit">Confirmer la suppression du trajet</button>
-            </form>
-        </details>
+        <form
+            action="{{ path('unishare_admin_trip_delete', {id: trip.id}) }}"
+            method="post"
+            data-turbo-confirm="Supprimer définitivement ce trajet annulé et son historique de réservations ?"
+        >
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_trip_delete_' ~ trip.id) }}">
+            <button type="submit" class="outline">Supprimer le trajet</button>
+        </form>
     {% endif %}
 {% endblock %}

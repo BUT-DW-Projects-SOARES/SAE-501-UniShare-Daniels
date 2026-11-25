@@ -57,6 +57,7 @@ main {
 }
 a {
     color: var(--blue);
+    text-decoration: none;
 }
 button,
 input,
@@ -94,7 +95,6 @@ button,
 .text-button {
     border-color: transparent;
     color: var(--blue);
-    text-decoration: underline;
 }
 @media (hover: hover) {
     button:hover,

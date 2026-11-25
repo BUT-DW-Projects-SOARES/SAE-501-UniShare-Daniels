@@ -116,9 +116,13 @@ final class AdminTripTest extends TestCase
 
         $page = $browser->request('GET', '/admin/trajets?date=2000-01-01');
         self::assertStringContainsString('Aucun trajet trouvé.', $page->text());
-        self::assertCount(0, $page->selectButton('Masquer les anciens trajets pour tous'));
+        self::assertCount(0, $page->selectButton('Nettoyer l’historique'));
 
-        $form = $page->selectButton('Confirmer la suppression de tous les trajets')->form();
+        $trigger = $page->selectButton('Supprimer tous les trajets');
+        self::assertSame('dialog', $trigger->attr('aria-haspopup'));
+        $dialog = $page->filter('dialog#' . $trigger->attr('aria-controls'));
+        self::assertSame('SUPPRIMER', $dialog->filter('input[name="confirmation"]')->attr('pattern'));
+        $form = $dialog->selectButton('Supprimer')->form();
         $browser->submit($form, ['confirmation' => 'NON']);
         self::assertSame(303, $browser->getResponse()->getStatusCode());
         self::assertSame(
@@ -127,7 +131,7 @@ final class AdminTripTest extends TestCase
         );
 
         $page = $browser->followRedirect();
-        $form = $page->selectButton('Confirmer la suppression de tous les trajets')->form();
+        $form = $page->filter('#admin_trips_delete_all-dialog')->selectButton('Supprimer')->form();
         $browser->submit($form, ['confirmation' => 'SUPPRIMER']);
         self::assertSame(303, $browser->getResponse()->getStatusCode());
         self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM trajet'));
@@ -142,8 +146,8 @@ final class AdminTripTest extends TestCase
         );
         self::assertSame(0, $this->admin->deleteAllTrips());
         $page = $browser->followRedirect();
-        self::assertCount(0, $page->selectButton('Confirmer la suppression de tous les trajets'));
-        self::assertCount(0, $page->selectButton('Masquer les anciens trajets pour tous'));
+        self::assertCount(0, $page->filter('#admin_trips_delete_all-dialog')->selectButton('Supprimer'));
+        self::assertCount(0, $page->selectButton('Nettoyer l’historique'));
     }
 
     public function testInvalidPairEditsAreAtomicAndSilent(): void

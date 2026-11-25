@@ -81,7 +81,7 @@ final class AdminActionsTest extends TestCase
         $browser = new KernelBrowser($this->kernel);
         $browser->loginUser($admin);
         $page = $browser->request('GET', '/admin/trajets/' . $id);
-        $browser->submit($page->selectButton('Confirmer l’annulation du trajet')->form());
+        $browser->submit($page->selectButton('Annuler le trajet')->form());
         self::assertSame(303, $browser->getResponse()->getStatusCode());
         self::assertSame('annule', $this->connection->fetchOne('SELECT statut FROM trajet WHERE id = ?', [$id]));
         self::assertSame(
@@ -93,7 +93,7 @@ final class AdminActionsTest extends TestCase
         );
 
         $page = $browser->followRedirect();
-        $browser->submit($page->selectButton('Confirmer la suppression du trajet')->form());
+        $browser->submit($page->selectButton('Supprimer le trajet')->form());
         self::assertSame(303, $browser->getResponse()->getStatusCode());
         self::assertFalse($this->connection->fetchOne('SELECT id FROM trajet WHERE id = ?', [$id]));
     }
@@ -208,13 +208,13 @@ final class AdminActionsTest extends TestCase
         );
         $page = $browser->request('GET', '/admin/notifications');
         self::assertGreaterThanOrEqual(3, $page->filter('tbody th .person-initials')->count());
-        $form = $page->selectButton('Confirmer la suppression de toutes les notifications')->form();
+        $form = $page->filter('#admin_notifications_clean-dialog')->selectButton('Supprimer')->form();
         $browser->submit($form, ['confirmation' => 'NON']);
         self::assertSame(303, $browser->getResponse()->getStatusCode());
         self::assertGreaterThan(0, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM notification'));
 
         $page = $browser->followRedirect();
-        $form = $page->selectButton('Confirmer la suppression de toutes les notifications')->form();
+        $form = $page->filter('#admin_notifications_clean-dialog')->selectButton('Supprimer')->form();
         $browser->submit($form, ['confirmation' => 'SUPPRIMER']);
         self::assertSame(303, $browser->getResponse()->getStatusCode());
         self::assertSame(
