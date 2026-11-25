@@ -333,19 +333,9 @@
     background: var(--surface);
 }
 #close-menu {
-    position: fixed;
-    top: 0;
-    left: min(75vw, 340px);
-    z-index: 12;
-    height: var(--mobile-toolbar-height);
-    color: var(--blue-web);
-    font-size: var(--text-size);
-}
-.sidebar-collapsed #close-menu {
-    visibility: hidden;
-}
-#close-menu {
-    border: 0;
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
     background: transparent;
     color: var(--blue);
 }
@@ -382,13 +372,14 @@ body:has(.app-shell:not(.sidebar-collapsed)) {
 }
 .mobile-menu-heading {
     --signature-size: clamp(14px, 4vw, 22px);
+    position: relative;
     display: flex;
     justify-content: center;
     align-items: center;
     flex-direction: column;
     gap: 14px;
     min-height: 128px;
-    padding: 20px 4px;
+    padding: 44px 4px 20px;
     background: var(--pale);
     border-bottom: 1px solid var(--blue-line);
 }
