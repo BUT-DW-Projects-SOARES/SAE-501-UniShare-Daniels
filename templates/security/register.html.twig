@@ -21,7 +21,6 @@
                 method="post"
                 data-turbo="false"
                 action="{{ path('unishare_register') }}"
-                data-turbo-confirm="Envoyer votre demande d’inscription ?"
             >
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('register') }}">
                 <label for="registration-first-name">Prénom</label>
