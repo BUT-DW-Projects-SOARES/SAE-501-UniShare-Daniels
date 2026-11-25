@@ -102,13 +102,8 @@ body * {
     scrollbar-color: var(--blue) var(--canvas);
     scrollbar-width: thin;
 }
-html,
-body {
-    scrollbar-width: none;
-}
-html::-webkit-scrollbar,
-body::-webkit-scrollbar {
-    display: none;
+html {
+    scrollbar-width: thin;
 }
 ::-webkit-scrollbar {
     width: 10px;

@@ -92,14 +92,14 @@
             <section class="calendar-panel ride-panel" aria-labelledby="ride-title">
                 <h2 id="ride-title">Covoiturages</h2>
                 <div id="rides">
+                    {% if day.proposalDirections %}
+                        <button class="primary" data-propose="{{ day.date }}" type="button">
+                            <span class="interface-icon" aria-hidden="true"><span class="us us-plus"></span></span>
+                            Proposer une voiture
+                        </button>
+                    {% endif %}
                     {% if day.offers %}
-                        <div
-                            class="ride-day-list"
-                            tabindex="0"
-                            role="region"
-                            aria-label="Trajets du {{ day.label }}"
-                            data-ride-day="{{ day.date }}"
-                        >
+                        <div class="ride-day-list" data-ride-day="{{ day.date }}">
                             {% for ride in day.offers %}
                                 {% include 'calendar/_ride.html.twig' with {ride: ride, history: not ride.upcoming} %}
                             {% endfor %}
@@ -107,12 +107,7 @@
                     {% else %}
                         <p class="empty">Aucun covoiturage proposé pour cette date.</p>
                     {% endif %}
-                    {% if day.proposalDirections %}
-                        <button class="outline" data-propose="{{ day.date }}" type="button">
-                            <span class="interface-icon" aria-hidden="true"><span class="us us-plus"></span></span>
-                            Proposer une voiture
-                        </button>
-                    {% elseif day.date >= today and not day.own %}
+                    {% if not day.proposalDirections and day.date >= today and not day.own %}
                         <p class="ride-day-notice">
                             Un cours à Haguenau dans votre planning ADE permet de proposer une voiture.
                         </p>
