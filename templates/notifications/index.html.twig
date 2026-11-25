@@ -5,12 +5,12 @@
 {% block content %}
     {% set unread = notifications|filter(notification => notification.lue_le is null)|length %}
     <section class="notifications-page">
-        <header class="intro notifications-heading">
+        <header class="intro intro-with-actions">
             <div>
                 <h1>Notifications</h1>
                 <p>Suivez les réservations et les changements liés à vos covoiturages.</p>
             </div>
-            <div class="notification-heading-actions">
+            <div class="heading-actions">
                 <a
                     class="outline link-button"
                     href="{{ path('unishare_account', {_fragment: 'notification-settings'}) }}"

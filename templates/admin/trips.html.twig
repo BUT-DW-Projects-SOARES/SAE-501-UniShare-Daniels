@@ -6,25 +6,29 @@
 
 {% block admin_body %}
     {{ section('Trajets', 'Suivez les covoiturages proposés et leurs participants.') }}
-    {% if listing.actions.can_clean %}
-        <form
-            action="{{ path('unishare_admin_trips_clean') }}"
-            method="post"
-            data-turbo-confirm="Masquer les trajets passés dans cette liste et dans « Mes trajets » pour tous les comptes ? Les statistiques sont conservées."
-        >
-            <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_trips_clean') }}">
-            <button class="outline" type="submit">Nettoyer l’historique</button>
-        </form>
-    {% endif %}
-    {% if listing.actions.can_delete %}
-        {%
-            include 'admin/_confirm_bulk_delete.html.twig' with {
-                title: 'Supprimer tous les trajets',
-                message: 'Tous les trajets passés et à venir ainsi que leurs réservations seront supprimés définitivement, pour tous les comptes. Les statistiques de covoiturage seront remises à zéro.',
-                route: 'unishare_admin_trips_delete_all',
-                intent: 'admin_trips_delete_all'
-            } only
-        %}
+    {% if listing.actions.can_clean or listing.actions.can_delete %}
+        <div class="heading-actions">
+            {% if listing.actions.can_clean %}
+                <form
+                    action="{{ path('unishare_admin_trips_clean') }}"
+                    method="post"
+                    data-turbo-confirm="Masquer les trajets passés dans cette liste et dans « Mes trajets » pour tous les comptes ? Les statistiques sont conservées."
+                >
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_trips_clean') }}">
+                    <button class="outline" type="submit">Nettoyer l’historique</button>
+                </form>
+            {% endif %}
+            {% if listing.actions.can_delete %}
+                {%
+                    include 'admin/_confirm_bulk_delete.html.twig' with {
+                        title: 'Supprimer tous les trajets',
+                        message: 'Tous les trajets passés et à venir ainsi que leurs réservations seront supprimés définitivement, pour tous les comptes. Les statistiques de covoiturage seront remises à zéro.',
+                        route: 'unishare_admin_trips_delete_all',
+                        intent: 'admin_trips_delete_all'
+                    } only
+                %}
+            {% endif %}
+        </div>
     {% endif %}
     <form class="admin-filters" action="{{ path('unishare_admin_trips') }}" method="get">
         <label>Date <input type="date" name="date" value="{{ date }}"></label>

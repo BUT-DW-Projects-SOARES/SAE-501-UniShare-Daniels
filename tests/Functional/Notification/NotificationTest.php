@@ -74,7 +74,7 @@ final class NotificationTest extends TestCase
                 'Toutes vos notifications sont marquées comme lues.',
                 $list->filter('.toast-message')->text(),
             );
-            $clearButton = $list->filter('.notification-heading-actions')->selectButton('Vider l’historique');
+            $clearButton = $list->filter('.heading-actions')->selectButton('Vider l’historique');
             self::assertCount(1, $clearButton);
             $browser->submit($clearButton->form());
             self::assertSame(303, $browser->getResponse()->getStatusCode());
