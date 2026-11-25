@@ -430,34 +430,22 @@ body:has(.app-shell:not(.sidebar-collapsed)) .footer-top {
         z-index: 7;
         min-height: var(--mobile-toolbar-height);
         display: grid;
-        grid-template-columns: 1fr auto 1fr;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
         align-items: center;
         padding-inline: 8px;
+        border-bottom: 1px solid var(--blue-line);
     }
     .mobile-brand {
-        grid-column: 2;
         display: grid;
-        justify-items: center;
         min-width: 0;
         padding-block: 5px;
-    }
-    .mobile-account-actions {
-        display: flex;
-        align-items: center;
-    }
-    .mobile-account-actions .topbar-action {
-        width: 44px;
-        min-height: 44px;
-        justify-content: center;
     }
     .mobile-toolbar .service {
         color: var(--ink);
         font-size: clamp(1.125rem, 3vw, 1.5rem);
     }
     .mobile-toolbar .topbar-actions {
-        grid-column: 3;
-        display: flex;
-        align-items: center;
+        justify-self: end;
         gap: 0;
     }
     .mobile-toolbar .topbar-action-label {
@@ -478,9 +466,43 @@ body:has(.app-shell:not(.sidebar-collapsed)) .footer-top {
         background: transparent;
         color: var(--blue);
     }
-    .mobile-toolbar :is(.logout-form, .mobile-account-actions) {
-        gap: 0;
+    .mobile-account-dialog {
+        position: fixed;
+        inset: calc(var(--mobile-toolbar-height) + 4px) 8px auto auto;
+        width: min(20rem, calc(100% - 16px));
+        max-height: calc(100dvh - var(--mobile-toolbar-height) - 12px);
         margin: 0;
+        padding: 0;
+        background: var(--surface);
+        color: var(--ink);
+    }
+    .mobile-account-panel {
+        display: grid;
+        gap: 8px;
+        padding: 12px;
+    }
+    .mobile-account-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    .mobile-account-heading h2 {
+        margin: 0;
+        font-size: 1.125rem;
+        overflow-wrap: anywhere;
+    }
+    .mobile-account-panel .topbar-action {
+        justify-content: flex-start;
+        width: 100%;
+        border-color: var(--line);
+    }
+    .mobile-account-panel .topbar-action-label {
+        display: inline;
+    }
+    .mobile-account-heading .topbar-action {
+        justify-content: center;
+        padding: 0;
     }
     .topbar .masthead {
         grid-template-columns: 1fr;
@@ -612,9 +634,15 @@ body:has(.app-shell:not(.sidebar-collapsed)) .footer-top {
 .result-list li + li {
     margin-top: 16px;
 }
-@media (max-width: 575.98px) {
-    .mobile-toolbar .topbar-actions {
-        gap: 0;
+@media (max-width: 419px) {
+    .mobile-toolbar {
+        padding-inline: 4px;
+    }
+    .mobile-toolbar :is(.topbar-action, .notification-link, .site-search > summary, #menu-toggle) {
+        --compact-action-width: clamp(32px, 9vw, 44px);
+        flex-basis: var(--compact-action-width);
+        width: var(--compact-action-width);
+        min-width: 0;
     }
 }
 
