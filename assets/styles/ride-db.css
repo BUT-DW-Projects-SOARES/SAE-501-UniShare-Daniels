@@ -176,10 +176,6 @@
     background: var(--pale);
     color: var(--blue);
 }
-:is(.calendar-ride-details, .ride-join-comment) > summary {
-    padding-block: 8px;
-    color: var(--blue);
-}
 #dialog select,
 .ride-edit select {
     width: 100%;

@@ -10,21 +10,15 @@
             <a class="outline link-button" href="{{ path('unishare_calendar') }}">Voir le calendrier</a>
         </div>
         {% if canCleanHistory %}
-            <details class="panel panel-wide trips-cleanup">
-                <summary>Nettoyer l’historique</summary>
-                <p>
-                    Masquer de cette page les trajets dont l’heure de départ est passée ? Les statistiques sont
-                    conservées.
-                </p>
-                <form
-                    action="{{ path('unishare_trips_clean') }}"
-                    method="post"
-                    data-turbo-confirm="Masquer les anciens trajets dans votre historique ?"
-                >
-                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('trips_clean') }}">
-                    <button class="outline" type="submit">Masquer les anciens trajets</button>
-                </form>
-            </details>
+            <form
+                class="trips-cleanup"
+                action="{{ path('unishare_trips_clean') }}"
+                method="post"
+                data-turbo-confirm="Masquer les trajets passés dans votre historique ? Les statistiques sont conservées."
+            >
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('trips_clean') }}">
+                <button class="outline" type="submit">Nettoyer l’historique</button>
+            </form>
         {% endif %}
         <div class="trips-layout">
             <section class="panel trips-section-card" aria-labelledby="active-trips-title">

@@ -26,23 +26,21 @@
                         <button type="submit" class="outline">Tout marquer comme lu</button>
                     </form>
                 {% endif %}
+                {% if notifications is not empty %}
+                    <form
+                        method="post"
+                        action="{{ path('unishare_notifications_clear') }}"
+                        data-turbo-confirm="Vider votre historique de notifications ?"
+                    >
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token('notification-clear') }}">
+                        <button type="submit" class="outline">Vider l’historique</button>
+                    </form>
+                {% endif %}
             </div>
         </header>
         {% if notifications is empty %}
             <p class="panel">Vous n’avez aucune notification.</p>
         {% else %}
-            <details class="panel panel-wide notification-clear">
-                <summary>Vider l’historique</summary>
-                <form
-                    method="post"
-                    action="{{ path('unishare_notifications_clear') }}"
-                    data-turbo-confirm="Vider votre historique de notifications ?"
-                >
-                    <p>Retirer toutes les notifications de votre historique&nbsp;?</p>
-                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('notification-clear') }}">
-                    <button type="submit" class="outline danger">Confirmer</button>
-                </form>
-            </details>
             <ul class="notification-list">
                 {% for notification in notifications %}
                     <li class="notification-item{{ notification.lue_le is null ? ' notification-unread' : '' }}">

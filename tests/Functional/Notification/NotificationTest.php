@@ -74,13 +74,15 @@ final class NotificationTest extends TestCase
                 'Toutes vos notifications sont marquées comme lues.',
                 $list->filter('.toast-message')->text(),
             );
-            self::assertCount(1, $list->filter('.notification-clear + .notification-list'));
-            $browser->submit($list->filterXPath('//form[@action="/notifications/vider"]')->form());
+            $clearButton = $list->filter('.notification-heading-actions')->selectButton('Vider l’historique');
+            self::assertCount(1, $clearButton);
+            $browser->submit($clearButton->form());
             self::assertSame(303, $browser->getResponse()->getStatusCode());
             self::assertNotNull($database->fetchOne('SELECT masquee_le FROM notification WHERE id = ?', [$ownId]));
             self::assertNull($database->fetchOne('SELECT masquee_le FROM notification WHERE id = ?', [$otherId]));
             $list = $browser->followRedirect();
             self::assertCount(0, $list->filter('.notification-list'));
+            self::assertCount(0, $list->selectButton('Vider l’historique'));
             self::assertSame('Votre historique de notifications a été vidé.', $list->filter('.toast-message')->text());
         } finally {
             $database->executeStatement('DELETE FROM utilisateur WHERE email IN (?, ?)', [$email, $otherEmail]);

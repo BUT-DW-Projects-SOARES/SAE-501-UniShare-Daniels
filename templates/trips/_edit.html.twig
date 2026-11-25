@@ -1,23 +1,23 @@
-<div class="ride-edit" data-controller="ride-edit" data-action="turbo:before-cache@document->ride-edit#close">
+<div class="ride-edit" data-controller="form-dialog" data-action="turbo:before-cache@document->form-dialog#close">
     <button
         type="button"
         class="outline"
         aria-haspopup="dialog"
         aria-controls="ride-edit-{{ ride.id }}"
-        data-action="ride-edit#open"
+        data-action="form-dialog#open"
     >
         Modifier le trajet
     </button>
     <dialog
         id="ride-edit-{{ ride.id }}"
         aria-labelledby="ride-edit-title-{{ ride.id }}"
-        data-ride-edit-target="dialog"
-        data-action="close->ride-edit#resetForm"
+        data-form-dialog-target="dialog"
+        data-action="close->form-dialog#resetForm"
     >
         <form
             action="{{ path('unishare_trip_edit', {id: ride.id}) }}"
             method="post"
-            data-ride-edit-target="form"
+            data-form-dialog-target="form"
             data-turbo-confirm="Enregistrer les modifications de ce trajet ?"
         >
             <h2 id="ride-edit-title-{{ ride.id }}">Modifier le trajet</h2>
@@ -48,7 +48,7 @@
                 <input type="number" name="capacity" min="1" max="8" value="{{ ride.capacite }}" required>
             </label>
             <div class="actions">
-                <button type="button" class="outline" data-action="ride-edit#close">Annuler</button>
+                <button type="button" class="outline" data-action="form-dialog#close">Annuler</button>
                 <button type="submit" class="primary">Enregistrer le trajet</button>
             </div>
         </form>

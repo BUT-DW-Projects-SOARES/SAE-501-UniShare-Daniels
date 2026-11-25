@@ -103,9 +103,6 @@
     display: block;
     font-weight: 700;
 }
-.notification-clear {
-    margin-block: var(--frame-space);
-}
 @media (max-width: 899px) {
     .mobile-toolbar:has(.notification-link-mobile) {
         grid-template-columns: auto minmax(0, 1fr) auto;

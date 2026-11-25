@@ -149,25 +149,19 @@
                 </form>
                 <div class="account-card-actions">
                     {% if calendarStatus %}
-                        <details class="account-calendar-delete">
-                            <summary>Supprimer mon planning</summary>
-                            <p>
-                                Supprimer le lien ADE et toutes vos présences importées ? Vos covoiturages existants
-                                seront conservés.
-                            </p>
-                            <form
-                                action="{{ path('unishare_account_update', {action: 'supprimer-calendrier'}) }}"
-                                method="post"
-                                data-turbo-confirm="Supprimer votre planning ADE et les présences importées ?"
+                        <form
+                            class="account-calendar-delete"
+                            action="{{ path('unishare_account_update', {action: 'supprimer-calendrier'}) }}"
+                            method="post"
+                            data-turbo-confirm="Supprimer votre planning ADE et les présences importées ? Vos covoiturages sont conservés."
+                        >
+                            <input
+                                type="hidden"
+                                name="_csrf_token"
+                                value="{{ csrf_token('account_supprimer-calendrier') }}"
                             >
-                                <input
-                                    type="hidden"
-                                    name="_csrf_token"
-                                    value="{{ csrf_token('account_supprimer-calendrier') }}"
-                                >
-                                <button class="outline" type="submit">Confirmer la suppression du planning</button>
-                            </form>
-                        </details>
+                            <button class="outline" type="submit">Supprimer mon planning</button>
+                        </form>
                     {% endif %}
                     <button class="primary" type="submit" form="account-calendar-form">
                         Enregistrer et synchroniser le calendrier

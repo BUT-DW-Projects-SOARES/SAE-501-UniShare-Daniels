@@ -1055,9 +1055,11 @@ final class AccountTest extends WebTestCase
         $page = $client->request('GET', '/compte');
         self::assertCount(
             1,
-            $page->filter('.account-card-actions > details + button[form="account-calendar-form"].primary'),
+            $page->filter(
+                '.account-card-actions > .account-calendar-delete + button[form="account-calendar-form"].primary',
+            ),
         );
-        $client->submit($page->selectButton('Confirmer la suppression du planning')->form());
+        $client->submit($page->selectButton('Supprimer mon planning')->form());
         self::assertResponseRedirects('/compte', 303);
         self::assertFalse($this->database->fetchOne('SELECT id FROM calendrier_ade WHERE id = ?', [$calendars[0]]));
         self::assertSame(

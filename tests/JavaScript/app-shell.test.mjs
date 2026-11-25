@@ -38,7 +38,7 @@ globalThis.getComputedStyle = window.getComputedStyle.bind(window);
 globalThis.matchMedia = () => Object.assign(new window.EventTarget(), { matches: true });
 Object.defineProperty(window, 'isSecureContext', { value: true });
 const { default: AppController } = await import('../../assets/js/controllers/app_controller.js');
-const { default: RideEditController } = await import('../../assets/js/controllers/ride_edit_controller.js');
+const { default: FormDialogController } = await import('../../assets/js/controllers/form_dialog_controller.js');
 const fixture = () => `
     <div id="app-shell">
         <header class="topbar" tabindex="-1"></header>
@@ -219,7 +219,7 @@ test('ride edit opens only the selected modal and resets it before Turbo caches 
             dialog.dispatchEvent(new Event('close'));
         };
     }
-    app.register('ride-edit', RideEditController);
+    app.register('form-dialog', FormDialogController);
     await flush();
 
     second.querySelector('button').click();
@@ -227,7 +227,7 @@ test('ride edit opens only the selected modal and resets it before Turbo caches 
     assert.equal(secondDialog.open, true);
     const time = second.querySelector('[name=departure]');
     time.value = '08:00';
-    second.querySelector('button[data-action="ride-edit#close"]').click();
+    second.querySelector('button[data-action="form-dialog#close"]').click();
     assert.equal(secondDialog.open, false);
     assert.equal(time.value, '07:15');
 

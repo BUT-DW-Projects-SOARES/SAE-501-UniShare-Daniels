@@ -28,6 +28,14 @@ final class RegistrationTest extends WebTestCase
         $client->request('GET', '/aide');
         self::assertResponseIsSuccessful();
         self::assertSelectorExists('#guide-ade:not([open])');
+        self::assertSelectorNotExists('#help details[open]');
+        $page = $client->getCrawler();
+        $legal = $page->filter('#help a[href="/mentions-legales#donnees-personnelles"]');
+        self::assertCount(1, $legal);
+        self::assertSame('Mentions légales', $legal->text());
+        $client->click($legal->link());
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('#donnees-personnelles');
     }
 
     public function testAnEnrolleeConfirmsTheirAddressBeforeTheAdminCanApprove(): void
