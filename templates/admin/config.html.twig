@@ -186,11 +186,19 @@
                         value="{{ settings.mail_signature }}"
                         maxlength="255"
                     >
+                    <button type="submit" form="admin-mail-test" class="outline">
+                        Envoyer un courriel de test à mon adresse
+                    </button>
                     <button type="submit" class="primary">Enregistrer les courriels</button>
                 </form>
-                <form action="{{ path('unishare_admin_mail_test') }}" method="post">
+                <form
+                    id="admin-mail-test"
+                    action="{{ path('unishare_admin_mail_test') }}"
+                    method="post"
+                    data-turbo-confirm="Envoyer un courriel de test à votre adresse ?"
+                    hidden
+                >
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_mail_test') }}">
-                    <button type="submit" class="outline">Envoyer un courriel de test à mon adresse</button>
                 </form>
             </section>
         </div>
@@ -212,7 +220,7 @@
                 <h3>Salles ADE à Haguenau</h3>
                 <form action="{{ path('unishare_admin_ade_rooms_save') }}" method="post" class="admin-config">
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_ade_rooms') }}">
-                    <label for="ade-room-aliases">Codes de salles supplémentaires (facultatif)</label>
+                    <label for="ade-room-aliases">Codes ADE de salles non reconnues (facultatif)</label>
                     <textarea
                         id="ade-room-aliases"
                         name="ade_room_aliases"
@@ -221,8 +229,10 @@
                         aria-describedby="ade-room-aliases-help"
                     >{{ adeRoomAliases }}</textarea>
                     <p id="ade-room-aliases-help">
-                        Indiquez un code exact par ligne, validé dans ADE pour l’IUT de Haguenau. Évitez les noms
-                        utilisés dans plusieurs campus. Les codes s’appliquent aux prochaines synchronisations.
+                        Laissez ce champ vide si vos présences à Haguenau sont bien importées. Si un cours à l’IUT
+                        manque parce que sa salle n’est pas reconnue, ajoutez le code exact affiché dans ADE, un par
+                        ligne. Choisissez des codes propres à Haguenau. Ils seront utilisés à la prochaine
+                        synchronisation.
                     </p>
                     <button class="primary" type="submit">Enregistrer les codes de salles</button>
                 </form>
