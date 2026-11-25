@@ -130,10 +130,6 @@
                                 </p>
                                 {% if day.own %}
                                     <section class="presence-self" aria-label="Votre présence">
-                                        <div class="presence-axis" aria-hidden="true">
-                                            <span>{{ day.axisFirst }}</span><span>{{ day.axisMiddle }}</span
-                                            ><span>{{ day.axisLast }}</span>
-                                        </div>
                                         <ul class="presence-rows">
                                             {% include 'calendar/_presence.html.twig' with {teacher: day.own, own: true} %}
                                         </ul>
@@ -143,12 +139,6 @@
                             {% set colleagues = day.teachers|filter(teacher => teacher.id != app.user.id) %}
                             {% if colleagues %}
                                 <section class="presence-colleagues" aria-label="Collègues à Haguenau">
-                                    {% if not day.own %}
-                                        <div class="presence-axis" aria-hidden="true">
-                                            <span>{{ day.axisFirst }}</span><span>{{ day.axisMiddle }}</span
-                                            ><span>{{ day.axisLast }}</span>
-                                        </div>
-                                    {% endif %}
                                     <ul class="presence-rows">
                                         {% set visibleCount = day.own ? 3 : 4 %}
                                         {% for teacher in colleagues|slice(0, visibleCount) %}

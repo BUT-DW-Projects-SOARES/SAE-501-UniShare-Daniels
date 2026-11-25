@@ -13,12 +13,17 @@
     background: var(--surface);
 }
 .presence-axis {
-    display: flex;
-    justify-content: space-between;
-    margin-inline: 12px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     color: var(--muted);
     font-size: var(--small-text-size);
     font-variant-numeric: tabular-nums;
+}
+.presence-axis span:nth-child(2) {
+    text-align: center;
+}
+.presence-axis span:last-child {
+    text-align: end;
 }
 .presence-rows {
     list-style: none;
@@ -105,9 +110,6 @@
     width: 100%;
     height: 27px;
     background: var(--presence-tint);
-}
-.presence-track:has(.presence-delay) {
-    height: 38px;
 }
 .presence-span {
     fill: var(--presence-span-color);

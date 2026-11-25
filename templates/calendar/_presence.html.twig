@@ -33,11 +33,16 @@
         <strong>{{ person(teacher.id, own ? 'Vous' : teacher.name, teacher.has_avatar) }}</strong>
         <span class="presence-hours">{{ teacher.first_label }} - {{ teacher.last_label }}</span>
     </div>
+    <div class="presence-axis" aria-hidden="true">
+        <span>{{ day.axisFirst }}</span>
+        <span>{{ day.axisMiddle }}</span>
+        <span>{{ day.axisLast }}</span>
+    </div>
     <svg class="presence-track" aria-hidden="true">
         <defs><pattern id="wait-{{ day.date }}-{{ teacher.id }}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect class="presence-hatch-ground" width="6" height="6"></rect><rect class="presence-hatch-line" width="2" height="6"></rect></pattern></defs>
         <rect class="presence-span" x="{{ teacher.track_left }}%" y="0" width="{{ teacher.track_width }}%" height="27"></rect>
         {% for delay in teacher.delays %}
-          <rect class="presence-delay" x="{{ delay.left }}%" y="27" width="{{ delay.width }}%" height="11" fill="url(#wait-{{ day.date }}-{{ teacher.id }})"></rect>
+          <rect class="presence-delay" x="{{ delay.left }}%" y="16" width="{{ delay.width }}%" height="11" fill="url(#wait-{{ day.date }}-{{ teacher.id }})"></rect>
         {% endfor %}
     </svg>
     {% if not own %}

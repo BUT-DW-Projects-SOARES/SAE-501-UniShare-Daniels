@@ -16,6 +16,7 @@ use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -257,7 +258,12 @@ final class RideTest extends TestCase
                     'recommended_directions' => $recommended,
                 ],
                 'own' => false,
-                'day' => ['date' => '2099-01-01'],
+                'day' => [
+                    'date' => '2099-01-01',
+                    'axisFirst' => '8 h',
+                    'axisMiddle' => '12 h 30',
+                    'axisLast' => '17 h',
+                ],
                 'today' => '2099-01-02',
             ]);
             self::assertStringNotContainsString('presence-highlight-', $html);
@@ -989,6 +995,7 @@ final class RideTest extends TestCase
     public function testCalendarAxisKeepsHalfHourMidpointAndWholeHourFormat(): void
     {
         $driver = $this->teacher();
+        $this->teacher();
         $this->database->executeStatement(
             'UPDATE creneau_cours c JOIN calendrier_ade a ON a.id = c.calendrier_id SET c.fin_utc = DATE_ADD(c.fin_utc, INTERVAL 1 HOUR) WHERE a.utilisateur_id = ? AND c.uid_ical = ?',
             [$driver, 'fixture-' . $driver . '-1'],
@@ -997,7 +1004,18 @@ final class RideTest extends TestCase
         $browser->loginUser($this->securityUser($driver));
         $page = $browser->request('GET', '/calendrier?date=' . $this->date);
         self::assertSame(200, $browser->getResponse()->getStatusCode());
-        self::assertStringContainsString('12 h 30', $page->text());
+        $axes = $page->filter('.presence-row > .presence-axis');
+        self::assertCount(2, $axes);
+        foreach ($axes as $axis) {
+            self::assertSame(
+                ['8 h', '12 h 30', '17 h'],
+                (new Crawler($axis))->filter('span')->each(static fn(Crawler $label): string => $label->text()),
+            );
+        }
+        $delay = $page->filter('.presence-axis + .presence-track .presence-delay');
+        self::assertCount(1, $delay);
+        self::assertSame('16', $delay->attr('y'));
+        self::assertSame('11', $delay->attr('height'));
         $label = new \ReflectionMethod(\App\Controller\Home\RideController::class, 'axisLabel');
         self::assertSame('8 h', $label->invoke(null, 480));
         self::assertSame('17 h', $label->invoke(null, 1020));
