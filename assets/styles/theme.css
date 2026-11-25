@@ -108,6 +108,12 @@ html::-webkit-scrollbar-thumb {
     background: var(--viewport-scrollbar-thumb);
     border-color: transparent;
 }
+@supports selector(::-webkit-scrollbar) {
+    html {
+        scrollbar-color: auto;
+        scrollbar-width: auto;
+    }
+}
 ::-webkit-scrollbar {
     width: 10px;
     height: 10px;

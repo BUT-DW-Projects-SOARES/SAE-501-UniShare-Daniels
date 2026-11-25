@@ -517,7 +517,20 @@ label input {
         grid-auto-columns: calc(100% - 28px);
         overflow-x: auto;
         scroll-snap-type: x proximity;
+        scrollbar-color: var(--blue) transparent;
         padding-block-end: 6px;
+    }
+    .ride-day-list::-webkit-scrollbar-track {
+        background: transparent;
+    }
+    .ride-day-list::-webkit-scrollbar-thumb {
+        border-color: transparent;
+    }
+    @supports selector(::-webkit-scrollbar) {
+        .ride-day-list {
+            scrollbar-color: auto;
+            scrollbar-width: auto;
+        }
     }
     .ride-day-list:has(> .ride:only-child) {
         grid-auto-columns: 100%;
