@@ -13,6 +13,7 @@ registerHooks({
 });
 const { confirmAction, confirmNonTurboForms } = await import('../../assets/js/features/confirmations.js');
 const { initPageScrollbar, preservePageScroll } = await import('../../assets/js/core/page-scrollbar.js');
+const { configurePageTransitions } = await import('../../assets/js/core/page-transitions.js');
 const { initCalendar } = await import('../../assets/js/features/calendar.js');
 
 function openDocument(html) {
@@ -208,5 +209,38 @@ test('app navigation preserves the position during the render and lets Turbo han
         assert.equal(navigator.currentVisit.scrolled, undefined);
         assert.equal(navigation.render, render);
     }
+    dom.window.close();
+});
+
+test('only navigation to another pathname enables the page fade', () => {
+    const dom = new JSDOM('<meta name="view-transition" content="same-origin">', {
+        url: 'https://example.invalid/calendrier',
+    });
+    globalThis.window = dom.window;
+    globalThis.document = dom.window.document;
+    const transition = document.querySelector('meta[name="view-transition"]');
+    const visit = (target) =>
+        document.dispatchEvent(
+            new window.CustomEvent('turbo:visit', { detail: { url: new URL(target, window.location.href).href } }),
+        );
+
+    configurePageTransitions();
+    for (const target of ['/calendrier', '?date=2026-11-26', '#trajets']) {
+        visit(target);
+        assert.equal(transition.content, 'none');
+    }
+
+    visit('/trajets');
+    assert.equal(transition.content, 'same-origin');
+
+    window.history.pushState(null, '', '/trajets');
+    document.dispatchEvent(new window.Event('turbo:render'));
+    visit('/trajets');
+    assert.equal(transition.content, 'none');
+
+    window.history.replaceState(null, '', '/calendrier');
+    visit('/calendrier');
+    assert.equal(transition.content, 'same-origin');
+
     dom.window.close();
 });
