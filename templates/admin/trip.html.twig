@@ -47,6 +47,18 @@
         </table>
     {% endif %}
     {% if trip.statut == 'ouvert' %}
+        <details class="admin-card admin-confirmation">
+            <summary>Annuler le trajet</summary>
+            <p>Les réservations actives seront annulées. Le conducteur et les passagers recevront une notification.</p>
+            <form
+                action="{{ path('unishare_admin_trip_cancel', {id: trip.id}) }}"
+                method="post"
+                data-turbo-confirm="Annuler ce trajet et ses réservations actives ?"
+            >
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_trip_cancel_' ~ trip.id) }}">
+                <button type="submit" class="outline">Confirmer l’annulation du trajet</button>
+            </form>
+        </details>
         <form
             class="admin-card admin-config"
             method="post"
@@ -90,18 +102,6 @@
             >
             <button type="submit" class="primary">Enregistrer le trajet</button>
         </form>
-        <details class="admin-card admin-confirmation">
-            <summary>Annuler le trajet</summary>
-            <p>Les réservations actives seront annulées. Le conducteur et les passagers recevront une notification.</p>
-            <form
-                action="{{ path('unishare_admin_trip_cancel', {id: trip.id}) }}"
-                method="post"
-                data-turbo-confirm="Annuler ce trajet et ses réservations actives ?"
-            >
-                <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_trip_cancel_' ~ trip.id) }}">
-                <button type="submit" class="outline">Confirmer l’annulation du trajet</button>
-            </form>
-        </details>
     {% else %}
         <details class="admin-card admin-confirmation">
             <summary>Supprimer le trajet</summary>

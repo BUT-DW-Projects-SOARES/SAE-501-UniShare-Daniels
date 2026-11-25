@@ -740,6 +740,10 @@ final class AccountTest extends WebTestCase
         self::assertNotFalse(getimagesizefromstring($client->getResponse()->getContent()));
 
         $page = $client->request('GET', '/compte');
+        self::assertCount(
+            1,
+            $page->filter('.account-card-actions > form + button[form="account-avatar-form"].primary'),
+        );
         $client->submit($page->selectButton('Supprimer ma photo')->form());
         self::assertResponseRedirects('/compte', 303);
         $client->request('GET', '/compte/photo/' . $user->getId());
@@ -1049,6 +1053,10 @@ final class AccountTest extends WebTestCase
             (int) $this->database->fetchOne('SELECT COUNT(*) FROM calendrier_ade WHERE id IN (?, ?)', $calendars),
         );
         $page = $client->request('GET', '/compte');
+        self::assertCount(
+            1,
+            $page->filter('.account-card-actions > details + button[form="account-calendar-form"].primary'),
+        );
         $client->submit($page->selectButton('Confirmer la suppression du planning')->form());
         self::assertResponseRedirects('/compte', 303);
         self::assertFalse($this->database->fetchOne('SELECT id FROM calendrier_ade WHERE id = ?', [$calendars[0]]));
