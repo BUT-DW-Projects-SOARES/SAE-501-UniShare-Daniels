@@ -336,7 +336,16 @@ final class RideController
             $flash->add('ride_error', 'Le trajet est momentanément occupé. Réessayez.');
         }
 
-        return new RedirectResponse($this->urls->generate('unishare_trips'), Response::HTTP_SEE_OTHER);
+        $query = $request->query->all();
+        $url =
+            ($query['return_to'] ?? null) === 'calendar'
+                ? $this->urls->generate(
+                    'unishare_calendar',
+                    array_filter(array_intersect_key($query, array_flip(['date', 'vue', 'du', 'au'])), 'is_string'),
+                )
+                : $this->urls->generate('unishare_trips');
+
+        return new RedirectResponse($url, Response::HTTP_SEE_OTHER);
     }
 
     #[Route(

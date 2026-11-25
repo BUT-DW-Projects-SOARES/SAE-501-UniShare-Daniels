@@ -61,6 +61,7 @@
                     </span>
                 {% endif %}
                 <form
+                    id="account-avatar-form"
                     class="account-form"
                     action="{{ path('unishare_account_update', {action: 'photo'}) }}"
                     method="post"
@@ -80,18 +81,20 @@
                     <p id="avatar-help" class="muted">
                         PNG, JPEG ou WebP, 1 Mo maximum et 2 000 pixels maximum par côté.
                     </p>
-                    <button class="primary" type="submit">Enregistrer la photo</button>
                 </form>
-                {% if profile.has_avatar %}
-                    <form
-                        action="{{ path('unishare_account_update', {action: 'supprimer-photo'}) }}"
-                        method="post"
-                        data-turbo-confirm="Supprimer votre photo de profil ?"
-                    >
-                        <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_supprimer-photo') }}">
-                        <button class="outline" type="submit">Supprimer ma photo</button>
-                    </form>
-                {% endif %}
+                <div class="account-card-actions">
+                    {% if profile.has_avatar %}
+                        <form
+                            action="{{ path('unishare_account_update', {action: 'supprimer-photo'}) }}"
+                            method="post"
+                            data-turbo-confirm="Supprimer votre photo de profil ?"
+                        >
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_supprimer-photo') }}">
+                            <button class="outline" type="submit">Supprimer ma photo</button>
+                        </form>
+                    {% endif %}
+                    <button class="primary" type="submit" form="account-avatar-form">Enregistrer la photo</button>
+                </div>
             </section>
             <section class="panel">
                 <h2>Planning ADE</h2>
@@ -118,6 +121,7 @@
                     <p>Renseignez votre numéro ADE pour importer vos présences.</p>
                 {% endif %}
                 <form
+                    id="account-calendar-form"
                     class="account-form"
                     action="{{ path('unishare_account_update', {action: 'calendrier'}) }}"
                     method="post"
@@ -142,29 +146,33 @@
                             >Trouver mon numéro ADE</a
                         >
                     </p>
-                    <button class="primary" type="submit">Enregistrer et synchroniser le calendrier</button>
                 </form>
-                {% if calendarStatus %}
-                    <details class="account-calendar-delete">
-                        <summary>Supprimer mon planning</summary>
-                        <p>
-                            Supprimer le lien ADE et toutes vos présences importées ? Vos covoiturages existants seront
-                            conservés.
-                        </p>
-                        <form
-                            action="{{ path('unishare_account_update', {action: 'supprimer-calendrier'}) }}"
-                            method="post"
-                            data-turbo-confirm="Supprimer votre planning ADE et les présences importées ?"
-                        >
-                            <input
-                                type="hidden"
-                                name="_csrf_token"
-                                value="{{ csrf_token('account_supprimer-calendrier') }}"
+                <div class="account-card-actions">
+                    {% if calendarStatus %}
+                        <details class="account-calendar-delete">
+                            <summary>Supprimer mon planning</summary>
+                            <p>
+                                Supprimer le lien ADE et toutes vos présences importées ? Vos covoiturages existants
+                                seront conservés.
+                            </p>
+                            <form
+                                action="{{ path('unishare_account_update', {action: 'supprimer-calendrier'}) }}"
+                                method="post"
+                                data-turbo-confirm="Supprimer votre planning ADE et les présences importées ?"
                             >
-                            <button class="outline" type="submit">Confirmer la suppression du planning</button>
-                        </form>
-                    </details>
-                {% endif %}
+                                <input
+                                    type="hidden"
+                                    name="_csrf_token"
+                                    value="{{ csrf_token('account_supprimer-calendrier') }}"
+                                >
+                                <button class="outline" type="submit">Confirmer la suppression du planning</button>
+                            </form>
+                        </details>
+                    {% endif %}
+                    <button class="primary" type="submit" form="account-calendar-form">
+                        Enregistrer et synchroniser le calendrier
+                    </button>
+                </div>
             </section>
             <section class="panel">
                 <h2>Conseils de compatibilité</h2>

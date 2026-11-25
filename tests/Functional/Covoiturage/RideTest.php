@@ -673,18 +673,28 @@ final class RideTest extends TestCase
         self::assertSame(303, $browser->getResponse()->getStatusCode());
 
         $browser->loginUser($this->securityUser($passenger));
-        $page = $browser->request('GET', '/calendrier?date=' . $this->date);
+        $calendar = '/calendrier?date=' . $this->date . '&vue=personnalise&du=' . $this->date . '&au=' . $this->date;
+        $page = $browser->request('GET', $calendar);
         $browser->submit($page->selectButton('Rejoindre')->first()->form());
         self::assertSame(303, $browser->getResponse()->getStatusCode());
+        self::assertSame($calendar, $browser->getResponse()->headers->get('Location'));
         $page = $browser->followRedirect();
-        self::assertStringContainsString('Réservation confirmée', $page->filter('.trip-card-status')->text());
         self::assertSame('Votre place est réservée.', $page->filter('.toast-message')->text());
+
+        $browser->submit($page->selectButton('Quitter le trajet')->form());
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        self::assertSame($calendar, $browser->getResponse()->headers->get('Location'));
+        $page = $browser->followRedirect();
+        self::assertSame('Votre réservation a été annulée.', $page->filter('.toast-message')->text());
+
+        $browser->submit($page->selectButton('Rejoindre')->form());
+        $browser->followRedirect();
+        $page = $browser->request('GET', '/trajets');
+        self::assertStringContainsString('Réservation confirmée', $page->filter('.trip-card-status')->text());
+        self::assertCount(1, $page->filter('.trip-card-actions > details:last-child.trip-card-contact'));
         $browser->submit($page->selectButton('Confirmer mon départ')->form());
         self::assertSame(303, $browser->getResponse()->getStatusCode());
-        self::assertSame(
-            'Votre réservation a été annulée.',
-            $browser->followRedirect()->filter('.toast-message')->text(),
-        );
+        self::assertSame('/trajets', $browser->getResponse()->headers->get('Location'));
     }
 
     public function testRoundTripSharesDurableGroupAndActionsRemainIndependent(): void

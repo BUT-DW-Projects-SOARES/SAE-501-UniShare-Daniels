@@ -1,6 +1,7 @@
 {% from 'partials/_person.html.twig' import person %}
 {% set driver = ride.conducteur_id == app.user.id %}
 {% set canJoin = not history and not driver and not ride.booked and ride.can_join %}
+{% set returnParams = {return_to: 'calendar', date: date, vue: mode}|merge(range) %}
 {% set inCrew = (ride.booked or driver) and not history %}
 {% set recommended = ride.recommended and not ride.booked and not driver %}
 {% set score = ride.comparison ? (ride.sens == 'aller' ? ride.comparison.morning_score : ride.comparison.evening_score) : null %}
@@ -76,7 +77,7 @@
         {% elseif driver or ride.booked %}
             {% set action = driver ? 'annuler' : 'quitter' %}
             <form
-                action="{{ path('unishare_trip_action', {id: ride.id, action: action}) }}"
+                action="{{ path('unishare_trip_action', {id: ride.id, action: action}|merge(returnParams)) }}"
                 method="post"
                 data-turbo-confirm="{{ driver ? 'Annuler ce trajet ?' : 'Annuler votre réservation ?' }}"
             >
@@ -88,7 +89,7 @@
         {% elseif canJoin %}
             <form
                 id="join-ride-{{ ride.id }}"
-                action="{{ path('unishare_trip_action', {id: ride.id, action: 'rejoindre'}) }}"
+                action="{{ path('unishare_trip_action', {id: ride.id, action: 'rejoindre'}|merge(returnParams)) }}"
                 method="post"
                 data-turbo-confirm="Réserver une place sur ce trajet ?"
             >

@@ -76,8 +76,13 @@
 .account-grid > .panel > form > button {
     width: 100%;
 }
-.account-calendar-delete {
-    margin-top: 16px;
+.account-card-actions {
+    display: grid;
+    gap: 8px;
+    margin-block-start: auto;
+}
+.account-card-actions button {
+    width: 100%;
 }
 .account-calendar-delete > summary {
     padding: 12px 14px;
@@ -85,9 +90,6 @@
     color: var(--blue);
     font-weight: 700;
     cursor: pointer;
-}
-.account-calendar-delete button {
-    width: 100%;
 }
 .account-form input[type='file']::file-selector-button {
     min-height: 44px;

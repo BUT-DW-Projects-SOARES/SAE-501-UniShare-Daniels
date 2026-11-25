@@ -43,6 +43,23 @@
     </div>
     {% if not history %}
         <div class="trip-card-actions">
+            {% set action = driver ? 'annuler' : 'quitter' %}
+            <details>
+                <summary class="outline">{{ driver ? 'Annuler le trajet' : 'Annuler la réservation' }}</summary>
+                <form
+                    action="{{ path('unishare_trip_action', {id: ride.id, action: action}) }}"
+                    method="post"
+                    data-turbo-confirm="{{ driver ? 'Annuler ce trajet ?' : 'Annuler votre réservation ?' }}"
+                >
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_' ~ action ~ '_' ~ ride.id) }}">
+                    {% if ride.associated_id and ride.associated_status == 'ouvert' %}
+                        <p>L’annulation concerne uniquement ce trajet.</p>
+                    {% endif %}
+                    <button class="outline" type="submit">
+                        {{ driver ? 'Confirmer l’annulation' : 'Confirmer mon départ' }}
+                    </button>
+                </form>
+            </details>
             {% if driver %}
                 {% include 'trips/_edit.html.twig' with {ride: ride} only %}
             {% else %}
@@ -62,23 +79,6 @@
                     </form>
                 </details>
             {% endif %}
-            {% set action = driver ? 'annuler' : 'quitter' %}
-            <details>
-                <summary class="outline">{{ driver ? 'Annuler le trajet' : 'Annuler la réservation' }}</summary>
-                <form
-                    action="{{ path('unishare_trip_action', {id: ride.id, action: action}) }}"
-                    method="post"
-                    data-turbo-confirm="{{ driver ? 'Annuler ce trajet ?' : 'Annuler votre réservation ?' }}"
-                >
-                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_' ~ action ~ '_' ~ ride.id) }}">
-                    {% if ride.associated_id and ride.associated_status == 'ouvert' %}
-                        <p>L’annulation concerne uniquement ce trajet.</p>
-                    {% endif %}
-                    <button class="outline" type="submit">
-                        {{ driver ? 'Confirmer l’annulation' : 'Confirmer mon départ' }}
-                    </button>
-                </form>
-            </details>
         </div>
     {% endif %}
 </article>
