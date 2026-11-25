@@ -62,7 +62,12 @@
 {% endmacro %}
 
 {% macro theme_button(theme, target, menu = false) %}
-<form class="theme-form{{ menu ? ' theme-form-menu' : '' }}" action="{{ path('unishare_theme') }}" method="post">
+<form
+    class="theme-form{{ menu ? ' theme-form-menu' : '' }}"
+    action="{{ path('unishare_theme') }}"
+    method="post"
+    data-turbo-confirm="{{ theme == 'sombre' ? 'Passer au thème clair ?' : 'Passer au thème sombre ?' }}"
+>
     <input type="hidden" name="_csrf_token" value="{{ csrf_token('theme') }}">
     <input type="hidden" name="theme" value="{{ theme == 'sombre' ? 'clair' : 'sombre' }}">
     <input type="hidden" name="target" value="{{ target }}">
@@ -84,7 +89,12 @@
 {% endmacro %}
 
 {% macro logout(id, accountName, compact = false, showName = true) %}
-<form class="{{ compact ? 'sticky-logout' : 'logout-form' }}" action="{{ path('unishare_logout') }}" method="post">
+<form
+    class="{{ compact ? 'sticky-logout' : 'logout-form' }}"
+    action="{{ path('unishare_logout') }}"
+    method="post"
+    data-turbo-confirm="Vous déconnecter d’UniShare ?"
+>
     <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
     {% if showName %}
         <span class="account-name" title="{{ accountName }}">

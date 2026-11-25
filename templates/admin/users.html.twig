@@ -5,7 +5,21 @@
 {% block title %}Utilisateurs · Administration · UniShare{% endblock %}
 
 {% macro action(user, action, label) %}
-<form action="{{ path('unishare_admin_user_action', {id: user.id, action: action}) }}" method="post">
+{%
+    set confirmation = {
+        anonymiser: 'Supprimer définitivement ce compte utilisateur ?',
+        reactiver: 'Réactiver cet utilisateur ?',
+        approuver: 'Approuver l’accès de cet utilisateur ?',
+        suspendre: 'Suspendre cet utilisateur ?',
+        retrograder: 'Retirer le rôle administrateur à cet utilisateur ?',
+        promouvoir: 'Donner le rôle administrateur à cet utilisateur ?'
+    }[action]
+%}
+<form
+    action="{{ path('unishare_admin_user_action', {id: user.id, action: action}) }}"
+    method="post"
+    data-turbo-confirm="{{ confirmation }}"
+>
     <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_user_' ~ action ~ '_' ~ user.id) }}">
     <button type="submit" class="outline">{{ label }}</button>
 </form>
@@ -90,6 +104,7 @@
                                         <form
                                             action="{{ path('unishare_admin_user_reset', {id: user.id}) }}"
                                             method="post"
+                                            data-turbo-confirm="Envoyer à cet utilisateur un lien de réinitialisation du mot de passe ?"
                                         >
                                             <input
                                                 type="hidden"

@@ -1,3 +1,5 @@
+import { confirmAction } from './confirmations.js';
+
 const initialized = new WeakSet();
 let accountCleanup = Promise.resolve();
 
@@ -222,21 +224,29 @@ export function initWebPush(signal) {
             });
         }
     };
+    const confirmChange = (activate) => {
+        if (!alive() || busy) return;
+
+        const start = () =>
+            void perform(activate).finally(() => {
+                if (toggle && alive()) toggle.checked = panel.dataset.pushEnabled === '1';
+            });
+        const message = activate ? panel.dataset.pushConfirmEnable : panel.dataset.pushConfirmDisable;
+        if (!message) {
+            start();
+            return;
+        }
+        if (toggle) toggle.checked = panel.dataset.pushEnabled === '1';
+        // Le clic sur Confirmer fournit le geste requis pour la demande de permission.
+        void confirmAction(message, start);
+    };
     if (toggle) {
-        toggle.addEventListener(
-            'change',
-            () => {
-                void perform(toggle.checked).finally(() => {
-                    if (alive()) toggle.checked = panel.dataset.pushEnabled === '1';
-                });
-            },
-            { signal: lifetime.signal },
-        );
+        toggle.addEventListener('change', () => confirmChange(toggle.checked), { signal: lifetime.signal });
     } else {
-        enable.addEventListener('click', () => void perform(true), { signal: lifetime.signal });
-        disable.addEventListener('click', () => void perform(false), { signal: lifetime.signal });
+        enable.addEventListener('click', () => confirmChange(true), { signal: lifetime.signal });
+        disable.addEventListener('click', () => confirmChange(false), { signal: lifetime.signal });
     }
-    retry?.addEventListener('click', () => void perform(true), { signal: lifetime.signal });
+    retry?.addEventListener('click', () => confirmChange(true), { signal: lifetime.signal });
     const dispose = () => {
         lifetime.abort();
         signal.removeEventListener('abort', dispose);

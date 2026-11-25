@@ -11,7 +11,7 @@ registerHooks({
         return next(url, context);
     },
 });
-const { confirmAction } = await import('../../assets/js/features/confirmations.js');
+const { confirmAction, confirmNonTurboForms } = await import('../../assets/js/features/confirmations.js');
 const { initPageScrollbar, preservePageScroll } = await import('../../assets/js/core/page-scrollbar.js');
 const { initCalendar } = await import('../../assets/js/features/calendar.js');
 
@@ -46,6 +46,50 @@ test('the shared confirmation requires explicit approval and cancels on navigati
     document.dispatchEvent(new Event('turbo:before-render'));
     assert.equal(dialog.open, false);
     assert.equal(await interrupted, false);
+    dom.window.close();
+});
+
+test('a non-Turbo form keeps its submit button and posts only after approval', async () => {
+    const dom = openDocument(`
+        <form data-turbo="false" data-turbo-confirm="Effacer ?"><button type="submit" name="action" value="delete"></button></form>
+        <dialog id="action-confirmation">
+            <p id="action-confirmation-message"></p>
+            <form method="dialog"><button id="approve" type="submit" value="confirm"></button></form>
+        </dialog>
+    `);
+    const form = document.querySelector('form');
+    const dialog = document.querySelector('dialog');
+    const submitter = form.querySelector('button');
+    const dispatchSubmit = (target, button) =>
+        target.dispatchEvent(new window.SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: button }));
+    const sent = [];
+    form.requestSubmit = (button) => {
+        if (dispatchSubmit(form, button)) sent.push(button.value);
+    };
+    dialog.showModal = () => (dialog.open = true);
+    dialog.close = (value) => {
+        dialog.returnValue = value;
+        dialog.open = false;
+        dialog.dispatchEvent(new Event('close'));
+    };
+
+    confirmNonTurboForms();
+    assert.equal(dispatchSubmit(form, submitter), false);
+    dialog.close('cancel');
+    await Promise.resolve();
+    assert.deepEqual(sent, []);
+
+    assert.equal(dispatchSubmit(form, submitter), false);
+    dialog.close('confirm');
+    await Promise.resolve();
+    assert.deepEqual(sent, ['delete']);
+
+    let triggered = false;
+    const permission = confirmAction('Activer les notifications ?', () => (triggered = true));
+    dispatchSubmit(dialog.querySelector('form'), dialog.querySelector('#approve'));
+    assert.equal(triggered, true);
+    dialog.close('confirm');
+    assert.equal(await permission, true);
     dom.window.close();
 });
 

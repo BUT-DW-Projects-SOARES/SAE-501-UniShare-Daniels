@@ -33,7 +33,11 @@
         {% else %}
             <details class="panel panel-wide notification-clear">
                 <summary>Vider l’historique</summary>
-                <form method="post" action="{{ path('unishare_notifications_clear') }}">
+                <form
+                    method="post"
+                    action="{{ path('unishare_notifications_clear') }}"
+                    data-turbo-confirm="Vider votre historique de notifications ?"
+                >
                     <p>Retirer toutes les notifications de votre historique&nbsp;?</p>
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('notification-clear') }}">
                     <button type="submit" class="outline danger">Confirmer</button>

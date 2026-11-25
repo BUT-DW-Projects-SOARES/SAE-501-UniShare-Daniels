@@ -20,6 +20,7 @@
                     class="account-form"
                     action="{{ path('unishare_account_update', {action: 'profil'}) }}"
                     method="post"
+                    data-turbo-confirm="Enregistrer les modifications de votre profil ?"
                 >
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_profil') }}">
                     <label for="profile-first">Prénom</label>
@@ -64,6 +65,7 @@
                     action="{{ path('unishare_account_update', {action: 'photo'}) }}"
                     method="post"
                     enctype="multipart/form-data"
+                    data-turbo-confirm="Enregistrer cette photo de profil ?"
                 >
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_photo') }}">
                     <label for="profile-avatar">Choisir une photo</label>
@@ -81,7 +83,11 @@
                     <button class="primary" type="submit">Enregistrer la photo</button>
                 </form>
                 {% if profile.has_avatar %}
-                    <form action="{{ path('unishare_account_update', {action: 'supprimer-photo'}) }}" method="post">
+                    <form
+                        action="{{ path('unishare_account_update', {action: 'supprimer-photo'}) }}"
+                        method="post"
+                        data-turbo-confirm="Supprimer votre photo de profil ?"
+                    >
                         <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_supprimer-photo') }}">
                         <button class="outline" type="submit">Supprimer ma photo</button>
                     </form>
@@ -116,6 +122,7 @@
                     action="{{ path('unishare_account_update', {action: 'calendrier'}) }}"
                     method="post"
                     data-turbo="false"
+                    data-turbo-confirm="Enregistrer et synchroniser votre planning ADE ?"
                 >
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_calendrier') }}">
                     <label for="calendar-resource">Numéro ADE</label>
@@ -147,6 +154,7 @@
                         <form
                             action="{{ path('unishare_account_update', {action: 'supprimer-calendrier'}) }}"
                             method="post"
+                            data-turbo-confirm="Supprimer votre planning ADE et les présences importées ?"
                         >
                             <input
                                 type="hidden"
@@ -169,6 +177,7 @@
                     action="{{ path('unishare_account_compatibility') }}"
                     method="post"
                     aria-describedby="compatibility-help"
+                    data-turbo-confirm="Enregistrer vos seuils de compatibilité ?"
                 >
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_compatibility') }}">
                     <label for="compatibility-morning">Attente maximale conseillée à l’aller (minutes)</label>
@@ -203,6 +212,7 @@
                     class="account-form"
                     action="{{ path('unishare_account_update', {action: 'email'}) }}"
                     method="post"
+                    data-turbo-confirm="Demander le changement de votre adresse e-mail ?"
                 >
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_email') }}">
                     <label for="profile-email">Nouvelle adresse e-mail</label>
@@ -228,6 +238,7 @@
                     class="account-form"
                     action="{{ path('unishare_account_update', {action: 'mot-de-passe'}) }}"
                     method="post"
+                    data-turbo-confirm="Modifier votre mot de passe ?"
                 >
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_mot-de-passe') }}">
                     <label for="password-current">Mot de passe actuel</label>

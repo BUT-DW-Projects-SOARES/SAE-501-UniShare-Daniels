@@ -2,6 +2,8 @@
     id="notification-settings"
     class="panel notification-settings-card"
     data-web-push
+    data-push-confirm-enable="Activer les notifications sur cet appareil ?"
+    data-push-confirm-disable="Désactiver les notifications du navigateur pour votre compte ?"
     data-push-enabled="{{ preferences.notifications_push ? '1' : '0' }}"
     data-push-key="{{ pushPublicKey }}"
     data-push-csrf="{{ csrf_token('web_push') }}"
@@ -13,7 +15,11 @@
 >
     <h2>Réglages des notifications</h2>
     <p>Choisissez où recevoir vos notifications de covoiturage.</p>
-    <form method="post" action="{{ path('unishare_notifications_preferences') }}">
+    <form
+        method="post"
+        action="{{ path('unishare_notifications_preferences') }}"
+        data-turbo-confirm="Enregistrer vos préférences de notification ?"
+    >
         <input type="hidden" name="_csrf_token" value="{{ csrf_token('notification-preferences') }}">
         <input type="hidden" name="return_to" value="{{ notificationReturn|default('notifications') }}">
         <div class="notification-channels">
@@ -56,8 +62,7 @@
         </p>
         <button type="button" class="outline" data-push-retry hidden>Réactiver sur cet appareil</button>
         <p class="muted">
-            La case navigateur s’applique immédiatement et peut demander votre autorisation. Les messages de sécurité
-            restent envoyés.
+            Le navigateur peut demander votre autorisation après confirmation. Les messages de sécurité restent envoyés.
         </p>
         <div class="notification-preference-actions">
             <button type="submit" form="notifications-disable-all" class="outline">
