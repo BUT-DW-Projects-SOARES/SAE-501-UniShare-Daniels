@@ -23,6 +23,7 @@
                 method="post"
                 data-turbo="false"
                 action="{{ path('unishare_registration_pending') }}"
+                data-turbo-confirm="Envoyer un nouveau lien de confirmation ?"
             >
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('resend_validation') }}">
                 <label for="resend-email">Adresse e-mail professionnelle</label>

@@ -25,6 +25,7 @@
                     method="post"
                     data-turbo="false"
                     action="{{ path('unishare_verify_email', {token: token}) }}"
+                    data-turbo-confirm="Confirmer votre adresse e-mail ?"
                 >
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('verify_email_' ~ token) }}">
                     <label for="verification-password">Mot de passe à utiliser pour vous connecter</label>

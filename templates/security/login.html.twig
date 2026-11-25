@@ -14,7 +14,13 @@
                     Connexion impossible. Vérifiez vos identifiants et l’activation de votre compte.
                 </p>
             {% endif %}
-            <form class="auth-form" id="login-form" method="post" action="{{ path('unishare_login') }}">
+            <form
+                class="auth-form"
+                id="login-form"
+                method="post"
+                action="{{ path('unishare_login') }}"
+                data-turbo-confirm="Vous connecter à UniShare ?"
+            >
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
                 <label for="login-email">Adresse e-mail</label>
                 <input

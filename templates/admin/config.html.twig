@@ -14,6 +14,7 @@
                 action="{{ path('unishare_admin_settings_save', {section: 'general'}) }}"
                 method="post"
                 class="admin-card admin-config"
+                data-turbo-confirm="Enregistrer le nom de la plateforme ?"
             >
                 <h3>Général</h3>
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_settings_general') }}">
@@ -34,6 +35,7 @@
                 <form
                     action="{{ path('unishare_admin_settings_save', {section: 'appearance'}) }}"
                     method="post"
+                    data-turbo-confirm="Enregistrer l’apparence de la plateforme ?"
                 >
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_settings_appearance') }}">
                     <label for="mail-color">Couleur de l’application et des e-mails</label>
@@ -78,6 +80,7 @@
                 action="{{ path('unishare_admin_settings_save', {section: 'security'}) }}"
                 method="post"
                 class="admin-card admin-config"
+                data-turbo-confirm="Enregistrer les réglages des comptes ?"
             >
                 <h3>Sécurité</h3>
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_settings_security') }}">
@@ -125,6 +128,7 @@
                     action="{{ path('unishare_admin_settings_save', {section: 'mail'}) }}"
                     method="post"
                     class="admin-config"
+                    data-turbo-confirm="Enregistrer les réglages des courriels ?"
                 >
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_settings_mail') }}">
                     <label for="mail-from">Adresse d’expédition</label>
@@ -218,7 +222,12 @@
             </section>
             <section class="admin-card admin-config">
                 <h3>Salles ADE à Haguenau</h3>
-                <form action="{{ path('unishare_admin_ade_rooms_save') }}" method="post" class="admin-config">
+                <form
+                    action="{{ path('unishare_admin_ade_rooms_save') }}"
+                    method="post"
+                    class="admin-config"
+                    data-turbo-confirm="Enregistrer les codes des salles ADE ?"
+                >
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_ade_rooms') }}">
                     <label for="ade-room-aliases">Codes ADE de salles non reconnues (facultatif)</label>
                     <textarea

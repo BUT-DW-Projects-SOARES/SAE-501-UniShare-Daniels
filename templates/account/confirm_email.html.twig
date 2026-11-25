@@ -13,7 +13,12 @@
                 </p>
             {% endif %}
             <p>Après confirmation, reconnectez-vous avec votre nouvelle adresse e-mail.</p>
-            <form method="post" data-turbo="false" action="{{ path('unishare_account_email', {token: token}) }}">
+            <form
+                method="post"
+                data-turbo="false"
+                action="{{ path('unishare_account_email', {token: token}) }}"
+                data-turbo-confirm="Confirmer votre nouvelle adresse e-mail ?"
+            >
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_email_' ~ token) }}">
                 <button type="submit" class="primary">Confirmer ma nouvelle adresse</button>
             </form>

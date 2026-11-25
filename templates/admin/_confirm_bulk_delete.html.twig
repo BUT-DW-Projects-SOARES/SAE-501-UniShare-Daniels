@@ -1,7 +1,7 @@
 <details class="admin-card admin-attention">
     <summary>{{ title }}</summary>
     <p>{{ message }}</p>
-    <form class="admin-filters" action="{{ path(route) }}" method="post">
+    <form class="admin-filters" action="{{ path(route) }}" method="post" data-turbo-confirm="{{ message }}">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token(intent) }}">
         <label>
             Pour confirmer, saisissez SUPPRIMER

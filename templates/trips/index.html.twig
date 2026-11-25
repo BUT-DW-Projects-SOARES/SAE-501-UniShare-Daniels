@@ -16,7 +16,11 @@
                     Masquer de cette page les trajets dont l’heure de départ est passée ? Les statistiques sont
                     conservées.
                 </p>
-                <form action="{{ path('unishare_trips_clean') }}" method="post">
+                <form
+                    action="{{ path('unishare_trips_clean') }}"
+                    method="post"
+                    data-turbo-confirm="Masquer les anciens trajets dans votre historique ?"
+                >
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('trips_clean') }}">
                     <button class="outline" type="submit">Masquer les anciens trajets</button>
                 </form>

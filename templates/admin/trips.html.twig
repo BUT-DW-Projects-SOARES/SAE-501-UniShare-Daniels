@@ -13,7 +13,11 @@
                 Masquer les trajets dont l’heure de départ est passée dans cette liste et dans « Mes trajets » pour tous
                 les comptes ? Les statistiques sont conservées.
             </p>
-            <form action="{{ path('unishare_admin_trips_clean') }}" method="post">
+            <form
+                action="{{ path('unishare_admin_trips_clean') }}"
+                method="post"
+                data-turbo-confirm="Masquer les anciens trajets pour tous les comptes ?"
+            >
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_trips_clean') }}">
                 <button class="outline" type="submit">Masquer les anciens trajets pour tous</button>
             </form>
