@@ -55,6 +55,28 @@ export function initShell(signal) {
     desktop.addEventListener('change', () => setMenu(false), { signal });
     setMenu(false);
 
+    const accountToggle = find('mobile-account-toggle');
+    const accountDialog = find('mobile-account-dialog');
+    if (accountToggle && accountDialog) {
+        accountToggle.addEventListener('click', () => accountDialog.showModal(), { signal });
+        accountDialog.addEventListener(
+            'click',
+            (event) => {
+                if (event.target === accountDialog) accountDialog.close();
+            },
+            { signal },
+        );
+        // Close the mobile dialog before caching the page or switching to desktop.
+        document.addEventListener('turbo:before-cache', () => accountDialog.close(), { signal });
+        desktop.addEventListener(
+            'change',
+            () => {
+                if (desktop.matches) accountDialog.close();
+            },
+            { signal },
+        );
+    }
+
     shell.querySelectorAll('.site-search').forEach((search) => {
         function focusSearch() {
             if (search.open) search.querySelector('input').focus({ preventScroll: true });

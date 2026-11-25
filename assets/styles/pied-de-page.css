@@ -19,28 +19,30 @@
 .footer-share summary {
     display: flex;
     align-items: center;
-    min-height: 32px;
-    padding: 0 0 0 10px;
+    min-height: 44px;
+    padding: 0 0 0 14px;
     border-inline: 1px solid var(--blue-line);
-    gap: 8px;
-    font-weight: 400;
+    gap: 14px;
+    font-weight: 700;
     list-style: none;
     cursor: pointer;
 }
 .footer-share summary::-webkit-details-marker {
     display: none;
 }
-.footer-tool-icon {
+.footer-share .footer-tool-icon {
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
-    background: var(--blue-web);
+    flex-basis: 44px;
+    width: 44px;
+    height: 44px;
+    background: var(--app-accent, #22398e);
     color: white;
 }
 .footer-share-panel {
     position: absolute;
     z-index: 4;
+    inset-block-end: 100%;
     inset-inline-end: 0;
     width: min(240px, 85vw);
     padding: 12px;
@@ -61,27 +63,25 @@
     gap: clamp(16px, 4vw, 48px);
     padding-block: clamp(20px, 3vw, 42px);
 }
-.footer-emblem {
-    align-self: stretch;
-    display: grid;
-    place-items: center;
+.site-footer .footer-signature {
+    --signature-size: 16px;
+
+    justify-self: start;
+    text-decoration: none;
+}
+.footer-info {
     padding-inline-end: clamp(16px, 4vw, 48px);
-    border-inline-end: 1px solid var(--blue-line);
+    padding-inline-start: clamp(16px, 4vw, 36px);
+    border-inline-start: 1px solid var(--blue-line);
 }
-.footer-emblem img {
-    display: block;
-}
-.footer-info address {
-    font-style: normal;
-    line-height: 1.4;
-}
-.footer-info p {
-    margin: 14px 0 4px;
+.footer-copyright {
+    margin: 0 0 8px;
+    font-weight: 700;
 }
 .footer-links {
     display: flex;
     flex-wrap: wrap;
-    gap: 3px 12px;
+    gap: 4px 20px;
 }
 .footer-top {
     position: fixed;
@@ -111,20 +111,22 @@
     margin-top: 0.5rem;
 }
 @media (max-width: 600px) {
-    .footer-tools {
-        justify-content: flex-start;
-    }
-    .footer-share-panel {
-        inset-inline: 0 auto;
-    }
     .footer-content {
         display: grid;
+        gap: 24px;
+        text-align: center;
     }
-    .footer-emblem {
-        grid-column: 1 / -1;
-        justify-items: start;
-        border-inline-end: 0;
-        border-bottom: 1px solid var(--blue-line);
-        padding: 0 0 16px;
+    .site-footer .footer-signature {
+        --signature-size: clamp(12px, 4vw, 16px);
+
+        justify-self: center;
+    }
+    .footer-info {
+        border-inline-start: 0;
+        border-block-start: 1px solid var(--blue-line);
+        padding: 24px 0 0;
+    }
+    .footer-links {
+        justify-content: center;
     }
 }
