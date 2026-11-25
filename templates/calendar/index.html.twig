@@ -93,10 +93,13 @@
                 <h2 id="ride-title">Covoiturages</h2>
                 <div id="rides">
                     {% if day.proposalDirections %}
+                        {% set proposalButton %}
                         <button class="primary" data-propose="{{ day.date }}" type="button">
                             <span class="interface-icon" aria-hidden="true"><span class="us us-plus"></span></span>
                             Ajouter une voiture (être conducteur)
                         </button>
+                        {% endset %}
+                        <div class="propose-ride-desktop">{{ proposalButton }}</div>
                     {% endif %}
                     {% if day.offers %}
                         <div class="ride-day-list" data-ride-day="{{ day.date }}">
@@ -106,6 +109,9 @@
                         </div>
                     {% else %}
                         <p class="empty">Aucun covoiturage proposé pour cette date.</p>
+                    {% endif %}
+                    {% if day.proposalDirections %}
+                        <div class="propose-ride-mobile">{{ proposalButton }}</div>
                     {% endif %}
                     {% if not day.proposalDirections and day.date >= today and not day.own %}
                         <p class="ride-day-notice">

@@ -1119,7 +1119,9 @@ final class RideTest extends TestCase
         $page = $browser->request('GET', '/calendrier?date=' . $this->date);
         self::assertCount(1, $page->selectButton('Rejoindre'));
         self::assertCount(1, $page->selectButton('Quitter le trajet'));
-        self::assertCount(1, $page->filter('[data-propose]'));
+        self::assertCount(1, $page->filter('.propose-ride-desktop + .ride-day-list'));
+        self::assertCount(1, $page->filter('.ride-day-list + .propose-ride-mobile'));
+        self::assertCount(2, $page->filter('[data-propose="' . $this->date . '"]'));
         self::assertSame(
             ['retour'],
             $page->filter('#dialog option')->each(static fn($option) => $option->attr('value')),

@@ -42,7 +42,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: clamp(8px, 2vw, 20px);
 }
 .calendar-toolbar .calendar-week-navigation a {
     flex: 0 0 44px;
@@ -303,7 +303,13 @@
 }
 [data-propose] {
     width: 100%;
-    margin-bottom: 12px;
+    gap: 6px;
+}
+.propose-ride-desktop {
+    display: none;
+}
+.propose-ride-mobile {
+    margin-block-start: 8px;
 }
 
 .sr-only {
@@ -483,10 +489,14 @@ label input {
     --day-ink: var(--orange);
     --day-bg: var(--orange-line);
 }
-[data-propose] {
-    gap: 6px;
-}
 @media (min-width: 900px) {
+    .propose-ride-desktop {
+        display: block;
+        margin-block-end: 12px;
+    }
+    .propose-ride-mobile {
+        display: none;
+    }
     .calendar-content {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -502,6 +512,19 @@ label input {
 }
 
 @media (max-width: 899px) {
+    .ride-day-list {
+        grid-auto-flow: column;
+        grid-auto-columns: calc(100% - 28px);
+        overflow-x: auto;
+        scroll-snap-type: x proximity;
+        padding-block-end: 6px;
+    }
+    .ride-day-list:has(> .ride:only-child) {
+        grid-auto-columns: 100%;
+    }
+    .ride-day-list > .ride {
+        scroll-snap-align: start;
+    }
     .presence-week-title {
         top: var(--mobile-toolbar-height);
     }
