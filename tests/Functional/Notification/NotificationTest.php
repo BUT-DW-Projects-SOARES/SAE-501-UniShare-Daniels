@@ -63,17 +63,25 @@ final class NotificationTest extends TestCase
 
             $additionalId = $this->insertNotification($database, $user, 'Un autre trajet a été annulé.');
             $list = $browser->followRedirect();
+            self::assertSame('Notification marquée comme lue.', $list->filter('.toast-message')->text());
             $browser->submit($list->filterXPath('//form[@action="/notifications/tout-lire"]')->form());
             self::assertSame(303, $browser->getResponse()->getStatusCode());
             self::assertNotNull($database->fetchOne('SELECT lue_le FROM notification WHERE id = ?', [$additionalId]));
             self::assertNull($database->fetchOne('SELECT lue_le FROM notification WHERE id = ?', [$otherId]));
 
             $list = $browser->followRedirect();
+            self::assertSame(
+                'Toutes vos notifications sont marquées comme lues.',
+                $list->filter('.toast-message')->text(),
+            );
+            self::assertCount(1, $list->filter('.notification-clear + .notification-list'));
             $browser->submit($list->filterXPath('//form[@action="/notifications/vider"]')->form());
             self::assertSame(303, $browser->getResponse()->getStatusCode());
             self::assertNotNull($database->fetchOne('SELECT masquee_le FROM notification WHERE id = ?', [$ownId]));
             self::assertNull($database->fetchOne('SELECT masquee_le FROM notification WHERE id = ?', [$otherId]));
-            self::assertCount(0, $browser->followRedirect()->filterXPath('//ul[@class="notification-list"]'));
+            $list = $browser->followRedirect();
+            self::assertCount(0, $list->filter('.notification-list'));
+            self::assertSame('Votre historique de notifications a été vidé.', $list->filter('.toast-message')->text());
         } finally {
             $database->executeStatement('DELETE FROM utilisateur WHERE email IN (?, ?)', [$email, $otherEmail]);
             $kernel->shutdown();

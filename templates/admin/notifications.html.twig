@@ -5,15 +5,17 @@
 
 {% block admin_body %}
     {{ section('Notifications', 'Consultez les messages envoyés et gérez leur historique.') }}
-    {%
-        include 'admin/_confirm_bulk_delete.html.twig' with {
-            title: 'Supprimer toutes les notifications',
-            message: 'Toutes les notifications de tous les comptes, y compris les notifications non lues, seront supprimées définitivement.',
-            route: 'unishare_admin_notifications_clean',
-            intent: 'admin_notifications_clean',
-            button: 'Confirmer la suppression de toutes les notifications'
-        } only
-    %}
+    {% if types %}
+        {%
+            include 'admin/_confirm_bulk_delete.html.twig' with {
+                title: 'Supprimer toutes les notifications',
+                message: 'Toutes les notifications de tous les comptes, y compris les notifications non lues, seront supprimées définitivement.',
+                route: 'unishare_admin_notifications_clean',
+                intent: 'admin_notifications_clean',
+                button: 'Confirmer la suppression de toutes les notifications'
+            } only
+        %}
+    {% endif %}
     <form class="admin-filters" action="{{ path('unishare_admin_notifications') }}" method="get">
         <label
             >Type

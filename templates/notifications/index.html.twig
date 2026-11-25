@@ -8,7 +8,11 @@
         <header class="intro notifications-heading">
             <h1>Notifications</h1>
             {% if unread > 0 %}
-                <form method="post" action="{{ path('unishare_notifications_read_all') }}">
+                <form
+                    method="post"
+                    action="{{ path('unishare_notifications_read_all') }}"
+                    data-turbo-confirm="Marquer toutes vos notifications comme lues ?"
+                >
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('notification-read-all') }}">
                     <button type="submit" class="outline">Tout marquer comme lu</button>
                 </form>
@@ -20,6 +24,14 @@
         {% if notifications is empty %}
             <p class="panel">Vous n’avez aucune notification.</p>
         {% else %}
+            <details class="panel panel-wide notification-clear">
+                <summary>Vider l’historique</summary>
+                <form method="post" action="{{ path('unishare_notifications_clear') }}">
+                    <p>Retirer toutes les notifications de votre historique&nbsp;?</p>
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('notification-clear') }}">
+                    <button type="submit" class="outline danger">Confirmer</button>
+                </form>
+            </details>
             <ul class="notification-list">
                 {% for notification in notifications %}
                     <li class="notification-item{{ notification.lue_le is null ? ' notification-unread' : '' }}">
@@ -36,6 +48,7 @@
                             <form
                                 method="post"
                                 action="{{ path('unishare_notification_read', {id: notification.id}) }}"
+                                data-turbo-confirm="Marquer cette notification comme lue ?"
                             >
                                 <input
                                     type="hidden"
@@ -48,14 +61,6 @@
                     </li>
                 {% endfor %}
             </ul>
-            <details class="notification-clear">
-                <summary>Vider l’historique</summary>
-                <form method="post" action="{{ path('unishare_notifications_clear') }}">
-                    <p>Retirer toutes les notifications de votre historique&nbsp;?</p>
-                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('notification-clear') }}">
-                    <button type="submit" class="outline danger">Confirmer</button>
-                </form>
-            </details>
         {% endif %}
     </section>
 {% endblock %}

@@ -226,7 +226,11 @@ final class RideController
         $userId = $this->user()->getId();
         $cutoff = $rideHistory->personalCutoff($userId);
         $active = $history = [];
+        $canCleanHistory = false;
+        $cleanupCutoff = $now->format('Y-m-d H:i:s');
         foreach ($this->rides->myRides($userId) as $ride) {
+            $date = new DateTimeImmutable($ride['date_locale'], new DateTimeZone('Europe/Paris'));
+            $ride['date_label'] = self::dateLabel($date, false) . ' ' . $date->format('Y');
             if (
                 $ride['statut'] === 'ouvert' &&
                 ($ride['conducteur_id'] == $userId || $ride['reservation_status'] === 'active') &&
@@ -235,10 +239,12 @@ final class RideController
                 $active[] = $ride;
             } elseif ($ride['date_locale'] . ' ' . $ride['heure_depart'] > $cutoff) {
                 $history[] = $ride;
+                $canCleanHistory =
+                    $canCleanHistory || $ride['date_locale'] . ' ' . $ride['heure_depart'] <= $cleanupCutoff;
             }
         }
 
-        return $this->view->render($request, 'trips/index', compact('active', 'history'));
+        return $this->view->render($request, 'trips/index', compact('active', 'history', 'canCleanHistory'));
     }
 
     #[Route('/trajets/nettoyer', name: 'unishare_trips_clean', methods: ['POST'])]
@@ -304,6 +310,7 @@ final class RideController
     public function action(Request $request, int $id, string $action): Response
     {
         $this->checkCsrf($request, 'trip_' . $action . '_' . $id);
+        $flash = $request->getSession()->getFlashBag();
         try {
             $userId = $this->user()->getId();
             $changed =
@@ -315,15 +322,18 @@ final class RideController
                         $action === 'rejoindre',
                         $request->request->getString('comment'),
                     );
-            $request
-                ->getSession()
-                ->getFlashBag()
-                ->add(
-                    'ride_success',
-                    $changed ? 'Votre trajet a été mis à jour.' : 'Le trajet est déjà dans cet état.',
-                );
+            $message = match ($action) {
+                'rejoindre' => $changed ? 'Votre place est réservée.' : 'Vous avez déjà réservé une place.',
+                'quitter' => $changed
+                    ? 'Votre réservation a été annulée.'
+                    : 'Vous n’avez plus de réservation sur ce trajet.',
+                'annuler' => $changed ? 'Votre covoiturage a été annulé.' : 'Votre covoiturage était déjà annulé.',
+            };
+            $flash->add('ride_success', $message);
         } catch (\DomainException $exception) {
-            $request->getSession()->getFlashBag()->add('ride_error', $exception->getMessage());
+            $flash->add('ride_error', $exception->getMessage());
+        } catch (RetryableException) {
+            $flash->add('ride_error', 'Le trajet est momentanément occupé. Réessayez.');
         }
 
         return new RedirectResponse($this->urls->generate('unishare_trips'), Response::HTTP_SEE_OTHER);
@@ -349,6 +359,28 @@ final class RideController
                 $this->user()->getId(),
             );
             $flash->add('ride_success', $changed ? 'Votre trajet a été modifié.' : 'Votre trajet n’a pas changé.');
+        } catch (\DomainException $error) {
+            $flash->add('ride_error', $error->getMessage());
+        } catch (RetryableException) {
+            $flash->add('ride_error', 'Le trajet est momentanément occupé. Réessayez.');
+        }
+
+        return new RedirectResponse($this->urls->generate('unishare_trips'), Response::HTTP_SEE_OTHER);
+    }
+
+    #[Route(
+        '/trajets/{id}/contacter',
+        name: 'unishare_trip_contact',
+        requirements: ['id' => '[1-9][0-9]{0,9}'],
+        methods: ['POST'],
+    )]
+    public function contact(Request $request, int $id): Response
+    {
+        $this->checkCsrf($request, 'trip_contacter_' . $id);
+        $flash = $request->getSession()->getFlashBag();
+        try {
+            $this->rides->contactDriver($this->user()->getId(), $id, $request->request->getString('comment'));
+            $flash->add('ride_success', 'Votre message a été envoyé au conducteur.');
         } catch (\DomainException $error) {
             $flash->add('ride_error', $error->getMessage());
         } catch (RetryableException) {

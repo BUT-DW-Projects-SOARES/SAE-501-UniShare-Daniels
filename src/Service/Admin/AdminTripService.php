@@ -62,7 +62,15 @@ final class AdminTripService
             }
         }
 
-        return $this->paginate($builder, $page);
+        $actions = $this->connection->fetchAssociative(
+            "SELECT EXISTS (SELECT 1 FROM trajet) AS can_delete,
+                    EXISTS (SELECT 1 FROM trajet
+                            WHERE TIMESTAMP(date_locale, heure_depart) > ?
+                              AND TIMESTAMP(date_locale, heure_depart) <= ?) AS can_clean",
+            [$cutoff ?: '1000-01-01 00:00:00', $this->rides->now()->format('Y-m-d H:i:s')],
+        );
+
+        return $this->paginate($builder, $page) + ['actions' => $actions];
     }
 
     public function cleanHistory(): void

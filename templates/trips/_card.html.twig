@@ -1,68 +1,80 @@
 {% from 'partials/_person.html.twig' import person %}
+{% set driver = ride.conducteur_id == app.user.id %}
+{% set passengers = ride.passengers|filter(passenger => passenger.id != app.user.id) %}
 <article class="ride-db-card">
-    <h3>{{ person(ride.conducteur_id, ride.driver, ride.has_avatar) }}</h3>
-    <p>
-        <strong>{{ ride.sens == 'aller' ? 'Aller · Rotonde → IUT' : 'Retour · IUT → Rotonde' }}</strong>
-    </p>
-    <p>
-        {{ ride.date_locale|date('d/m/Y') }} · Départ {{ ride.heure_depart|slice(0,5)|replace({':':' h '}) }}
-        {% if ride.estimated_arrival %}
-            · Arrivée estimée {% include 'calendar/_arrival_time.html.twig' with {ride: ride} only %} (
-            {{- constant('App\\Service\\Covoiturage\\RideService::ESTIMATED_TRAVEL_MINUTES') }}
-            min)
-        {% endif %}
-    </p>
-    <p>
-        {{ ride.available }} place{{ ride.available == 1 ? '' : 's' }} libre{{ ride.available == 1 ? '' : 's' }} sur
-        {{ ride.capacite }}
-    </p>
-    {% include 'calendar/_round_trip.html.twig' with {ride: ride} %}
-    {% set driver = ride.conducteur_id == app.user.id %}
-    {% set booked = ride.booked|default(ride.reservation_status|default('') == 'active') %}
-    {% if driver %}
-        <h4>Vos passagers</h4>
-        {% if ride.passengers %}
-            <ul class="ride-passengers">
-                {% for passenger in ride.passengers %}
-                    <li>{{ person(passenger.id, passenger.name, passenger.has_avatar) }}</li>
-                {% endfor %}
-            </ul>
-        {% else %}
-            <p>Aucun passager inscrit.</p>
-        {% endif %}
-    {% endif %}
-    {% if ride.statut == 'annule' %}
-        <p>Trajet annulé</p>
-    {% elseif history|default(false) %}
-        <p>
-            {{ driver ? 'Conducteur' : (ride.reservation_status|default('') == 'annulee' ? 'Réservation annulée' : (booked ? 'Passager' : 'Trajet terminé')) }}
+    {% if not history %}
+        <p class="trip-card-status">
+            {{ driver ? 'Trajet proposé · Conducteur' : 'Réservation confirmée · Passager' }}
         </p>
-    {% elseif driver or booked %}
-        <p>{{ driver ? 'Vous conduisez ce trajet.' : 'Votre place est réservée.' }}</p>
-        {% if driver %}
-            {% include 'trips/_edit.html.twig' with {ride: ride} only %}
-        {% endif %}
-        <details>
-            <summary>{{ driver ? 'Annuler le covoiturage' : 'Quitter le covoiturage' }}</summary>
+    {% elseif ride.statut == 'annule' %}
+        <p class="trip-card-status">Trajet annulé</p>
+    {% elseif ride.reservation_status == 'annulee' %}
+        <p class="trip-card-status">Réservation annulée</p>
+    {% endif %}
+    <div class="ride-overview">
+        <div>
+            <h3>
+                {{ person(ride.conducteur_id, driver ? 'Vous' : ride.driver, ride.has_avatar) }}
+                {% if driver -%}
+                    <span>(Conducteur)</span>
+                {%- endif %}
+            </h3>
+            <p class="trip-card-date">
+                <time datetime="{{ ride.date_locale }}">{{ ride.date_label }}</time>
+            </p>
+            {% include 'partials/_ride_times.html.twig' with {ride: ride} only %}
+            {% include 'calendar/_round_trip.html.twig' with {ride: ride} only %}
+            {% if driver or passengers %}
+                <div class="trip-card-passengers">
+                    <h4>{{ driver ? 'Vos passagers' : 'Autres passagers' }}</h4>
+                    {% if passengers %}
+                        <ul class="ride-passengers">
+                            {% for passenger in passengers %}
+                                <li>{{ person(passenger.id, passenger.name, passenger.has_avatar) }}</li>
+                            {% endfor %}
+                        </ul>
+                    {% else %}
+                        <p>Aucun passager inscrit.</p>
+                    {% endif %}
+                </div>
+            {% endif %}
+        </div>
+        {% include 'partials/_ride_seats.html.twig' with {ride: ride} only %}
+    </div>
+    {% if not history %}
+        <div class="trip-card-actions">
+            {% if driver %}
+                {% include 'trips/_edit.html.twig' with {ride: ride} only %}
+            {% else %}
+                <details class="trip-card-contact">
+                    <summary class="primary">Contacter</summary>
+                    <form
+                        action="{{ path('unishare_trip_contact', {id: ride.id}) }}"
+                        method="post"
+                        data-turbo-confirm="Envoyer ce message au conducteur ?"
+                    >
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_contacter_' ~ ride.id) }}">
+                        <label>
+                            Message au conducteur
+                            <textarea name="comment" maxlength="300" rows="3" required></textarea>
+                        </label>
+                        <button class="primary" type="submit">Envoyer le message</button>
+                    </form>
+                </details>
+            {% endif %}
             {% set action = driver ? 'annuler' : 'quitter' %}
-            <form action="{{ path('unishare_trip_action', {id: ride.id, action: action}) }}" method="post">
-                <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_' ~ action ~ '_' ~ ride.id) }}">
-                <button class="outline" type="submit">
-                    {{ driver ? 'Confirmer l’annulation' : 'Confirmer mon départ' }}
-                </button>
-            </form>
-        </details>
-    {% elseif calendar|default(false) %}
-        {% if ride.can_join|default(false) %}
-            <form action="{{ path('unishare_trip_action', {id: ride.id, action: 'rejoindre'}) }}" method="post">
-                <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_rejoindre_' ~ ride.id) }}">
-                <p class="muted">En rejoignant ce covoiturage, vous acceptez de vous adapter à son heure de départ.</p>
-                <button class="primary" type="submit">Rejoindre ce covoiturage</button>
-            </form>
-        {% elseif ride.available <= 0 %}
-            <p>Ce covoiturage est complet.</p>
-        {% else %}
-            <p>Ce covoiturage ne peut pas être réservé.</p>
-        {% endif %}
+            <details>
+                <summary class="outline">{{ driver ? 'Annuler le trajet' : 'Annuler la réservation' }}</summary>
+                <form action="{{ path('unishare_trip_action', {id: ride.id, action: action}) }}" method="post">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_' ~ action ~ '_' ~ ride.id) }}">
+                    {% if ride.associated_id and ride.associated_status == 'ouvert' %}
+                        <p>L’annulation concerne uniquement ce trajet.</p>
+                    {% endif %}
+                    <button class="outline" type="submit">
+                        {{ driver ? 'Confirmer l’annulation' : 'Confirmer mon départ' }}
+                    </button>
+                </form>
+            </details>
+        </div>
     {% endif %}
 </article>

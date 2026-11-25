@@ -14,7 +14,12 @@
         data-ride-edit-target="dialog"
         data-action="close->ride-edit#resetForm"
     >
-        <form action="{{ path('unishare_trip_edit', {id: ride.id}) }}" method="post" data-ride-edit-target="form">
+        <form
+            action="{{ path('unishare_trip_edit', {id: ride.id}) }}"
+            method="post"
+            data-ride-edit-target="form"
+            data-turbo-confirm="Enregistrer les modifications de ce trajet ?"
+        >
             <h2 id="ride-edit-title-{{ ride.id }}">Modifier le trajet</h2>
             <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_modifier_' ~ ride.id) }}">
             {% if ride.associated_id %}

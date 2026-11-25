@@ -59,11 +59,22 @@
             restent envoyés.
         </p>
         <div class="notification-preference-actions">
-            <button type="submit" class="primary">Enregistrer mes préférences</button>
-            <button type="submit" name="action" value="disable_all" class="outline">
+            <button type="submit" form="notifications-disable-all" class="outline">
                 Ne recevoir aucune notification
             </button>
+            <button type="submit" class="primary">Enregistrer mes préférences</button>
         </div>
+    </form>
+    <form
+        id="notifications-disable-all"
+        method="post"
+        action="{{ path('unishare_notifications_preferences') }}"
+        data-turbo-confirm="Désactiver toutes les notifications de covoiturage ?"
+        hidden
+    >
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('notification-preferences') }}">
+        <input type="hidden" name="return_to" value="{{ notificationReturn|default('notifications') }}">
+        <input type="hidden" name="action" value="disable_all">
     </form>
     <noscript>Activez JavaScript pour gérer les notifications du navigateur.</noscript>
 </section>

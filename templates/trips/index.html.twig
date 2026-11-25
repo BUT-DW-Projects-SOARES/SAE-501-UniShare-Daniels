@@ -9,22 +9,25 @@
             </div>
             <a class="outline link-button" href="{{ path('unishare_calendar') }}">Voir le calendrier</a>
         </div>
-        <details class="panel panel-wide trips-cleanup">
-            <summary>Nettoyer l’historique</summary>
-            <p>
-                Masquer de cette page les trajets dont l’heure de départ est passée ? Les statistiques sont conservées.
-            </p>
-            <form action="{{ path('unishare_trips_clean') }}" method="post">
-                <input type="hidden" name="_csrf_token" value="{{ csrf_token('trips_clean') }}">
-                <button class="outline" type="submit">Masquer les anciens trajets</button>
-            </form>
-        </details>
+        {% if canCleanHistory %}
+            <details class="panel panel-wide trips-cleanup">
+                <summary>Nettoyer l’historique</summary>
+                <p>
+                    Masquer de cette page les trajets dont l’heure de départ est passée ? Les statistiques sont
+                    conservées.
+                </p>
+                <form action="{{ path('unishare_trips_clean') }}" method="post">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('trips_clean') }}">
+                    <button class="outline" type="submit">Masquer les anciens trajets</button>
+                </form>
+            </details>
+        {% endif %}
         <div class="trips-layout">
             <section class="panel trips-section-card" aria-labelledby="active-trips-title">
-                <h2 id="active-trips-title">Réservations et propositions</h2>
+                <h2 id="active-trips-title">Réservations en cours</h2>
                 <div class="ride-db-list">
                     {% for ride in active %}
-                        {% include 'trips/_card.html.twig' with {ride: ride, calendar: false} %}
+                        {% include 'trips/_card.html.twig' with {ride: ride, history: false} %}
                     {% else %}
                         <p>
                             Vous n’avez aucun trajet actif. Ouvrez le calendrier pour rejoindre un covoiturage ou
@@ -34,10 +37,10 @@
                 </div>
             </section>
             <section class="panel trips-section-card" aria-labelledby="history-title">
-                <h2 id="history-title">Historique des trajets</h2>
+                <h2 id="history-title">Historique</h2>
                 <div class="ride-db-list">
                     {% for ride in history %}
-                        {% include 'trips/_card.html.twig' with {ride: ride, history: true, calendar: false} %}
+                        {% include 'trips/_card.html.twig' with {ride: ride, history: true} %}
                     {% else %}
                         <p>Aucun trajet dans votre historique.</p>
                     {% endfor %}

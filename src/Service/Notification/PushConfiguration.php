@@ -97,6 +97,7 @@ final class PushConfiguration
                     'reservation_annulee' => 'Réservation annulée',
                     'trajet_annule' => 'Covoiturage annulé',
                     'trajet_modifie' => 'Covoiturage modifié',
+                    'trajet_message' => 'Message de covoiturage',
                     default => 'UniShare',
                 },
                 'body' => mb_substr(

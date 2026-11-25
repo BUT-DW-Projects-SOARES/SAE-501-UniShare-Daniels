@@ -677,9 +677,14 @@ final class RideTest extends TestCase
         $browser->submit($page->selectButton('Rejoindre')->first()->form());
         self::assertSame(303, $browser->getResponse()->getStatusCode());
         $page = $browser->followRedirect();
-        self::assertStringContainsString('Votre place est réservée.', $browser->getResponse()->getContent());
+        self::assertStringContainsString('Réservation confirmée', $page->filter('.trip-card-status')->text());
+        self::assertSame('Votre place est réservée.', $page->filter('.toast-message')->text());
         $browser->submit($page->selectButton('Confirmer mon départ')->form());
         self::assertSame(303, $browser->getResponse()->getStatusCode());
+        self::assertSame(
+            'Votre réservation a été annulée.',
+            $browser->followRedirect()->filter('.toast-message')->text(),
+        );
     }
 
     public function testRoundTripSharesDurableGroupAndActionsRemainIndependent(): void
@@ -866,7 +871,10 @@ final class RideTest extends TestCase
         self::assertSame(2, $page->filter('.ride')->count());
         self::assertStringContainsString('Retour associé à 17 h 15', $page->filter('.ride')->first()->text());
         $page = $browser->request('GET', '/trajets');
-        self::assertStringContainsString('Proposition aller-retour', $page->text());
+        self::assertStringContainsString(
+            'Retour associé à 17 h 15',
+            $page->filter('.ride-round-trip')->first()->text(),
+        );
     }
 
     public function testViewerTolerancesChangePresenceAndOfferOrderWithoutBlockingZeroScores(): void
@@ -1203,6 +1211,47 @@ final class RideTest extends TestCase
         self::assertStringContainsString('Trajet terminé', $page->filter('#rides')->text());
         $page = $browser->request('GET', '/trajets');
         self::assertCount(0, $page->selectButton('Confirmer mon départ'));
+    }
+
+    public function testPassengerCanContactOnlyTheDriverOfAnActiveReservation(): void
+    {
+        $driver = $this->teacher();
+        $passenger = $this->teacher();
+        $trip = $this->rides->propose($driver, $this->date, 'aller', '07:15', 2);
+        $this->rides->changeReservation($passenger, $trip, true);
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($passenger));
+        $page = $browser->request('GET', '/trajets');
+        self::assertCount(1, $page->filter('.trip-card-contact'));
+        self::assertStringContainsString('Réservation confirmée', $page->filter('.trip-card-status')->text());
+        $form = $page->selectButton('Envoyer le message')->form(['comment' => 'On se retrouve à l’entrée ?']);
+        $browser->submit($form);
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        self::assertSame(
+            'Votre message a été envoyé au conducteur.',
+            $browser->followRedirect()->filter('.toast-message')->text(),
+        );
+        $messages = $this->database->fetchAllAssociative(
+            "SELECT utilisateur_id, acteur_id, contenu FROM notification WHERE type = 'trajet_message' AND acteur_id = ?",
+            [$passenger],
+        );
+        self::assertCount(1, $messages);
+        self::assertSame($driver, (int) $messages[0]['utilisateur_id']);
+        self::assertStringContainsString('On se retrouve à l’entrée ?', $messages[0]['contenu']);
+
+        $this->rides->changeReservation($passenger, $trip, false);
+        $browser->submit($form);
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        $page = $browser->followRedirect();
+        self::assertCount(0, $page->filter('.trip-card-contact'));
+        self::assertSame(
+            1,
+            (int) $this->database->fetchOne(
+                "SELECT COUNT(*) FROM notification WHERE type = 'trajet_message' AND acteur_id = ?",
+                [$passenger],
+            ),
+        );
     }
 
     private function securityUser(int $id): User

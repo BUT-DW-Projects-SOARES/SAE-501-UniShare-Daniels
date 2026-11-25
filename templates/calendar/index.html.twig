@@ -174,7 +174,12 @@
         {% set returnOnly = 'aller' not in day.proposalDirections %}
         {% set groupDefault = day.proposalDirections|length == 2 and canProposeRoundTrip %}
         <dialog id="dialog" aria-labelledby="dialog-title">
-            <form id="form" action="{{ path('unishare_trip_propose') }}" method="post">
+            <form
+                id="form"
+                action="{{ path('unishare_trip_propose') }}"
+                method="post"
+                data-turbo-confirm="Publier votre proposition de trajet ?"
+            >
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_propose') }}">
                 <input type="hidden" name="date" value="{{ date }}">
                 <h2 id="dialog-title">Proposer une voiture</h2>

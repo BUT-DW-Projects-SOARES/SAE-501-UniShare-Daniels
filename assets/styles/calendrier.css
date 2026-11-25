@@ -279,6 +279,19 @@
 .ride-actions > :first-child {
     flex: 1 1 auto;
 }
+.ride-passengers {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.calendar-ride-details h4 {
+    margin-block: 6px;
+}
+.ride-ade-details {
+    margin-block: 10px 4px;
+}
 .booking-note {
     color: var(--blue);
     font-weight: 700;
@@ -419,9 +432,9 @@ label input {
 .ride-day-list .ride-state-label .interface-icon {
     --interface-icon-size: 20px;
 }
-.ride-day-list .ride-actions {
+.ride-day-list .ride > .ride-actions {
     margin-top: auto;
-    padding-top: 10px;
+    padding-block-start: 0;
 }
 
 .presence-week-title {

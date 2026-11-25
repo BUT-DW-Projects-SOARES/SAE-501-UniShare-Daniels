@@ -89,12 +89,6 @@
 .notification-clear {
     margin-block: var(--frame-space);
 }
-.notification-clear summary {
-    width: fit-content;
-    cursor: pointer;
-    color: var(--blue-web);
-    text-decoration: underline;
-}
 @media (max-width: 899px) {
     .mobile-toolbar:has(.notification-link-mobile) {
         grid-template-columns: auto minmax(0, 1fr) auto;

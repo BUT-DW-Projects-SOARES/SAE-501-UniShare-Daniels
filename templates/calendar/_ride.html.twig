@@ -28,60 +28,24 @@
                     <strong>{{ score }} % compatible</strong>
                 </p>
             {% endif %}
-            <div class="ride-times">
-                <span class="ride-departure">
-                    <span class="ride-location" title="{{ ride.sens == 'aller' ? 'Rotonde P+R' : 'IUT de Haguenau' }}">
-                        {{- ride.sens == 'aller' ? 'Rotonde' : 'IUT' -}}
-                    </span>
-                    <time datetime="{{ ride.heure_depart|slice(0,5) }}">
-                        {{- ride.heure_depart|slice(0,5)|replace({':':' h '}) -}}
-                    </time>
-                </span>
-                {% if ride.estimated_arrival %}
-                    <span class="ride-arrival">
-                        <span class="interface-icon" aria-hidden="true"><span class="us us-arrow-right"></span></span>
-                        <span class="sr-only">Arrivée estimée</span>
-                        <span>{% include 'calendar/_arrival_time.html.twig' with {ride: ride} only %}</span>
-                        <span
-                            class="ride-location"
-                            title="{{ ride.sens == 'aller' ? 'IUT de Haguenau' : 'Rotonde P+R' }}"
-                        >
-                            {{- ride.sens == 'aller' ? 'IUT' : 'Rotonde' -}}
-                        </span>
-                        <span class="ride-location"
-                            >(
-                            {{- constant('App\\Service\\Covoiturage\\RideService::ESTIMATED_TRAVEL_MINUTES') }}
-                            min)</span
-                        >
-                    </span>
-                {% endif %}
-            </div>
+            {% include 'partials/_ride_times.html.twig' with {ride: ride} only %}
             <p class="ride-places">
                 <strong>Places restantes · {{ ride.available }}</strong>
             </p>
         </div>
-        <div class="ride-capacity" aria-hidden="true">
-            <div class="car-top">
-                <div class="car-cabin">
-                    {% for index in 0..max(4, ride.capacite) %}
-                        {% set occupied = index == 0 or index <= ride.capacite - ride.available %}
-                        <span class="car-seat{{ occupied ? ' occupied' : '' }}{{ index > ride.capacite ? ' unavailable' : '' }}">
-                            {%- if occupied -%}
-                                <span class="interface-icon"><span class="us us-user"></span></span>
-                            {%- endif -%}
-                        </span>
-                    {% endfor %}
-                </div>
-            </div>
-        </div>
+        {% include 'partials/_ride_seats.html.twig' with {ride: ride} only %}
     </div>
+    {% if ride.booked and not history %}
+        <p class="booking-note">Votre place est réservée.</p>
+    {% endif %}
     <details class="calendar-ride-details">
         <summary>Détails</summary>
-        <p>{{ ride.sens == 'aller' ? 'Rotonde P+R → IUT de Haguenau' : 'IUT de Haguenau → Rotonde P+R' }}</p>
-        {% include 'calendar/_round_trip.html.twig' with {ride: ride} %}
-        <p>En rejoignant ce trajet, vous acceptez de vous adapter à son heure de départ.</p>
-        <h4>Passagers</h4>
+        {% include 'calendar/_round_trip.html.twig' with {ride: ride} only %}
+        {% if canJoin and ride.associated_id and ride.associated_status == 'ouvert' %}
+            <p class="muted">Réservation par trajet.</p>
+        {% endif %}
         {% if ride.passengers %}
+            <h4>Passagers</h4>
             <ul class="ride-passengers">
                 {% for passenger in ride.passengers %}
                     <li>{{ person(passenger.id, passenger.name, passenger.has_avatar) }}</li>
@@ -91,22 +55,31 @@
             <p>Aucun passager inscrit.</p>
         {% endif %}
         {% if ride.comparison %}
-            <p>Écarts entre vos horaires ADE et ceux du conducteur</p>
-            <p>
-                Aller {{ ride.comparison.morning_score }} % · {{ ride.comparison.morning_gap }} min d’écart<br>
-                Retour {{ ride.comparison.evening_score }} % · {{ ride.comparison.evening_gap }} min d’écart
-            </p>
+            <div class="ride-ade-details">
+                <h4>Compatibilité ADE</h4>
+                <ul class="presence-wait">
+                    <li>
+                        <strong>Aller</strong> {{ ride.comparison.morning_score }} % ·
+                        {{ ride.comparison.morning_gap }} min d’attente
+                    </li>
+                    <li>
+                        <strong>Retour</strong> {{ ride.comparison.evening_score }} % ·
+                        {{ ride.comparison.evening_gap }} min d’attente
+                    </li>
+                </ul>
+            </div>
         {% endif %}
     </details>
-    {% if ride.booked and not history %}
-        <p class="booking-note">Votre place est réservée.</p>
-    {% endif %}
     <div class="ride-actions">
         {% if history %}
             <p class="muted">Trajet terminé</p>
         {% elseif driver or ride.booked %}
             {% set action = driver ? 'annuler' : 'quitter' %}
-            <form action="{{ path('unishare_trip_action', {id: ride.id, action: action}) }}" method="post">
+            <form
+                action="{{ path('unishare_trip_action', {id: ride.id, action: action}) }}"
+                method="post"
+                data-turbo-confirm="{{ driver ? 'Annuler ce trajet ?' : 'Annuler votre réservation ?' }}"
+            >
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_' ~ action ~ '_' ~ ride.id) }}">
                 <button class="outline" type="submit">
                     {{ driver ? 'Supprimer le trajet' : 'Quitter le trajet' }}
@@ -117,6 +90,7 @@
                 id="join-ride-{{ ride.id }}"
                 action="{{ path('unishare_trip_action', {id: ride.id, action: 'rejoindre'}) }}"
                 method="post"
+                data-turbo-confirm="Réserver une place sur ce trajet ?"
             >
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_rejoindre_' ~ ride.id) }}">
                 <details class="ride-join-comment">

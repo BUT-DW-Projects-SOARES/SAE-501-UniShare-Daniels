@@ -335,11 +335,7 @@ final class RideService
 
     public function changeReservation(int $userId, int $tripId, bool $join, string $comment = ''): bool
     {
-        $comment = $join ? trim($comment) : '';
-        if (mb_strlen($comment) > 300 || preg_match('//u', $comment) !== 1) {
-            throw new \DomainException('Le commentaire est limité à 300 caractères.');
-        }
-        $comment = trim(preg_replace('/[\p{Cc}\p{Cf}\s]+/u', ' ', $comment) ?? '');
+        $comment = $join ? self::normalizeComment($comment) : '';
         $driver = $this->database->fetchOne('SELECT conducteur_id FROM trajet WHERE id = ?', [$tripId]);
         if ($driver === false) {
             throw new \DomainException('Ce trajet est introuvable.');
@@ -440,6 +436,65 @@ final class RideService
 
             return true;
         });
+    }
+
+    public function contactDriver(int $userId, int $tripId, string $comment): void
+    {
+        $comment = self::normalizeComment($comment);
+        if ($comment === '') {
+            throw new \DomainException('Saisissez un message pour le conducteur.');
+        }
+        $driver = (int) $this->database->fetchOne('SELECT conducteur_id FROM trajet WHERE id = ?', [$tripId]);
+        if ($driver === 0 || $driver === $userId) {
+            throw new \DomainException('Vous devez avoir une réservation en cours pour contacter le conducteur.');
+        }
+        $participants = [$driver, $userId];
+        sort($participants, SORT_NUMERIC);
+
+        $this->transactional(function (Connection $db) use ($userId, $tripId, $driver, $participants, $comment): void {
+            // Même ordre que la réservation, pour vérifier son état avant de publier.
+            foreach ($participants as $participant) {
+                $this->lockUser($participant);
+            }
+            $trip = $this->lockTrip($tripId);
+            if (
+                (int) $trip['conducteur_id'] !== $driver ||
+                $trip['statut'] !== 'ouvert' ||
+                !$this->isUpcoming($trip['date_locale'], $trip['heure_depart']) ||
+                !$db->fetchOne(
+                    "SELECT id FROM reservation WHERE trajet_id = ? AND passager_id = ? AND statut = 'active' FOR UPDATE",
+                    [$tripId, $userId],
+                )
+            ) {
+                throw new \DomainException('Vous devez avoir une réservation en cours pour contacter le conducteur.');
+            }
+
+            $actor = $this->orm->one('utilisateur', ['id' => $userId]);
+            $message = sprintf(
+                '%s vous écrit au sujet du trajet %s du %s à %s :',
+                $actor['prenom'] . ' ' . $actor['nom'],
+                $trip['sens'],
+                $trip['date_locale'],
+                substr($trip['heure_depart'], 0, 5),
+            );
+            $this->notifications->publish(
+                $driver,
+                'trajet_message',
+                mb_strimwidth($message, 0, 199, '…') . ' ' . $comment,
+                $userId,
+                sendEmail: true,
+                rideId: $tripId,
+            );
+        });
+    }
+
+    private static function normalizeComment(string $comment): string
+    {
+        $comment = trim($comment);
+        if (mb_strlen($comment) > 300 || preg_match('//u', $comment) !== 1) {
+            throw new \DomainException('Le commentaire est limité à 300 caractères.');
+        }
+        return trim(preg_replace('/[\p{Cc}\p{Cf}\s]+/u', ' ', $comment) ?? '');
     }
 
     public function edit(

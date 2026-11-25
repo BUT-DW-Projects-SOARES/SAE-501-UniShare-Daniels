@@ -1,0 +1,14 @@
+<div class="ride-capacity" aria-hidden="true">
+    <div class="car-top">
+        <div class="car-cabin">
+            {% for index in 0..max(4, ride.capacite) %}
+                {% set occupied = index == 0 or index <= ride.capacite - ride.available %}
+                <span class="car-seat{{ occupied ? ' occupied' : '' }}{{ index > ride.capacite ? ' unavailable' : '' }}">
+                    {%- if occupied -%}
+                        <span class="interface-icon"><span class="us us-user"></span></span>
+                    {%- endif -%}
+                </span>
+            {% endfor %}
+        </div>
+    </div>
+</div>
