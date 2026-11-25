@@ -99,11 +99,49 @@
                         </button>
                     {% endif %}
                     {% if day.offers %}
-                        <div class="ride-day-list" data-ride-day="{{ day.date }}">
+                        <div class="ride-day-list" id="calendar-rides-list" data-ride-day="{{ day.date }}">
                             {% for ride in day.offers %}
                                 {% include 'calendar/_ride.html.twig' with {ride: ride, history: not ride.upcoming} %}
                             {% endfor %}
                         </div>
+                        {% if day.offers|length > 1 %}
+                            <div class="ride-carousel-controls" role="group" aria-label="Parcourir les covoiturages">
+                                <button
+                                    type="button"
+                                    id="ride-carousel-prev"
+                                    class="outline"
+                                    aria-label="Covoiturage précédent"
+                                    aria-controls="calendar-rides-list"
+                                    aria-disabled="true"
+                                >
+                                    <span class="interface-icon" aria-hidden="true"
+                                        ><span class="us us-angle-left"></span
+                                    ></span>
+                                </button>
+                                <input
+                                    type="range"
+                                    id="ride-carousel-position"
+                                    class="ride-carousel-position"
+                                    min="0"
+                                    max="100"
+                                    step="any"
+                                    value="0"
+                                    aria-label="Position dans les covoiturages"
+                                    aria-controls="calendar-rides-list"
+                                >
+                                <button
+                                    type="button"
+                                    id="ride-carousel-next"
+                                    class="outline"
+                                    aria-label="Covoiturage suivant"
+                                    aria-controls="calendar-rides-list"
+                                >
+                                    <span class="interface-icon" aria-hidden="true"
+                                        ><span class="us us-angle-right"></span
+                                    ></span>
+                                </button>
+                            </div>
+                        {% endif %}
                     {% else %}
                         <p class="empty">Aucun covoiturage proposé pour cette date.</p>
                     {% endif %}

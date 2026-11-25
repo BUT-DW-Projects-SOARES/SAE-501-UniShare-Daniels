@@ -333,6 +333,28 @@
             </div>
         </dialog>
     {% endif %}
+    <dialog
+        id="action-confirmation"
+        class="action-confirmation"
+        aria-labelledby="action-confirmation-title"
+        aria-describedby="action-confirmation-message"
+    >
+        <h2 id="action-confirmation-title">Confirmer l’action</h2>
+        <p id="action-confirmation-message"></p>
+        <form method="dialog" data-turbo="false" class="actions">
+            <button type="submit" value="cancel" class="outline" autofocus>Annuler</button>
+            <button type="submit" value="confirm" class="primary">Confirmer</button>
+        </form>
+    </dialog>
+    <input
+        id="page-scrollbar"
+        class="page-scrollbar"
+        type="range"
+        aria-label="Défilement de la page"
+        min="0"
+        value="0"
+        hidden
+    >
     {% include 'partials/_toasts.html.twig' %}
     {% block dialogs %}{% endblock %}
 {% endblock %}

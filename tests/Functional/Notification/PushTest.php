@@ -53,7 +53,7 @@ final class PushTest extends WebTestCase
         $notifications->publish($owner->getId(), 'reservation', 'Historique conservé');
         $notifications->publish($other->getId(), 'reservation', 'Autre compte');
         $client->loginUser($owner);
-        $page = $client->request('GET', '/notifications');
+        $page = $client->request('GET', '/compte');
         self::assertResponseIsSuccessful();
         self::assertCount(1, $page->filter('[data-web-push]'));
         $panel = $page->filter('[data-web-push]');
@@ -74,7 +74,7 @@ final class PushTest extends WebTestCase
         self::assertResponseStatusCodeSame(403);
         self::assertTrue($notifications->preferences($owner->getId())['notifications_site']);
         $client->submit($form, ['notifications_site' => false, 'notifications_email' => '1']);
-        self::assertResponseRedirects('/notifications', 303);
+        self::assertResponseRedirects('/compte', 303);
         self::assertSame(
             [
                 'notifications_site' => false,
@@ -87,8 +87,11 @@ final class PushTest extends WebTestCase
         self::assertCount(1, $notifications->listForUser($owner->getId()));
         self::assertSame(1, $notifications->countUnread($owner->getId()));
         self::assertSame(3, $this->rowCount('push_outbox'));
-        $page = $client->followRedirect();
+        $list = $client->request('GET', '/notifications');
+        self::assertCount(0, $list->filter('[data-web-push]'));
+        self::assertCount(1, $list->filter('a[href="/compte#notification-settings"]'));
         self::assertStringNotContainsString('Push sans cloche', $client->getResponse()->getContent());
+        $page = $client->request('GET', '/compte');
         $client->request(
             'POST',
             '/notifications/preferences',
@@ -96,7 +99,7 @@ final class PushTest extends WebTestCase
                 'user_id' => $other->getId(),
             ],
         );
-        self::assertResponseRedirects('/notifications', 303);
+        self::assertResponseRedirects('/compte', 303);
         self::assertSame(
             [
                 'notifications_site' => false,
@@ -114,7 +117,7 @@ final class PushTest extends WebTestCase
         self::assertSame(1, $this->rowCount('push_outbox'));
         $page = $client->followRedirect();
         $client->submit($page->selectButton('Enregistrer mes préférences')->form(), ['notifications_site' => '1']);
-        self::assertResponseRedirects('/notifications', 303);
+        self::assertResponseRedirects('/compte', 303);
         $notifications->publish($owner->getId(), 'reservation', 'Réception rétablie');
         self::assertCount(2, $notifications->listForUser($owner->getId()));
         self::assertFalse($notifications->preferences($owner->getId())['notifications_push']);

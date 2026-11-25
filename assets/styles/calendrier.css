@@ -42,7 +42,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: clamp(8px, 2vw, 20px);
 }
 .calendar-toolbar .calendar-week-navigation a {
     flex: 0 0 44px;
@@ -112,11 +112,13 @@
     display: grid;
     gap: 4px;
 }
-@media (max-width: 740px) {
+@media (max-width: 899px) {
     .calendar-toolbar {
         grid-template-columns: 1fr 1fr;
     }
     .calendar-week-navigation {
+        display: grid;
+        grid-template-columns: 44px minmax(0, 1fr) 44px;
         grid-column: 1 / -1;
         grid-row: 2;
     }
@@ -303,7 +305,8 @@
 }
 [data-propose] {
     width: 100%;
-    margin-bottom: 12px;
+    gap: 6px;
+    margin-block-end: 12px;
 }
 
 .sr-only {
@@ -335,6 +338,21 @@ dialog {
     overflow: auto;
     border: 1px solid var(--line);
     padding: var(--frame-space);
+}
+.action-confirmation {
+    background: var(--surface);
+    color: var(--ink);
+}
+.action-confirmation h2 {
+    font-size: var(--section-title-size);
+    margin-block: 0 12px;
+}
+.action-confirmation p {
+    margin-block: 0 16px;
+    overflow-wrap: anywhere;
+}
+.action-confirmation .actions {
+    flex-wrap: wrap;
 }
 dialog::backdrop {
     background: rgb(0 0 0 / 50%);
@@ -417,6 +435,9 @@ label input {
     display: grid;
     gap: 12px;
 }
+.ride-carousel-controls {
+    display: none;
+}
 .ride-day-list > .ride {
     margin: 0;
     padding: 10px;
@@ -483,9 +504,6 @@ label input {
     --day-ink: var(--orange);
     --day-bg: var(--orange-line);
 }
-[data-propose] {
-    gap: 6px;
-}
 @media (min-width: 900px) {
     .calendar-content {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -502,6 +520,66 @@ label input {
 }
 
 @media (max-width: 899px) {
+    .ride-day-list {
+        grid-auto-flow: column;
+        grid-auto-columns: calc(100% - 28px);
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+    .ride-day-list::-webkit-scrollbar {
+        display: none;
+    }
+    .ride-carousel-controls {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        margin-block-start: 8px;
+    }
+    .ride-carousel-controls button {
+        min-width: 52px;
+        padding-inline: 10px;
+    }
+    #ride-carousel-position {
+        appearance: none;
+        flex: 1;
+        align-self: stretch;
+        min-width: 0;
+        width: 0;
+        min-height: 44px;
+        padding: 0;
+        margin: 0;
+        border: 0;
+        background: transparent;
+        cursor: pointer;
+    }
+    .ride-carousel-position::-webkit-slider-runnable-track {
+        background: transparent;
+    }
+    .ride-carousel-position::-webkit-slider-thumb {
+        appearance: none;
+        width: max(24px, var(--carousel-thumb-width, 25%));
+        height: 8px;
+        border: 0;
+        border-radius: 0;
+        background: var(--blue);
+    }
+    .ride-carousel-position::-moz-range-track {
+        background: transparent;
+    }
+    .ride-carousel-position::-moz-range-thumb {
+        width: max(24px, var(--carousel-thumb-width, 25%));
+        height: 8px;
+        border: 0;
+        border-radius: 0;
+        background: var(--blue);
+    }
+    .ride-carousel-controls button[aria-disabled='true'] {
+        opacity: 0.5;
+        cursor: default;
+    }
+    .ride-day-list:has(> .ride:only-child) {
+        grid-auto-columns: 100%;
+    }
     .presence-week-title {
         top: var(--mobile-toolbar-height);
     }

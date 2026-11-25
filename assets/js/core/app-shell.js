@@ -1,5 +1,9 @@
+import { initPageScrollbar } from './page-scrollbar.js';
+
 export function initShell(signal) {
     const find = (id) => document.getElementById(id);
+
+    initPageScrollbar(signal);
 
     const menu = find('menu-toggle');
     const close = find('close-menu');

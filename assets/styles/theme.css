@@ -88,16 +88,33 @@ body[data-theme='sombre'] :is(.signature-row > *, .signature-university) {
 body[data-theme='sombre'] .desktop-signature .wrap > :is(strong, span) {
     color: var(--ink);
 }
-body {
-    scrollbar-color: var(--blue) var(--canvas);
-    scrollbar-width: thin;
-}
+body,
 body * {
     scrollbar-color: var(--blue) var(--canvas);
     scrollbar-width: thin;
 }
 html {
+    --viewport-scrollbar-thumb: var(--viewport-accent, var(--blue));
+    scrollbar-color: var(--viewport-scrollbar-thumb) transparent;
     scrollbar-width: thin;
+}
+html:has(body[data-theme='sombre']) {
+    --viewport-scrollbar-thumb: color-mix(in srgb, var(--viewport-accent, var(--blue)) 30%, white);
+}
+html::-webkit-scrollbar,
+html::-webkit-scrollbar-track,
+html::-webkit-scrollbar-track-piece {
+    background: transparent;
+}
+html::-webkit-scrollbar-thumb {
+    background: var(--viewport-scrollbar-thumb);
+    border-color: transparent;
+}
+@supports selector(::-webkit-scrollbar) {
+    html {
+        scrollbar-color: auto;
+        scrollbar-width: auto;
+    }
 }
 ::-webkit-scrollbar {
     width: 10px;

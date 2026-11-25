@@ -1,5 +1,6 @@
 {% extends 'admin/base.html.twig' %}
 {% from 'partials/_headings.html.twig' import section %}
+{% from 'partials/_person.html.twig' import person %}
 
 {% block title %}Notifications · Administration · UniShare{% endblock %}
 
@@ -67,7 +68,9 @@
                 <tbody>
                     {% for notification in listing.rows %}
                         <tr>
-                            <th scope="row">{{ notification.destinataire }}</th>
+                            <th scope="row">
+                                {{ person(notification.destinataire_id, notification.destinataire, notification.has_avatar) }}
+                            </th>
                             <td>{{ notification.contenu }}</td>
                             <td>{{ (notification.cree_le ~ ' UTC')|date('d/m/Y H:i', 'Europe/Paris') }}</td>
                             <td>
