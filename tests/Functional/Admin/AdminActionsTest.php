@@ -207,6 +207,7 @@ final class AdminActionsTest extends TestCase
             ]),
         );
         $page = $browser->request('GET', '/admin/notifications');
+        self::assertGreaterThanOrEqual(3, $page->filter('tbody th .person-initials')->count());
         $form = $page->selectButton('Confirmer la suppression de toutes les notifications')->form();
         $browser->submit($form, ['confirmation' => 'NON']);
         self::assertSame(303, $browser->getResponse()->getStatusCode());
@@ -256,6 +257,7 @@ final class AdminActionsTest extends TestCase
         $page = $browser->request('GET', $path);
         self::assertSame(200, $browser->getResponse()->getStatusCode());
         self::assertCount(2, $page->filter('tbody tr'));
+        self::assertCount(1, $page->filter('#admin-title .person-initials'));
         self::assertStringContainsString('Exemple', $page->filter('tbody')->text());
         self::assertStringContainsString('Import ADE', $page->filter('tbody')->text());
         self::assertStringNotContainsString('private-calendar-secret', $browser->getResponse()->getContent());

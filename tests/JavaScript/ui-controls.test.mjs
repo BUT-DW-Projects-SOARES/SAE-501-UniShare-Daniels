@@ -12,8 +12,8 @@ registerHooks({
     },
 });
 const { confirmAction } = await import('../../assets/js/features/confirmations.js');
-const { initPageScrollbar } = await import('../../assets/js/core/page-scrollbar.js');
-const { initCalendar, preserveCalendarScroll } = await import('../../assets/js/features/calendar.js');
+const { initPageScrollbar, preservePageScroll } = await import('../../assets/js/core/page-scrollbar.js');
+const { initCalendar } = await import('../../assets/js/features/calendar.js');
 
 function openDocument(html) {
     const dom = new JSDOM(html);
@@ -126,21 +126,43 @@ test('the overlay scrollbar drives and follows the native page scroll', () => {
     dom.window.close();
 });
 
-test('calendar navigation keeps the scroll position and leaves history restoration to Turbo', () => {
-    const dom = openDocument('<section id="calendar"></section>');
-    const newBody = document.body.cloneNode(true);
-    const dispatch = (name, detail) => document.dispatchEvent(new window.CustomEvent(name, { detail }));
-    Object.defineProperty(window, 'scrollY', { value: 480 });
+test('app navigation preserves the position during the render and lets Turbo handle history and anchors', async () => {
+    const dom = openDocument('<main>Calendrier</main>');
+    const referrer = new URL('https://example.invalid/calendrier');
+    const navigator = {
+        currentVisit: { action: 'advance', referrer, location: new URL('?vue=jour', referrer) },
+    };
+    let scrollY = 480;
     const positions = [];
-    window.scrollTo = ({ top }) => positions.push(top);
+    Object.defineProperty(window, 'scrollY', { get: () => scrollY });
+    window.scrollTo = ({ top }) => {
+        positions.push(top);
+        scrollY = top;
+    };
+    const beforeRender = (detail) => document.dispatchEvent(new window.CustomEvent('turbo:before-render', { detail }));
 
-    preserveCalendarScroll();
-    dispatch('turbo:visit', { action: 'advance' });
-    dispatch('turbo:before-render', { newBody });
-    dispatch('turbo:load');
-    dispatch('turbo:visit', { action: 'restore' });
-    dispatch('turbo:before-render', { newBody });
-    dispatch('turbo:load');
+    preservePageScroll(navigator);
+    const detail = {
+        render() {
+            scrollY = 320;
+        },
+    };
+    beforeRender(detail);
+    assert.equal(navigator.currentVisit.scrolled, true);
+    await detail.render(document.body, document.body.cloneNode(true));
     assert.deepEqual(positions, [480]);
+
+    for (const [action, target] of [
+        ['restore', '?vue=semaine'],
+        ['advance', '#guide'],
+        ['advance', '/trajets'],
+    ]) {
+        navigator.currentVisit = { action, referrer, location: new URL(target, referrer) };
+        const render = () => {};
+        const navigation = { render };
+        beforeRender(navigation);
+        assert.equal(navigator.currentVisit.scrolled, undefined);
+        assert.equal(navigation.render, render);
+    }
     dom.window.close();
 });

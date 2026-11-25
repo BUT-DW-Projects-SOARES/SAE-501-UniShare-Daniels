@@ -57,6 +57,23 @@
     flex-wrap: wrap;
     gap: 12px;
 }
+.notification-heading-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.notifications-heading .link-button {
+    margin: 0;
+}
+#notification-settings {
+    scroll-margin-block-start: calc(var(--desktop-nav-height) + var(--signature-strip-height) + 12px);
+}
+@media (max-width: 899px) {
+    #notification-settings {
+        scroll-margin-block-start: calc(var(--mobile-toolbar-height) + 12px);
+    }
+}
 .notification-list {
     display: grid;
     gap: 8px;
@@ -100,7 +117,6 @@
     }
 }
 
-.notification-settings > .panel,
 .notifications-page > .panel {
     width: 100%;
     max-width: none;

@@ -115,23 +115,3 @@ function initRideCarousel(signal) {
     window.addEventListener('resize', updateControls, { signal });
     updateControls();
 }
-
-export function preserveCalendarScroll() {
-    let restoreHistory = false;
-    let position = null;
-
-    document.addEventListener('turbo:visit', ({ detail }) => {
-        restoreHistory = detail.action === 'restore';
-        position = null;
-    });
-    document.addEventListener('turbo:before-render', ({ detail }) => {
-        if (!restoreHistory && document.getElementById('calendar') && detail.newBody.querySelector('#calendar')) {
-            position = window.scrollY;
-        }
-    });
-    document.addEventListener('turbo:load', () => {
-        if (position !== null) window.scrollTo({ top: position, behavior: 'instant' });
-        position = null;
-        restoreHistory = false;
-    });
-}

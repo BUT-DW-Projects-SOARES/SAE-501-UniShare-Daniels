@@ -26,14 +26,50 @@ export function initPageScrollbar(signal) {
     scrollbar.addEventListener('input', () => window.scrollTo({ top: scrollbar.valueAsNumber, behavior: 'instant' }), {
         signal,
     });
-    window.addEventListener('scroll', update, { passive: true, signal });
+    const touch = window.matchMedia?.('(pointer: coarse)');
+    let fadeTimer;
+    window.addEventListener(
+        'scroll',
+        () => {
+            update();
+            if (!touch?.matches) return;
+
+            scrollbar.setAttribute('data-scrolling', '');
+            window.clearTimeout(fadeTimer);
+            fadeTimer = window.setTimeout(() => scrollbar.removeAttribute('data-scrolling'), 900);
+        },
+        { passive: true, signal },
+    );
     window.addEventListener('resize', update, { signal });
     signal.addEventListener(
         'abort',
         () => {
+            window.clearTimeout(fadeTimer);
             resize.disconnect();
             page.classList.remove('has-page-scrollbar');
         },
         { once: true },
     );
+}
+
+export function preservePageScroll(navigator) {
+    document.addEventListener('turbo:before-render', ({ detail }) => {
+        const visit = navigator.currentVisit;
+        if (
+            !visit ||
+            visit.action === 'restore' ||
+            visit.location.hash ||
+            visit.location.pathname !== visit.referrer?.pathname
+        )
+            return;
+
+        const top = window.scrollY;
+        const { render } = detail;
+        // Indique à Turbo que le rendu prend déjà en charge le défilement.
+        visit.scrolled = true;
+        detail.render = async (currentBody, newBody) => {
+            await render(currentBody, newBody);
+            if (window.scrollY !== top) window.scrollTo({ top, behavior: 'instant' });
+        };
+    });
 }

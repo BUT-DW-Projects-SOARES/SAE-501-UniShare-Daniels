@@ -70,7 +70,7 @@ final class AdminUserService
     public function userCalendar(int $id, int $page): ?array
     {
         $user = $this->connection->fetchAssociative(
-            'SELECT u.id, u.prenom, u.nom, u.ade_identifiant, a.statut_sync, a.derniere_reussite_le,
+            'SELECT u.id, u.prenom, u.nom, (u.avatar IS NOT NULL) AS has_avatar, u.ade_identifiant, a.statut_sync, a.derniere_reussite_le,
              (a.url_ical_chiffree IS NOT NULL AND a.url_ical_chiffree <> ?) AS has_link
              FROM utilisateur u LEFT JOIN calendrier_ade a ON a.utilisateur_id = u.id WHERE u.id = ?',
             ['', $id],

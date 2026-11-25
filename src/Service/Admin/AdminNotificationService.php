@@ -27,6 +27,8 @@ final class AdminNotificationService
                 'n.cree_le',
                 'n.lue_le',
                 'n.masquee_le',
+                'u.id AS destinataire_id',
+                '(u.avatar IS NOT NULL) AS has_avatar',
                 "CONCAT(u.prenom, ' ', u.nom) AS destinataire",
             )
             ->from('notification', 'n')

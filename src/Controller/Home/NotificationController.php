@@ -22,7 +22,6 @@ final class NotificationController
 {
     public function __construct(
         private readonly PageView $view,
-        private readonly \App\Service\Notification\PushConfiguration $push,
         private readonly NotificationService $notifications,
         private readonly Security $security,
         private readonly CsrfTokenManagerInterface $csrf,
@@ -33,8 +32,6 @@ final class NotificationController
     public function index(Request $request): Response
     {
         $response = $this->view->render($request, 'notifications/index', [
-            'preferences' => $this->notifications->preferences($this->userId()),
-            'pushPublicKey' => $this->push->publicKey(),
             'notifications' => $this->notifications->listForUser($this->userId()),
         ]);
         $response->setPrivate();

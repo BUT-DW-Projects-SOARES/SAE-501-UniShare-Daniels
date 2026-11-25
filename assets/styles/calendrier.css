@@ -112,11 +112,13 @@
     display: grid;
     gap: 4px;
 }
-@media (max-width: 740px) {
+@media (max-width: 899px) {
     .calendar-toolbar {
         grid-template-columns: 1fr 1fr;
     }
     .calendar-week-navigation {
+        display: grid;
+        grid-template-columns: 44px minmax(0, 1fr) 44px;
         grid-column: 1 / -1;
         grid-row: 2;
     }

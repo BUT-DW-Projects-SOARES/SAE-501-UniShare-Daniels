@@ -4,11 +4,11 @@ import '../styles/unistra-font.css';
 import '../styles/unistra-symbol.css';
 import '../styles/style.css';
 import { startStimulusApp } from '@symfony/stimulus-bundle';
-import { config } from '@hotwired/turbo';
+import { config, navigator } from '@hotwired/turbo';
 import { confirmAction } from './features/confirmations.js';
-import { preserveCalendarScroll } from './features/calendar.js';
+import { preservePageScroll } from './core/page-scrollbar.js';
 
 config.forms.confirm = confirmAction;
-preserveCalendarScroll();
+preservePageScroll(navigator);
 
 startStimulusApp();

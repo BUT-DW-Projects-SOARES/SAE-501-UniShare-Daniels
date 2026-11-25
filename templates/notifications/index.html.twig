@@ -6,21 +6,28 @@
     {% set unread = notifications|filter(notification => notification.lue_le is null)|length %}
     <section class="notifications-page">
         <header class="intro notifications-heading">
-            <h1>Notifications</h1>
-            {% if unread > 0 %}
-                <form
-                    method="post"
-                    action="{{ path('unishare_notifications_read_all') }}"
-                    data-turbo-confirm="Marquer toutes vos notifications comme lues ?"
+            <div>
+                <h1>Notifications</h1>
+                <p>Suivez les réservations et les changements liés à vos covoiturages.</p>
+            </div>
+            <div class="notification-heading-actions">
+                <a
+                    class="outline link-button"
+                    href="{{ path('unishare_account', {_fragment: 'notification-settings'}) }}"
+                    >Réglages</a
                 >
-                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('notification-read-all') }}">
-                    <button type="submit" class="outline">Tout marquer comme lu</button>
-                </form>
-            {% endif %}
+                {% if unread > 0 %}
+                    <form
+                        method="post"
+                        action="{{ path('unishare_notifications_read_all') }}"
+                        data-turbo-confirm="Marquer toutes vos notifications comme lues ?"
+                    >
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token('notification-read-all') }}">
+                        <button type="submit" class="outline">Tout marquer comme lu</button>
+                    </form>
+                {% endif %}
+            </div>
         </header>
-        <div class="notification-settings">
-            {% include 'notifications/_push.html.twig' %}
-        </div>
         {% if notifications is empty %}
             <p class="panel">Vous n’avez aucune notification.</p>
         {% else %}
