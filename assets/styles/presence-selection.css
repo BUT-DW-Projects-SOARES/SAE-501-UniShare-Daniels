@@ -31,13 +31,19 @@
     margin: 0;
     padding: 0;
 }
+.presence-colleagues,
+.presence-cards:has(> .presence-colleagues) .presence-self {
+    padding-inline-end: var(--calendar-scrollbar-gap);
+    margin-inline-end: var(--calendar-scrollbar-gap);
+    scrollbar-gutter: stable;
+}
+.presence-cards:has(> .presence-colleagues) .presence-self {
+    overflow: hidden;
+}
 .presence-colleagues {
     max-block-size: min(36rem, 65vh);
     overflow-y: auto;
-    padding-inline-end: var(--calendar-scrollbar-gap);
-    margin-inline-end: var(--calendar-scrollbar-gap);
     --scrollbar-thumb: var(--viewport-scrollbar-thumb);
-    scrollbar-gutter: stable;
 }
 @media (pointer: coarse) and (forced-colors: none) {
     .presence-colleagues {
