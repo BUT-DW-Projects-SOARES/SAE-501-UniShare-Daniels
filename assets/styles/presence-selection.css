@@ -93,8 +93,17 @@
     color: var(--blue);
 }
 .presence-recommendation,
-.presence-crew {
+.presence-crew,
+.ride-state.ride-recommendation {
     padding: 4px 8px;
+}
+.presence-recommendation,
+.ride-state.ride-recommendation {
+    font-size: var(--text-size);
+}
+.presence-recommendation > .presence-score,
+.ride-state.ride-recommendation > .ride-state-score {
+    margin-inline-start: auto;
 }
 .ride-state.ride-recommendation {
     background: color-mix(in srgb, var(--app-accent, #22398e) 20%, var(--canvas));

@@ -27,7 +27,34 @@
 
 {% block admin_body %}
     {{ section('Utilisateurs', 'Consultez les profils, les accès et les calendriers des enseignants.') }}
+    <nav class="admin-actions" aria-label="Listes d’utilisateurs">
+        <a
+            class="{{ demoSection ? 'outline' : 'primary' }} link-button"
+            href="{{ path('unishare_admin_users') }}"
+            {% if not demoSection %}
+                aria-current="page"
+            {% endif %}
+            >Utilisateurs</a
+        >
+        <a
+            class="{{ demoSection ? 'primary' : 'outline' }} link-button"
+            href="{{ path('unishare_admin_users', {section: 'demo'}) }}"
+            {% if demoSection %}
+                aria-current="page"
+            {% endif %}
+            >Comptes de démo</a
+        >
+    </nav>
+    {% if demoSection %}
+        <p>
+            Gérez l’activation de ces comptes dans
+            <a href="{{ path('unishare_admin_config', {_fragment: 'exemples'}) }}">Configuration → Exemples</a>.
+        </p>
+    {% endif %}
     <form class="admin-filters" action="{{ path('unishare_admin_users') }}" method="get">
+        {% if demoSection %}
+            <input type="hidden" name="section" value="demo">
+        {% endif %}
         <label>Nom ou adresse e-mail <input type="search" name="q" value="{{ query }}" maxlength="160"></label>
         <label
             >Statut
@@ -100,7 +127,7 @@
                             </td>
                             <td>
                                 <div class="admin-actions">
-                                    {% if active and user.id != app.user.id %}
+                                    {% if active and user.id != app.user.id and not user.is_demo_teacher %}
                                         <form
                                             action="{{ path('unishare_admin_user_reset', {id: user.id}) }}"
                                             method="post"
@@ -120,7 +147,9 @@
                                             </button>
                                         </form>
                                     {% endif %}
-                                    {% if user.id != app.user.id and not user.anonymise_le %}
+                                    {% if user.is_demo_teacher %}
+                                        <span>Géré par le mode démo</span>
+                                    {% elseif user.id != app.user.id and not user.anonymise_le %}
                                         <details>
                                             <summary class="outline">Supprimer</summary>
                                             <p>Le compte sera anonymisé. Cette action est définitive.</p>

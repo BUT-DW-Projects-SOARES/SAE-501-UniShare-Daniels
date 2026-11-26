@@ -3,6 +3,11 @@
 {% set inbound = group.retour %}
 {% set available = [outbound, inbound]|filter(ride => ride.upcoming and ride.can_join and not ride.booked and not ride.invited and ride.conducteur_id != app.user.id) %}
 {% set returnParams = {return_to: 'calendar', date: date, vue: mode}|merge(range) %}
+{%
+    set totalScore = outbound.comparison and inbound.comparison
+    ? ((outbound.comparison.morning_score + inbound.comparison.evening_score) / 2)|round
+    : null
+%}
 {% set recommendedPair = outbound.recommended and inbound.recommended %}
 {% set joined = [outbound, inbound]|filter(ride => ride.upcoming and (ride.booked or ride.conducteur_id == app.user.id)) %}
 {% set recommended = not joined and (outbound.recommended or inbound.recommended) %}
@@ -16,9 +21,17 @@
                 <span class="interface-icon" aria-hidden="true"><span class="us us-check-alt"></span></span>
                 Trajet recommandé · Aller-retour
             </span>
+            {% if totalScore is not null %}
+                <span class="ride-state-score">{{ totalScore }} % compatible</span>
+            {% endif %}
         </div>
     {% endif %}
     <h3>{{ person(outbound.conducteur_id, outbound.driver, outbound.has_avatar) }} · Aller-retour</h3>
+    {% if not recommendedPair and totalScore is not null %}
+        <p class="ride-score">
+            <strong>{{ totalScore }} % compatible au total</strong>
+        </p>
+    {% endif %}
     {% for ride in [outbound, inbound] %}
         {% include 'calendar/_ride.html.twig' with {ride: ride, grouped: true, history: not ride.upcoming, recommendedPair: recommendedPair} %}
     {% endfor %}

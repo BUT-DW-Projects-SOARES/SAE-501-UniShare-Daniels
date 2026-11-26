@@ -18,7 +18,7 @@
                 {{- driver ? ' · Vous conduisez' : '' }}
             </span>
             {% if score is not null %}
-                <span>{{ score }} % compatible</span>
+                <span class="ride-state-score">{{ score }} % compatible</span>
             {% endif %}
         </div>
     {% endif %}

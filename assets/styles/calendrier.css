@@ -448,12 +448,6 @@ dialog .actions > button {
     border: 2px dashed var(--blue);
     background: transparent;
 }
-.ride-recommendation {
-    color: var(--blue);
-    font-size: var(--small-text-size);
-    font-weight: 700;
-}
-
 .ride-day-list {
     display: grid;
     gap: 12px;
@@ -496,7 +490,7 @@ dialog .actions > button {
     flex-wrap: wrap;
     gap: 4px 12px;
 }
-.ride-day-list .ride-state-label .interface-icon {
+.ride-day-list .ride-state:not(.ride-recommendation) .ride-state-label .interface-icon {
     --interface-icon-size: 20px;
 }
 .ride-day-list .ride > .ride-actions {

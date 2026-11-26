@@ -2,9 +2,11 @@
 
 namespace App\Command;
 
+use App\Security\User;
 use App\Service\Covoiturage\DemoFixtures;
 use DateTimeImmutable;
 use DateTimeZone;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -16,7 +18,14 @@ use Symfony\Component\Console\Output\OutputInterface;
 #[AsCommand(name: 'app:seed-demo', description: 'Gérer les exemples de présentation')]
 final class SeedDemoCommand extends Command
 {
-    private const TEACHER_EMAILS = ['florian.seitz@sae501.fr', 'daniels.soares@sae501.fr'];
+    private const EXTRA_TEACHERS = [
+        'alice' => ['Alice', 'MERCIER', 8, 16],
+        'noe' => ['Noé', 'LAMBERT', 7, 15],
+        'maya' => ['Maya', 'RIVIÈRE', 9, 17],
+        'lina' => ['Lina', 'MOREAU', 10, 18],
+        'hugo' => ['Hugo', 'PERRIN', 11, 19],
+    ];
+    private const EXTRA_FIXTURES_KEY = 'demo_profils_supplementaires';
 
     public function __construct(
         private readonly Connection $connection,
@@ -55,12 +64,10 @@ final class SeedDemoCommand extends Command
         $toggleAccounts = (bool) $input->getOption('toggle-accounts');
         if ($input->getOption('clear')) {
             $this->connection->transactional(static function (Connection $db) use ($toggleAccounts): void {
-                if ($toggleAccounts) {
-                    self::setTeacherAccountsActive($db, false);
-                }
                 $recorded = $db->fetchOne('SELECT valeur FROM parametre WHERE cle = ? FOR UPDATE', [
                     DemoFixtures::TRIPS_KEY,
                 ]);
+                self::setTeacherAccountsActive($db, false, $toggleAccounts);
                 self::removeRides(
                     $db,
                     $recorded === false ? [] : json_decode($recorded, true, flags: JSON_THROW_ON_ERROR),
@@ -68,11 +75,13 @@ final class SeedDemoCommand extends Command
                 $db->executeStatement("DELETE FROM creneau_cours WHERE uid_ical LIKE 'unishare-demo-%'");
                 $db->executeStatement(
                     "DELETE a FROM calendrier_ade a JOIN utilisateur u ON u.id = a.utilisateur_id
-                     WHERE u.email IN (?, ?, ?) AND a.url_ical_chiffree = ''
+                     WHERE u.email IN (?) AND a.url_ical_chiffree = ''
                      AND NOT EXISTS (SELECT 1 FROM creneau_cours c WHERE c.calendrier_id = a.id)",
-                    [...self::TEACHER_EMAILS, 'admin@sae501.fr'],
+                    [[...User::DEMO_TEACHER_ADDRESSES, ...self::extraEmails(), 'admin@sae501.fr']],
+                    [ArrayParameterType::STRING],
                 );
                 $db->delete('parametre', ['cle' => DemoFixtures::TRIPS_KEY]);
+                $db->delete('parametre', ['cle' => self::EXTRA_FIXTURES_KEY]);
             });
             $output->writeln('Les exemples ont été supprimés.');
 
@@ -102,9 +111,6 @@ final class SeedDemoCommand extends Command
             $today,
             $toggleAccounts,
         ): void {
-            if ($toggleAccounts) {
-                self::setTeacherAccountsActive($db, true);
-            }
             if ($reset && !$toggleAccounts) {
                 foreach ([$driver, $passenger, $admin] as $demoId) {
                     $db->delete('push_subscription', ['utilisateur_id' => $demoId]);
@@ -124,6 +130,9 @@ final class SeedDemoCommand extends Command
             $recorded = $db->fetchOne('SELECT valeur FROM parametre WHERE cle = ? FOR UPDATE', [
                 DemoFixtures::TRIPS_KEY,
             ]);
+            if ($toggleAccounts) {
+                self::setTeacherAccountsActive($db, true);
+            }
             $ids = json_decode($recorded, true, flags: JSON_THROW_ON_ERROR);
             if ($ids && !$reset) {
                 foreach (array_slice($ids, 0, 4) as $index => $id) {
@@ -133,57 +142,23 @@ final class SeedDemoCommand extends Command
                     );
                     $db->update('trajet', ['capacite' => max([3, 2, 4, 1][$index % 4], $occupied)], ['id' => $id]);
                 }
-                return;
+                if ($db->fetchOne('SELECT valeur FROM parametre WHERE cle = ?', [self::EXTRA_FIXTURES_KEY]) !== false) {
+                    return;
+                }
+            } else {
+                self::removeRides($db, $ids);
+                self::seedPresence($db, $today, (int) $driver, 8, 16);
+                self::seedPresence($db, $today, (int) $passenger, 9, 17);
+                self::seedPresence($db, $today, (int) $admin, 8, 17);
+                $ids = self::seedRides($db, $today, (int) $driver, (int) $passenger, (int) $admin);
+                self::seedNotifications($db, $today, (int) $driver, (int) $passenger, (int) $admin);
             }
 
-            self::removeRides($db, $ids);
-
-            foreach (
-                [(int) $driver => [8, 16], (int) $passenger => [9, 17], (int) $admin => [8, 17]]
-                as $userId => [$first, $last]
-            ) {
-                $db->executeStatement(
-                    "INSERT INTO calendrier_ade (utilisateur_id, url_ical_chiffree, statut_sync)
-                     VALUES (?, '', 'en_attente') ON DUPLICATE KEY UPDATE utilisateur_id = utilisateur_id",
-                    [$userId],
-                );
-                $calendar = $db->fetchAssociative(
-                    'SELECT id, url_ical_chiffree FROM calendrier_ade WHERE utilisateur_id = ? FOR UPDATE',
-                    [$userId],
-                );
-                if ($calendar['url_ical_chiffree'] !== '') {
-                    continue;
-                }
-                $calendarId = $calendar['id'];
-                $db->executeStatement(
-                    "DELETE FROM creneau_cours WHERE calendrier_id = ? AND uid_ical LIKE 'unishare-demo-%'",
-                    [$calendarId],
-                );
-                foreach ([0, 1, 2, 3, 4] as $days) {
-                    $date = $today->modify('+' . $days . ' days')->format('Y-m-d');
-                    foreach ([[$first, 12], [14, $last]] as $index => [$start, $end]) {
-                        $from = new DateTimeImmutable(
-                            $date . ' ' . sprintf('%02d:00', $start),
-                            new DateTimeZone('Europe/Paris'),
-                        );
-                        $until = new DateTimeImmutable(
-                            $date . ' ' . sprintf('%02d:00', $end),
-                            new DateTimeZone('Europe/Paris'),
-                        );
-                        $db->insert('creneau_cours', [
-                            'calendrier_id' => $calendarId,
-                            'uid_ical' => 'unishare-demo-' . $userId . '-' . $days . '-' . $index,
-                            'identifiant_occurrence' => 'once',
-                            'date_locale' => $date,
-                            'debut_utc' => $from->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
-                            'fin_utc' => $until->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
-                        ]);
-                    }
-                }
-            }
-
-            $ids = self::seedRides($db, $today, (int) $driver, (int) $passenger, (int) $admin);
-            self::seedNotifications($db, $today, (int) $driver, (int) $passenger, (int) $admin);
+            $ids = [...$ids, ...self::seedExtraFixtures($db, $today, (int) $passenger)];
+            $db->executeStatement(
+                "INSERT INTO parametre (cle, valeur) VALUES (?, '1') ON DUPLICATE KEY UPDATE valeur = '1'",
+                [self::EXTRA_FIXTURES_KEY],
+            );
             $db->update(
                 'parametre',
                 ['valeur' => json_encode($ids, JSON_THROW_ON_ERROR)],
@@ -194,6 +169,102 @@ final class SeedDemoCommand extends Command
         $output->writeln('Les trajets de présentation sont prêts.');
 
         return Command::SUCCESS;
+    }
+
+    private static function seedPresence(
+        Connection $db,
+        DateTimeImmutable $today,
+        int $userId,
+        int $first,
+        int $last,
+    ): void {
+        $db->executeStatement(
+            "INSERT INTO calendrier_ade (utilisateur_id, url_ical_chiffree, statut_sync)
+             VALUES (?, '', 'en_attente') ON DUPLICATE KEY UPDATE utilisateur_id = utilisateur_id",
+            [$userId],
+        );
+        $calendar = $db->fetchAssociative(
+            'SELECT id, url_ical_chiffree FROM calendrier_ade WHERE utilisateur_id = ? FOR UPDATE',
+            [$userId],
+        );
+        if ($calendar['url_ical_chiffree'] !== '') {
+            return;
+        }
+        $calendarId = $calendar['id'];
+        $db->executeStatement("DELETE FROM creneau_cours WHERE calendrier_id = ? AND uid_ical LIKE 'unishare-demo-%'", [
+            $calendarId,
+        ]);
+        foreach ([0, 1, 2, 3, 4] as $days) {
+            $date = $today->modify('+' . $days . ' days')->format('Y-m-d');
+            foreach ([[$first, 12], [14, $last]] as $index => [$start, $end]) {
+                $from = new DateTimeImmutable(
+                    $date . ' ' . sprintf('%02d:00', $start),
+                    new DateTimeZone('Europe/Paris'),
+                );
+                $until = new DateTimeImmutable(
+                    $date . ' ' . sprintf('%02d:00', $end),
+                    new DateTimeZone('Europe/Paris'),
+                );
+                $db->insert('creneau_cours', [
+                    'calendrier_id' => $calendarId,
+                    'uid_ical' => 'unishare-demo-' . $userId . '-' . $days . '-' . $index,
+                    'identifiant_occurrence' => 'once',
+                    'date_locale' => $date,
+                    'debut_utc' => $from->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
+                    'fin_utc' => $until->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
+                ]);
+            }
+        }
+    }
+
+    private static function extraEmails(): array
+    {
+        return array_map(
+            static fn(string $alias): string => $alias . '@' . User::DEMO_FIXTURE_DOMAIN,
+            array_keys(self::EXTRA_TEACHERS),
+        );
+    }
+
+    private static function seedExtraFixtures(Connection $db, DateTimeImmutable $today, int $daniels): array
+    {
+        $teacherHash = $db->fetchOne('SELECT mot_de_passe_hash FROM utilisateur WHERE id = ?', [$daniels]);
+        $profiles = [];
+        foreach (self::EXTRA_TEACHERS as $alias => [$firstName, $lastName, $firstHour, $lastHour]) {
+            $email = $alias . '@' . User::DEMO_FIXTURE_DOMAIN;
+            $db->executeStatement(
+                "INSERT INTO utilisateur
+                 (email, prenom, nom, mot_de_passe_hash, role, email_verifie_le, approuve_le, cree_le, notifications_email)
+                 VALUES (?, ?, ?, ?, 'ROLE_ENSEIGNANT', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP(), 0)
+                 ON DUPLICATE KEY UPDATE mot_de_passe_hash = VALUES(mot_de_passe_hash), suspendu_le = NULL,
+                     notifications_email = 0",
+                [$email, $firstName, $lastName, $teacherHash],
+            );
+            $profiles[$alias] = (int) $db->fetchOne('SELECT id FROM utilisateur WHERE email = ?', [$email]);
+            self::seedPresence($db, $today, $profiles[$alias], $firstHour, $lastHour);
+        }
+
+        $tomorrow = $today->modify('+1 day');
+        $invitationDate = $today->modify('+4 days');
+        $ids = self::persistRides($db, [
+            [$tomorrow, $profiles['alice'], 'aller', '07:55', 2, [$profiles['maya']]],
+            [$tomorrow, $profiles['alice'], 'retour', '17:55', 3, []],
+            [$tomorrow, $profiles['noe'], 'aller', '07:45', 1, [$profiles['lina']]],
+            [$tomorrow, $profiles['hugo'], 'retour', '18:20', 2, [$profiles['lina'], $profiles['maya']]],
+            [$invitationDate, $profiles['maya'], 'retour', '17:35', 2, [], null, 'ouvert', [$daniels => 'invitee']],
+        ]);
+        self::storeDemoNotification(
+            $db,
+            $daniels,
+            $profiles['maya'],
+            'trajet_invitation',
+            'Maya RIVIÈRE vous invite au retour du ' .
+                $invitationDate->format('d/m/Y') .
+                ' à 17:35. Répondez dans Mes trajets.',
+            gmdate('Y-m-d H:i:s'),
+            false,
+        );
+
+        return $ids;
     }
 
     private static function removeRides(Connection $database, array $ids): void
@@ -215,7 +286,6 @@ final class SeedDemoCommand extends Command
         $tomorrow = $today->modify('+1 day');
         $dayAfter = $today->modify('+2 days');
         $endOfWeek = $today->modify('+4 days');
-        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $firstGroup = bin2hex(random_bytes(16));
         $secondGroup = bin2hex(random_bytes(16));
         $examples = [
@@ -237,6 +307,12 @@ final class SeedDemoCommand extends Command
             $examples[] = [$date, $daniels, 'retour', '17:30', 3, [$florian, $admin]];
         }
 
+        return self::persistRides($database, $examples);
+    }
+
+    private static function persistRides(Connection $database, array $examples): array
+    {
+        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $ids = [];
         foreach ($examples as $example) {
             [$date, $driver, $direction, $time, $capacity, $passengers] = $example;
@@ -351,26 +427,39 @@ final class SeedDemoCommand extends Command
         ];
         foreach ($examples as $index => [$recipient, $actor, $type, $message]) {
             $created = gmdate('Y-m-d H:i:s', time() - 60 * ($index + 1));
-            $database->insert('notification', [
-                'utilisateur_id' => $recipient,
-                'acteur_id' => $actor,
-                'type' => $type,
-                'contenu' => 'Exemple · ' . $message,
-                'cree_le' => $created,
-                'lue_le' => $index % 2 === 0 ? null : $created,
-            ]);
-            DemoFixtures::markNotification($database, (int) $database->lastInsertId());
+            self::storeDemoNotification($database, $recipient, $actor, $type, $message, $created, $index % 2 !== 0);
         }
     }
 
-    private static function setTeacherAccountsActive(Connection $db, bool $active): void
+    private static function storeDemoNotification(
+        Connection $database,
+        int $recipient,
+        int $actor,
+        string $type,
+        string $message,
+        string $created,
+        bool $read,
+    ): void {
+        $database->insert('notification', [
+            'utilisateur_id' => $recipient,
+            'acteur_id' => $actor,
+            'type' => $type,
+            'contenu' => 'Exemple · ' . $message,
+            'cree_le' => $created,
+            'lue_le' => $read ? $created : null,
+        ]);
+        DemoFixtures::markNotification($database, (int) $database->lastInsertId());
+    }
+
+    private static function setTeacherAccountsActive(Connection $db, bool $active, bool $includeBase = true): void
     {
         // Le compte admin reste accessible pour réactiver les exemples.
         $db->executeStatement(
             'UPDATE utilisateur SET suspendu_le = ' .
                 ($active ? 'NULL' : 'COALESCE(suspendu_le, UTC_TIMESTAMP())') .
-                " WHERE email IN (?, ?) AND role = 'ROLE_ENSEIGNANT' AND anonymise_le IS NULL",
-            self::TEACHER_EMAILS,
+                " WHERE email IN (?) AND role = 'ROLE_ENSEIGNANT' AND anonymise_le IS NULL",
+            [[...$includeBase ? User::DEMO_TEACHER_ADDRESSES : [], ...self::extraEmails()]],
+            [ArrayParameterType::STRING],
         );
     }
 }

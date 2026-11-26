@@ -1384,6 +1384,7 @@ final class RideTest extends TestCase
         self::assertCount(1, $page->filter('.presence-panel > h2#presence-title'));
         self::assertCount(1, $page->filter('#covoiturage-' . $outbound . '.recommended-ride'));
         self::assertCount(2, $card->filter('.car-top'));
+        self::assertSame('100 % compatible', $card->filter('.ride-recommendation > span')->last()->text());
         self::assertCount(1, $page->filter('.presence-card-status[href="#covoiturage-' . $outbound . '"]'));
         self::assertSame(
             ['aller_retour', 'aller', 'retour'],

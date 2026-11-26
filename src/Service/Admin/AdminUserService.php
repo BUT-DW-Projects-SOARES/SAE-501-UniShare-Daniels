@@ -2,8 +2,10 @@
 
 namespace App\Service\Admin;
 
+use App\Security\User;
 use App\Service\Covoiturage\RideService;
 use App\Service\Notification\NotificationService;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use App\Service\Persistence\OrmStore;
 
@@ -22,7 +24,7 @@ final class AdminUserService
         $this->connection = $orm->connection();
     }
 
-    public function users(string $query, string $status, int $page): array
+    public function users(string $query, string $status, int $page, ?bool $demo = null): array
     {
         $builder = $this->connection
             ->createQueryBuilder()
@@ -46,6 +48,13 @@ final class AdminUserService
             ->addOrderBy('u.prenom')
             ->addOrderBy('u.id');
 
+        if ($demo !== null) {
+            $demoFilter = '(u.email IN (:demoTeachers) OR u.email LIKE :demoDomain)';
+            $builder
+                ->andWhere($demo ? $demoFilter : 'NOT ' . $demoFilter)
+                ->setParameter('demoTeachers', User::DEMO_TEACHER_ADDRESSES, ArrayParameterType::STRING)
+                ->setParameter('demoDomain', '%@' . User::DEMO_FIXTURE_DOMAIN);
+        }
         if ($query !== '') {
             $pattern = '%' . strtr($query, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
             $builder
@@ -64,7 +73,12 @@ final class AdminUserService
             $builder->andWhere($condition);
         }
 
-        return $this->paginate($builder, $page);
+        $listing = $this->paginate($builder, $page);
+        foreach ($listing['rows'] as &$user) {
+            $user['is_demo_teacher'] = User::isDemoTeacherAddress($user['email']);
+        }
+
+        return $listing;
     }
 
     public function userCalendar(int $id, int $page): ?array
@@ -110,11 +124,14 @@ final class AdminUserService
             }
 
             $target = $connection->fetchAssociative(
-                'SELECT id, role, email_verifie_le, approuve_le, suspendu_le, anonymise_le FROM utilisateur WHERE id = ? FOR UPDATE',
+                'SELECT id, email, role, email_verifie_le, approuve_le, suspendu_le, anonymise_le FROM utilisateur WHERE id = ? FOR UPDATE',
                 [$id],
             );
             if ($target === false) {
                 throw new AdminOperationException('Ce compte est introuvable.');
+            }
+            if (User::isDemoTeacherAddress($target['email'])) {
+                throw new AdminOperationException('Les comptes de démo sont gérés dans Configuration → Exemples.');
             }
 
             if (in_array($action, ['suspendre', 'retrograder', 'anonymiser'], true)) {
