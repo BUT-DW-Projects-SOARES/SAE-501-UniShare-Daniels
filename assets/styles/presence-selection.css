@@ -54,6 +54,7 @@
 .presence-row.recommended-presence {
     border-color: var(--blue);
     border-style: dashed;
+    background: transparent;
 }
 .presence-row.in-crew {
     --presence-tint: color-mix(in srgb, var(--joined-line) 20%, var(--canvas));

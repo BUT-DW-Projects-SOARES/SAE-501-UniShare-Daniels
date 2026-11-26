@@ -444,9 +444,9 @@ dialog .actions > button {
     color: var(--blue);
     font-size: var(--small-text-size);
 }
-.ride.recommended-ride {
-    outline: 2px dashed var(--blue);
-    outline-offset: -2px;
+.ride-day-list > .ride.recommended-ride {
+    border: 2px dashed var(--blue);
+    background: transparent;
 }
 .ride-recommendation {
     color: var(--blue);
@@ -472,7 +472,9 @@ dialog .actions > button {
     padding: 10px;
     border: 0;
     border-block-start: 1px solid var(--line);
-    outline: 0;
+}
+.ride-leg.recommended-ride {
+    background: transparent;
 }
 .ride-group > h3 {
     margin-block-end: 10px;
