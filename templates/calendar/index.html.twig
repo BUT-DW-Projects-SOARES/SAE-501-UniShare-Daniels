@@ -94,10 +94,12 @@
                 <h2 id="ride-title">Covoiturages</h2>
                 <div id="rides">
                     {% if day.proposalDirections %}
-                        <button class="primary" data-propose="{{ day.date }}" type="button">
-                            <span class="interface-icon" aria-hidden="true"><span class="us us-plus"></span></span>
-                            Ajouter une voiture (être conducteur)
-                        </button>
+                        <div class="ride-propose">
+                            <button class="primary" data-propose="{{ day.date }}" type="button">
+                                <span class="interface-icon" aria-hidden="true"><span class="us us-plus"></span></span>
+                                Ajouter une voiture (être conducteur)
+                            </button>
+                        </div>
                     {% endif %}
                     {% if day.offerGroups %}
                         <div
@@ -165,46 +167,42 @@
                     {% endif %}
                 </div>
             </section>
-            <section class="calendar-panel presence-panel" aria-labelledby="presence-title">
-                <h2 id="presence-title">Présences à Haguenau</h2>
-                <div id="presence">
+            <section class="calendar-panel presence-panel" id="presence" aria-labelledby="presence-title">
+                <div class="presence-header">
+                    <h2 id="presence-title">Présences à Haguenau</h2>
                     {% if day.teachers %}
-                        <div class="presence-cards">
-                            <div class="presence-header">
-                                <p class="presence-key">
-                                    <span><i class="presence-span-key" aria-hidden="true"></i> Présence ADE</span>
-                                    {% if day.own %}
-                                        <span
-                                            ><i class="presence-delay" aria-hidden="true"></i> Attente en cas d’écart</span
-                                        >
-                                    {% endif %}
-                                </p>
-                                {% if day.own %}
-                                    <section class="presence-self" aria-label="Votre présence">
-                                        <ul class="presence-rows">
-                                            {% include 'calendar/_presence.html.twig' with {teacher: day.own, own: true} %}
-                                        </ul>
-                                    </section>
-                                {% endif %}
-                            </div>
-                            {% set colleagues = day.teachers|filter(teacher => teacher.id != app.user.id) %}
-                            {% if colleagues %}
-                                <section class="presence-colleagues" aria-label="Collègues à Haguenau">
-                                    <ul class="presence-rows">
-                                        {% for teacher in colleagues %}
-                                            {% include 'calendar/_presence.html.twig' with {teacher: teacher, own: false} %}
-                                        {% endfor %}
-                                    </ul>
-                                </section>
+                        <p class="presence-key">
+                            <span><i class="presence-span-key" aria-hidden="true"></i> Présence ADE</span>
+                            {% if day.own %}
+                                <span><i class="presence-delay" aria-hidden="true"></i> Attente en cas d’écart</span>
                             {% endif %}
-                        </div>
-                    {% else %}
-                        <p class="empty">
-                            Aucune présence planifiée pour cette date. Renseignez votre numéro ADE dans
-                            <a href="{{ path('unishare_account') }}">Mon compte</a>.
                         </p>
+                        {% if day.own %}
+                            <section class="presence-self" aria-label="Votre présence">
+                                <ul class="presence-rows">
+                                    {% include 'calendar/_presence.html.twig' with {teacher: day.own, own: true} %}
+                                </ul>
+                            </section>
+                        {% endif %}
                     {% endif %}
                 </div>
+                {% if day.teachers %}
+                    {% set colleagues = day.teachers|filter(teacher => teacher.id != app.user.id) %}
+                    {% if colleagues %}
+                        <section class="presence-colleagues" aria-label="Collègues à Haguenau">
+                            <ul class="presence-rows">
+                                {% for teacher in colleagues %}
+                                    {% include 'calendar/_presence.html.twig' with {teacher: teacher, own: false} %}
+                                {% endfor %}
+                            </ul>
+                        </section>
+                    {% endif %}
+                {% else %}
+                    <p class="empty">
+                        Aucune présence planifiée pour cette date. Renseignez votre numéro ADE dans
+                        <a href="{{ path('unishare_account') }}">Mon compte</a>.
+                    </p>
+                {% endif %}
             </section>
         </div>
     </section>

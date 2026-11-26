@@ -1119,7 +1119,7 @@ final class RideTest extends TestCase
         $absent = $this->teacher(false);
         $driver = $this->teacher();
         $otherDriver = $this->teacher();
-        $accepted = $this->rides->propose($driver, $this->date, 'aller', '07:15', 2);
+        $accepted = $this->rides->propose($driver, $this->date, 'aller', '07:15', 3);
         $this->rides->propose($otherDriver, $this->date, 'aller', '07:30', 2);
         $this->rides->propose($otherDriver, $this->date, 'retour', '17:15', 2);
         $this->rides->changeReservation($viewer, $accepted, true);
@@ -1132,7 +1132,9 @@ final class RideTest extends TestCase
         self::assertCount(1, $page->filter('.ride-group-join option[value="retour"]'));
         self::assertCount(0, $page->filter('.ride-group-join option[value="aller"]'));
         self::assertCount(1, $page->selectButton('Quitter le trajet'));
-        self::assertCount(1, $page->filter('[data-propose] + .ride-day-list'));
+        self::assertCount(1, $page->filter('.ride-propose + .ride-day-list'));
+        self::assertCount(1, $page->filter('.ride.in-crew .car-seat:nth-child(4).unavailable'));
+        self::assertCount(1, $page->filter('.ride.in-crew .car-seat:nth-child(5):not(.unavailable)'));
         self::assertCount(2, $page->filter('.ride-day-list + .ride-carousel-controls button'));
         self::assertSame(
             ['retour'],
@@ -1383,7 +1385,8 @@ final class RideTest extends TestCase
         $page = $browser->request('GET', $calendar);
         self::assertCount(1, $page->filter('#calendar-rides-list > .ride'));
         $card = $page->filter('#covoiturage-' . $outbound);
-        self::assertCount(1, $page->filter('.presence-panel > h2#presence-title'));
+        self::assertCount(1, $page->filter('.presence-panel > .presence-header > h2#presence-title'));
+        self::assertCount(1, $page->filter('.presence-header > .presence-self'));
         self::assertGreaterThanOrEqual(4, $page->filter('.presence-colleagues .presence-rows > li')->count());
         self::assertCount(0, $page->filter('.presence-colleagues details'));
         self::assertCount(1, $page->filter('#covoiturage-' . $outbound . '.recommended-ride'));

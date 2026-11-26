@@ -154,6 +154,8 @@
 }
 
 .calendar-content {
+    --calendar-scrollbar-gap: 6px;
+    --calendar-scrollbar-edge: calc(var(--calendar-scrollbar-gap) - var(--frame-space));
     --calendar-card-gap: 16px;
     --calendar-card-padding: 14px;
     display: grid;
@@ -308,10 +310,13 @@
     padding: 8px 0;
     color: var(--muted);
 }
+.ride-propose {
+    flex-shrink: 0;
+    margin-block-end: var(--calendar-card-gap);
+}
 [data-propose] {
     width: 100%;
     gap: 6px;
-    margin-block-end: var(--calendar-card-gap);
 }
 
 .sr-only {
@@ -547,6 +552,36 @@ dialog .actions > button {
 @media (min-width: 900px) {
     .calendar-content {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+        --calendar-sticky-offset: calc(var(--desktop-nav-height) + var(--signature-strip-height));
+    }
+    .ride-panel {
+        position: sticky;
+        top: var(--calendar-sticky-offset);
+        display: flex;
+        flex-direction: column;
+        align-self: start;
+        max-block-size: calc(100dvh - var(--calendar-sticky-offset));
+    }
+    .ride-panel > #rides {
+        display: flex;
+        flex-direction: column;
+        min-block-size: 0;
+    }
+    .ride-day-list,
+    .ride-propose:has(+ .ride-day-list) {
+        padding-inline-end: var(--calendar-scrollbar-gap);
+        margin-inline-end: var(--calendar-scrollbar-edge);
+        scrollbar-gutter: stable;
+    }
+    .ride-day-list {
+        min-block-size: 0;
+        overflow-y: auto;
+    }
+    .ride-propose:has(+ .ride-day-list) {
+        overflow: hidden;
+    }
+    .ride-propose > button:focus-visible {
+        outline-offset: -3px;
     }
 }
 
