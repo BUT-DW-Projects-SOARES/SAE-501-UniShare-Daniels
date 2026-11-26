@@ -154,6 +154,7 @@
 }
 
 .calendar-content {
+    --calendar-sticky-offset: var(--mobile-toolbar-height);
     --calendar-scrollbar-gap: 6px;
     --calendar-scrollbar-edge: calc(var(--calendar-scrollbar-gap) - var(--frame-space));
     --calendar-card-gap: 16px;

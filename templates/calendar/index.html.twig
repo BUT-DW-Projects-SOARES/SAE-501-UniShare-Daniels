@@ -192,11 +192,49 @@
                     {% set colleagues = day.teachers|filter(teacher => teacher.id != app.user.id) %}
                     {% if colleagues %}
                         <section class="presence-colleagues" aria-label="Collègues à Haguenau">
-                            <ul class="presence-rows">
-                                {% for teacher in colleagues %}
-                                    {% include 'calendar/_presence.html.twig' with {teacher: teacher, own: false} %}
+                            {% set slides = colleagues|batch(day.own ? 2 : 3) %}
+                            <ul class="presence-rows presence-carousel" id="presence-colleagues-list">
+                                {% for slide in slides %}
+                                    <li class="presence-slide">
+                                        <ul class="presence-rows">
+                                            {% for teacher in slide %}
+                                                {% include 'calendar/_presence.html.twig' with {teacher: teacher, own: false} %}
+                                            {% endfor %}
+                                        </ul>
+                                    </li>
                                 {% endfor %}
                             </ul>
+                            {% if slides|length > 1 %}
+                                <div
+                                    class="presence-carousel-controls"
+                                    role="group"
+                                    aria-label="Parcourir les présences"
+                                >
+                                    <button
+                                        type="button"
+                                        id="presence-carousel-prev"
+                                        class="outline"
+                                        aria-label="Présences précédentes"
+                                        aria-controls="presence-colleagues-list"
+                                        aria-disabled="true"
+                                    >
+                                        <span class="interface-icon" aria-hidden="true"
+                                            ><span class="us us-angle-left"></span
+                                        ></span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        id="presence-carousel-next"
+                                        class="outline"
+                                        aria-label="Présences suivantes"
+                                        aria-controls="presence-colleagues-list"
+                                    >
+                                        <span class="interface-icon" aria-hidden="true"
+                                            ><span class="us us-angle-right"></span
+                                        ></span>
+                                    </button>
+                                </div>
+                            {% endif %}
                         </section>
                     {% endif %}
                 {% else %}

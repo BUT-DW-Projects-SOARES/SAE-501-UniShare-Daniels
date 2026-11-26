@@ -11,14 +11,10 @@
     margin: 0 0 8px;
 }
 .presence-header:has(+ .presence-colleagues) {
+    position: sticky;
+    top: var(--calendar-sticky-offset);
+    z-index: 1;
     padding-block-end: var(--calendar-card-gap);
-}
-@media (min-width: 900px) {
-    .presence-header:has(+ .presence-colleagues) {
-        position: sticky;
-        top: var(--calendar-sticky-offset);
-        z-index: 1;
-    }
 }
 .presence-axis {
     display: grid;
@@ -37,6 +33,36 @@
     list-style: none;
     margin: 0;
     padding: 0;
+}
+.presence-carousel-controls {
+    display: none;
+}
+@media (max-width: 899px) {
+    .presence-carousel:has(> .presence-slide + .presence-slide) {
+        grid-auto-flow: column;
+        grid-auto-columns: 100%;
+        align-items: start;
+        overflow-x: auto;
+        scroll-snap-type: x mandatory;
+        scrollbar-width: none;
+    }
+    .presence-slide {
+        min-inline-size: 0;
+        scroll-snap-align: start;
+    }
+    .presence-carousel::-webkit-scrollbar {
+        display: none;
+    }
+    .presence-carousel-controls {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        margin-block-start: 12px;
+    }
+    .presence-carousel-controls button[aria-disabled='true'] {
+        opacity: 0.5;
+        cursor: default;
+    }
 }
 .presence-row {
     --presence-tint: color-mix(in srgb, var(--blue) 20%, var(--canvas));

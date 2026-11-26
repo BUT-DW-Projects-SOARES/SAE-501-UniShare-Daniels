@@ -1,6 +1,7 @@
 export function initCalendar(signal) {
     measureRideHeader(signal);
-    initRideCarousel(signal);
+    initCalendarCarousel('calendar-rides-list', 'ride-carousel', signal);
+    initCalendarCarousel('presence-colleagues-list', 'presence-carousel', signal);
 
     const dialog = document.getElementById('dialog');
     const form = document.getElementById('form');
@@ -116,24 +117,26 @@ function measureRideHeader(signal) {
     signal?.addEventListener('abort', () => observer.disconnect(), { once: true });
 }
 
-function initRideCarousel(signal) {
-    const list = document.getElementById('calendar-rides-list');
-    const previous = document.getElementById('ride-carousel-prev');
-    const next = document.getElementById('ride-carousel-next');
-    const position = document.getElementById('ride-carousel-position');
-    if (!list || !previous || !next || !position) return;
+function initCalendarCarousel(listId, controlsId, signal) {
+    const list = document.getElementById(listId);
+    const previous = document.getElementById(controlsId + '-prev');
+    const next = document.getElementById(controlsId + '-next');
+    const position = document.getElementById(controlsId + '-position');
+    if (!list || !previous || !next) return;
 
     function updateControls() {
         const maximum = list.scrollWidth - list.clientWidth;
         previous.setAttribute('aria-disabled', String(list.scrollLeft <= 1));
         next.setAttribute('aria-disabled', String(list.scrollLeft >= maximum - 1));
+        if (!position) return;
+
         const percent = maximum > 0 ? (100 * list.scrollLeft) / maximum : 0;
         position.value = String(percent);
         position.setAttribute('aria-valuetext', Math.round(percent) + ' %');
         position.style.setProperty('--carousel-thumb-width', (100 * list.clientWidth) / (list.scrollWidth || 1) + '%');
     }
 
-    position.addEventListener(
+    position?.addEventListener(
         'input',
         () => {
             const maximum = list.scrollWidth - list.clientWidth;
