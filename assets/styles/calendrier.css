@@ -604,9 +604,22 @@ dialog .actions > button {
 @media (max-width: 899px) {
     .ride-day-list {
         grid-auto-flow: column;
-        grid-auto-columns: calc(100% - 28px);
+        grid-auto-columns: 100%;
         overflow-x: auto;
         scrollbar-width: none;
+    }
+    .ride-day-list:has(> .ride + .ride) {
+        grid-template-rows: repeat(2, 1fr);
+    }
+    .ride-day-list:has(> .ride + .ride) > .ride-group {
+        grid-row: span 2;
+    }
+    .ride-day-list > .ride > .ride-actions:not(:has(button)) {
+        margin-block-start: 0;
+    }
+    .ride-day-list > .ride-group > .ride-group-join {
+        margin-block-start: auto;
+        padding-block-start: 10px;
     }
     .ride-day-list::-webkit-scrollbar {
         display: none;
@@ -621,7 +634,7 @@ dialog .actions > button {
         min-width: 52px;
         padding-inline: 10px;
     }
-    #ride-carousel-position {
+    .calendar-carousel-position {
         appearance: none;
         flex: 1;
         align-self: stretch;
@@ -634,10 +647,10 @@ dialog .actions > button {
         background: transparent;
         cursor: pointer;
     }
-    .ride-carousel-position::-webkit-slider-runnable-track {
+    .calendar-carousel-position::-webkit-slider-runnable-track {
         background: transparent;
     }
-    .ride-carousel-position::-webkit-slider-thumb {
+    .calendar-carousel-position::-webkit-slider-thumb {
         appearance: none;
         width: max(24px, var(--carousel-thumb-width, 25%));
         height: 8px;
@@ -645,10 +658,10 @@ dialog .actions > button {
         border-radius: 0;
         background: var(--blue);
     }
-    .ride-carousel-position::-moz-range-track {
+    .calendar-carousel-position::-moz-range-track {
         background: transparent;
     }
-    .ride-carousel-position::-moz-range-thumb {
+    .calendar-carousel-position::-moz-range-thumb {
         width: max(24px, var(--carousel-thumb-width, 25%));
         height: 8px;
         border: 0;
@@ -658,9 +671,6 @@ dialog .actions > button {
     .ride-carousel-controls button[aria-disabled='true'] {
         opacity: 0.5;
         cursor: default;
-    }
-    .ride-day-list:has(> .ride:only-child) {
-        grid-auto-columns: 100%;
     }
 }
 

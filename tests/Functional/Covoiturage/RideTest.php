@@ -1389,10 +1389,10 @@ final class RideTest extends TestCase
         $card = $page->filter('#covoiturage-' . $outbound);
         self::assertCount(1, $page->filter('.presence-panel > .presence-header > h2#presence-title'));
         self::assertCount(1, $page->filter('.presence-header > .presence-self'));
-        self::assertGreaterThanOrEqual(4, $page->filter('.presence-colleagues .presence-row')->count());
-        self::assertCount(2, $page->filter('.presence-slide:first-child .presence-row'));
+        self::assertGreaterThanOrEqual(4, $page->filter('.presence-carousel > .presence-row')->count());
         self::assertCount(0, $page->filter('.presence-carousel .presence-self-row'));
         self::assertCount(2, $page->filter('.presence-carousel-controls button'));
+        self::assertCount(1, $page->filter('#presence-carousel-position[type="range"]'));
         self::assertCount(0, $page->filter('.presence-colleagues details'));
         self::assertCount(1, $page->filter('#covoiturage-' . $outbound . '.recommended-ride'));
         self::assertCount(2, $card->filter('.car-top'));

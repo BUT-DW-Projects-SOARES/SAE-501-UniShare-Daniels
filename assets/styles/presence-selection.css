@@ -34,21 +34,25 @@
     margin: 0;
     padding: 0;
 }
+.presence-carousel {
+    grid-auto-rows: 1fr;
+}
+.presence-carousel > .presence-row {
+    align-content: start;
+}
+.presence-carousel .presence-card-header {
+    min-block-size: 36px;
+}
 .presence-carousel-controls {
     display: none;
 }
 @media (max-width: 899px) {
-    .presence-carousel:has(> .presence-slide + .presence-slide) {
+    .presence-carousel:has(> .presence-row + .presence-row) {
         grid-auto-flow: column;
         grid-auto-columns: 100%;
-        align-items: start;
+        grid-template-rows: repeat(2, 1fr);
         overflow-x: auto;
-        scroll-snap-type: x mandatory;
         scrollbar-width: none;
-    }
-    .presence-slide {
-        min-inline-size: 0;
-        scroll-snap-align: start;
     }
     .presence-carousel::-webkit-scrollbar {
         display: none;

@@ -124,6 +124,8 @@ function initCalendarCarousel(listId, controlsId, signal) {
     const position = document.getElementById(controlsId + '-position');
     if (!list || !previous || !next) return;
 
+    const cards = [...list.children];
+
     function updateControls() {
         const maximum = list.scrollWidth - list.clientWidth;
         previous.setAttribute('aria-disabled', String(list.scrollLeft <= 1));
@@ -149,7 +151,10 @@ function initCalendarCarousel(listId, controlsId, signal) {
     function move(button, direction) {
         if (button.getAttribute('aria-disabled') === 'true') return;
 
-        const distance = list.children[1].offsetLeft - list.children[0].offsetLeft;
+        const start = cards[0].offsetLeft;
+        const nextColumn = cards.find((card) => card.offsetLeft > start);
+        if (!nextColumn) return;
+        const distance = nextColumn.offsetLeft - start;
         list.scrollBy({ left: direction * distance, behavior: reducedMotion.matches ? 'instant' : 'smooth' });
     }
 

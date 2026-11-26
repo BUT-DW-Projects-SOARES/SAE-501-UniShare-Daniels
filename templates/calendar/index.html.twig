@@ -121,7 +121,8 @@
                                 {% endif %}
                             {% endfor %}
                         </div>
-                        {% if day.offerGroups|length > 1 %}
+                        {% set roundTrips = day.offerGroups|filter(group => group.aller is defined and group.retour is defined) %}
+                        {% if day.offerGroups|length > 1 and day.offerGroups|length + roundTrips|length > 2 %}
                             <div class="ride-carousel-controls" role="group" aria-label="Parcourir les covoiturages">
                                 <button
                                     type="button"
@@ -138,7 +139,7 @@
                                 <input
                                     type="range"
                                     id="ride-carousel-position"
-                                    class="ride-carousel-position"
+                                    class="calendar-carousel-position"
                                     min="0"
                                     max="100"
                                     step="any"
@@ -192,19 +193,12 @@
                     {% set colleagues = day.teachers|filter(teacher => teacher.id != app.user.id) %}
                     {% if colleagues %}
                         <section class="presence-colleagues" aria-label="Collègues à Haguenau">
-                            {% set slides = colleagues|batch(day.own ? 2 : 3) %}
                             <ul class="presence-rows presence-carousel" id="presence-colleagues-list">
-                                {% for slide in slides %}
-                                    <li class="presence-slide">
-                                        <ul class="presence-rows">
-                                            {% for teacher in slide %}
-                                                {% include 'calendar/_presence.html.twig' with {teacher: teacher, own: false} %}
-                                            {% endfor %}
-                                        </ul>
-                                    </li>
+                                {% for teacher in colleagues %}
+                                    {% include 'calendar/_presence.html.twig' with {teacher: teacher, own: false} %}
                                 {% endfor %}
                             </ul>
-                            {% if slides|length > 1 %}
+                            {% if colleagues|length > 2 %}
                                 <div
                                     class="presence-carousel-controls"
                                     role="group"
@@ -222,6 +216,17 @@
                                             ><span class="us us-angle-left"></span
                                         ></span>
                                     </button>
+                                    <input
+                                        type="range"
+                                        id="presence-carousel-position"
+                                        class="calendar-carousel-position"
+                                        min="0"
+                                        max="100"
+                                        step="any"
+                                        value="0"
+                                        aria-label="Position dans les présences"
+                                        aria-controls="presence-colleagues-list"
+                                    >
                                     <button
                                         type="button"
                                         id="presence-carousel-next"
