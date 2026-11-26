@@ -1,4 +1,5 @@
 {% extends 'base.html.twig' %}
+{% from 'partials/_person.html.twig' import person %}
 {% block title %}Calendrier · UniShare{% endblock %}
 {% block content %}
     <section id="calendar">
@@ -98,13 +99,18 @@
                             Ajouter une voiture (être conducteur)
                         </button>
                     {% endif %}
-                    {% if day.offers %}
+                    {% if day.offerGroups %}
                         <div class="ride-day-list" id="calendar-rides-list" data-ride-day="{{ day.date }}">
-                            {% for ride in day.offers %}
-                                {% include 'calendar/_ride.html.twig' with {ride: ride, history: not ride.upcoming} %}
+                            {% for group in day.offerGroups %}
+                                {% if group.aller is defined and group.retour is defined %}
+                                    {% include 'calendar/_grouped_ride.html.twig' %}
+                                {% else %}
+                                    {% set ride = group|first %}
+                                    {% include 'calendar/_ride.html.twig' with {ride: ride, history: not ride.upcoming} %}
+                                {% endif %}
                             {% endfor %}
                         </div>
-                        {% if day.offers|length > 1 %}
+                        {% if day.offerGroups|length > 1 %}
                             <div class="ride-carousel-controls" role="group" aria-label="Parcourir les covoiturages">
                                 <button
                                     type="button"
@@ -281,7 +287,7 @@
                                 >
                                     <input type="checkbox" name="invitees[]" value="{{ candidate.id }}">
                                     <span>
-                                        {{- candidate.name }}
+                                        {{ person(candidate.id, candidate.name, candidate.has_avatar) }}
                                         <span class="muted" data-invite-score></span
                                     ></span>
                                 </label>

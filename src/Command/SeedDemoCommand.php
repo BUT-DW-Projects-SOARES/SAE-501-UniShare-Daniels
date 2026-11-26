@@ -128,7 +128,7 @@ final class SeedDemoCommand extends Command
             if ($ids && !$reset) {
                 foreach (array_slice($ids, 0, 4) as $index => $id) {
                     $occupied = (int) $db->fetchOne(
-                        "SELECT COUNT(*) FROM reservation WHERE trajet_id = ? AND statut = 'active'",
+                        "SELECT COUNT(*) FROM reservation WHERE trajet_id = ? AND statut IN ('active', 'invitee')",
                         [$id],
                     );
                     $db->update('trajet', ['capacite' => max([3, 2, 4, 1][$index % 4], $occupied)], ['id' => $id]);
@@ -222,10 +222,10 @@ final class SeedDemoCommand extends Command
             [$today, $florian, 'retour', '19:30', 3, [$daniels]],
             [$tomorrow, $florian, 'aller', '07:30', 2, [$admin], $firstGroup],
             [$tomorrow, $florian, 'retour', '17:15', 4, [$daniels], $firstGroup],
-            [$today->modify('+3 days'), $florian, 'aller', '08:30', 1, []],
-            [$dayAfter, $daniels, 'aller', '08:10', 3, [$admin], $secondGroup],
-            [$dayAfter, $daniels, 'retour', '17:45', 2, [$admin], $secondGroup],
-            [$endOfWeek, $admin, 'retour', '16:45', 3, [$florian]],
+            [$today->modify('+3 days'), $florian, 'aller', '08:30', 1, [], null, 'ouvert', [$daniels => 'invitee']],
+            [$dayAfter, $daniels, 'aller', '08:10', 3, [$admin], $secondGroup, 'ouvert', [$florian => 'invitee']],
+            [$dayAfter, $daniels, 'retour', '17:45', 2, [$admin], $secondGroup, 'ouvert', [$florian => 'invitee']],
+            [$endOfWeek, $admin, 'retour', '16:45', 3, [$florian], null, 'ouvert', [$daniels => 'refusee']],
             [$endOfWeek, $admin, 'aller', '08:30', 3, [$daniels], null, 'annule'],
             [$today->modify('-2 days'), $admin, 'aller', '07:45', 3, [$florian, $daniels]],
             [$today->modify('-2 days'), $admin, 'retour', '17:10', 3, [$florian]],
@@ -252,14 +252,18 @@ final class SeedDemoCommand extends Command
             ]);
             $id = (int) $database->lastInsertId();
             $ids[] = $id;
-            foreach ($passengers as $passenger) {
+            $reservations =
+                array_fill_keys($passengers, $status === 'annule' ? 'annulee' : 'active') + ($example[8] ?? []);
+            foreach ($reservations as $passenger => $reservationStatus) {
                 $reservedAt = $date->modify('-1 day')->setTime(8, 0)->setTimezone(new DateTimeZone('UTC'));
                 $database->insert('reservation', [
                     'trajet_id' => $id,
                     'passager_id' => $passenger,
-                    'statut' => $status === 'annule' ? 'annulee' : 'active',
+                    'statut' => $reservationStatus,
                     'reserve_le' => min($reservedAt, $now->modify('-1 hour'))->format('Y-m-d H:i:s'),
-                    'annule_le' => $status === 'annule' ? $now->format('Y-m-d H:i:s') : null,
+                    'annule_le' => in_array($reservationStatus, ['annulee', 'refusee'], true)
+                        ? $now->format('Y-m-d H:i:s')
+                        : null,
                 ]);
             }
         }
@@ -277,7 +281,40 @@ final class SeedDemoCommand extends Command
         $tomorrow = $today->modify('+1 day')->format('d/m/Y');
         $dayAfter = $today->modify('+2 days')->format('d/m/Y');
         $endOfWeek = $today->modify('+4 days')->format('d/m/Y');
+        $thirdDay = $today->modify('+3 days')->format('d/m/Y');
         $examples = [
+            [
+                $florian,
+                $daniels,
+                'trajet_invitation',
+                'Daniels SOARES vous invite à l’aller du ' . $dayAfter . ' à 08:10. Répondez dans Mes trajets.',
+            ],
+            [
+                $florian,
+                $daniels,
+                'trajet_invitation',
+                'Daniels SOARES vous invite au retour du ' . $dayAfter . ' à 17:45. Répondez dans Mes trajets.',
+            ],
+            [
+                $daniels,
+                $florian,
+                'trajet_invitation',
+                'Florian SEITZ vous invite à l’aller du ' . $thirdDay . ' à 08:30. Répondez dans Mes trajets.',
+            ],
+            [
+                $florian,
+                $daniels,
+                'trajet_invitation_acceptee',
+                'Daniels SOARES a accepté votre invitation pour le retour du ' . $tomorrow . ' à 17:15.',
+            ],
+            [
+                $admin,
+                $daniels,
+                'trajet_invitation_refusee',
+                'Daniels SOARES a refusé votre invitation pour le retour du ' .
+                $endOfWeek .
+                ' à 16:45. Une place a été libérée.',
+            ],
             [
                 $florian,
                 $admin,

@@ -356,8 +356,9 @@ dialog {
 }
 .proposal-invitations {
     min-width: 0;
-    margin-block: 12px;
-    border: 1px solid var(--line);
+    margin: 12px 0;
+    padding: 0;
+    border: 0;
 }
 .proposal-invitations .check {
     margin-block: 0;
@@ -464,6 +465,23 @@ dialog .actions > button {
     margin: 0;
     padding: 10px;
     border: 2px solid var(--blue-line);
+}
+.ride-day-list > .ride-group > .ride-leg {
+    margin: 0;
+    min-width: 0;
+    padding: 10px;
+    border: 0;
+    border-block-start: 1px solid var(--line);
+    outline: 0;
+}
+.ride-group > h3 {
+    margin-block-end: 10px;
+}
+.ride-day-list .ride-group-join {
+    margin-block-start: 10px;
+}
+.ride-group-join > button {
+    width: 100%;
 }
 .ride-day-list .ride-state {
     display: flex;

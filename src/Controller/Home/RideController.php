@@ -176,6 +176,12 @@ final class RideController
             }
         }
 
+        $offerGroups = $this->groupOffers($offers);
+        foreach ($offerGroups as $group) {
+            if (isset($group['aller'], $group['retour'], $teachers[$group['aller']['conducteur_id']])) {
+                $teachers[$group['aller']['conducteur_id']]['ride_anchor'] = 'covoiturage-' . $group['aller']['id'];
+            }
+        }
         $proposalDirections =
             $own && $this->rides->isUpcoming($date, '23:59', $now)
                 ? array_diff(['aller', 'retour'], $this->rides->engagedDirections($id, $date))
@@ -186,7 +192,7 @@ final class RideController
             'label' => self::dateLabel($selected),
             'teachers' => $teachers,
             'own' => $teachers[$id] ?? null,
-            'offers' => $offers,
+            'offerGroups' => $offerGroups,
             'invitationCandidates' => $proposalDirections
                 ? $this->rides->invitationCandidates($date, $id, $teachers)
                 : [],
@@ -195,6 +201,29 @@ final class RideController
             'axisMiddle' => self::axisLabel(intdiv($axisFirst + $axisLast, 2)),
             'axisLast' => self::axisLabel($axisLast),
         ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function groupOffers(array $offers): array
+    {
+        $groups = [];
+        foreach ($offers as $offer) {
+            $driver = $offer['conducteur_id'];
+            $key = $driver . ':' . $offer['date_locale'];
+            $groups[$key][] = $offer;
+        }
+        $cards = [];
+        foreach ($groups as $group) {
+            if (count($group) === 2 && $group[0]['sens'] !== $group[1]['sens']) {
+                $cards[] = array_column($group, null, 'sens');
+                continue;
+            }
+            foreach ($group as $offer) {
+                $cards[] = [$offer['sens'] => $offer];
+            }
+        }
+
+        return $cards;
     }
 
     private static function axisLabel(int $minutes): string
@@ -347,12 +376,15 @@ final class RideController
                     $action === 'accepter',
                     invitation: true,
                 ),
-                default => $this->rides->changeReservation(
-                    $userId,
-                    $id,
-                    $action === 'rejoindre',
-                    $request->request->getString('comment'),
-                ),
+                'rejoindre' => $request->request->has('join_direction')
+                    ? $this->rides->joinProposal(
+                        $userId,
+                        $id,
+                        $request->request->getString('join_direction'),
+                        $request->request->getString('comment'),
+                    )
+                    : $this->rides->changeReservation($userId, $id, true, $request->request->getString('comment')),
+                'quitter' => $this->rides->changeReservation($userId, $id, false),
             };
             $message = match ($action) {
                 'accepter' => $changed

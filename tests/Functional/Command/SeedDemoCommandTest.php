@@ -67,7 +67,7 @@ final class SeedDemoCommandTest extends TestCase
                 ]);
             }
             self::assertSame(0, $tester->execute([]));
-            self::assertSame(2, (int) $db->fetchOne('SELECT capacite FROM trajet WHERE id = ?', [$ids[3]]));
+            self::assertSame(3, (int) $db->fetchOne('SELECT capacite FROM trajet WHERE id = ?', [$ids[3]]));
             self::assertSame(
                 2,
                 (int) $db->fetchOne("SELECT COUNT(*) FROM reservation WHERE trajet_id = ? AND statut = 'active'", [
@@ -197,6 +197,21 @@ final class SeedDemoCommandTest extends TestCase
             $daniels = (int) $db->fetchOne('SELECT id FROM utilisateur WHERE email = ?', ['daniels.soares@sae501.fr']);
             $ids = json_decode($db->fetchOne("SELECT valeur FROM parametre WHERE cle = 'demo_trajets'"), true);
             self::assertCount(17, $ids);
+            self::assertSame(
+                ['invitee', 'invitee'],
+                $db->fetchFirstColumn('SELECT statut FROM reservation WHERE trajet_id IN (?, ?) AND statut = ?', [
+                    $ids[4],
+                    $ids[5],
+                    'invitee',
+                ]),
+            );
+            self::assertSame(
+                'refusee',
+                $db->fetchOne('SELECT statut FROM reservation WHERE trajet_id = ? AND passager_id = ?', [
+                    $ids[6],
+                    $daniels,
+                ]),
+            );
             $date = $db->fetchOne('SELECT date_locale FROM trajet WHERE id = ?', [$ids[1]]);
             self::assertTrue($rides->changeReservation($daniels, $ids[1], true, 'Test de la réservation'));
             self::assertTrue($rides->edit($ids[1], $date, 'aller', '07:55', 2, (int) $teacherId));

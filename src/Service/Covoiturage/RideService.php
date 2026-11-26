@@ -264,7 +264,7 @@ final class RideService
         return $rides;
     }
 
-    /** @return list<array{id: int, name: string, scores: array<string, int>}> */
+    /** @return list<array{id: int, name: string, has_avatar: mixed, scores: array<string, int>}> */
     public function invitationCandidates(string $date, int $driver, array $presence): array
     {
         $busy = [];
@@ -299,7 +299,12 @@ final class RideService
                 $scores['aller_retour'] = (int) round(array_sum($scores) / 2);
             }
             if ($scores !== []) {
-                $candidates[] = ['id' => $teacher['id'], 'name' => $teacher['name'], 'scores' => $scores];
+                $candidates[] = [
+                    'id' => $teacher['id'],
+                    'name' => $teacher['name'],
+                    'has_avatar' => $teacher['has_avatar'],
+                    'scores' => $scores,
+                ];
             }
         }
 
@@ -478,6 +483,60 @@ final class RideService
             }
 
             return $ids;
+        });
+    }
+
+    public function joinProposal(int $userId, int $tripId, string $direction, string $comment): bool
+    {
+        $directions = match ($direction) {
+            'aller', 'retour' => [$direction],
+            'aller_retour' => ['aller', 'retour'],
+            default => throw new \DomainException('Choisissez l’aller, le retour ou les deux.'),
+        };
+        $anchor = $this->database->fetchAssociative('SELECT conducteur_id, date_locale FROM trajet WHERE id = ?', [
+            $tripId,
+        ]);
+        if (!$anchor || (int) $anchor['conducteur_id'] === $userId) {
+            throw new \DomainException('Ce covoiturage n’est pas disponible.');
+        }
+        $driver = (int) $anchor['conducteur_id'];
+        return $this->transactional(function (Connection $db) use (
+            $userId,
+            $tripId,
+            $directions,
+            $comment,
+            $driver,
+            $anchor,
+        ): bool {
+            $users = [$driver, $userId];
+            sort($users, SORT_NUMERIC);
+            foreach ($users as $user) {
+                $this->lockUser($user);
+            }
+            $trips = $db->fetchAllAssociative(
+                "SELECT id, sens FROM trajet WHERE conducteur_id = ? AND date_locale = ? AND statut = 'ouvert'
+                 ORDER BY id FOR UPDATE",
+                [$driver, $anchor['date_locale']],
+            );
+            if (!in_array($tripId, array_map('intval', array_column($trips, 'id')), true)) {
+                throw new \DomainException('Ce covoiturage a changé. Rechargez le calendrier.');
+            }
+            $selected = array_filter(
+                $trips,
+                static fn(array $trip): bool => in_array($trip['sens'], $directions, true),
+            );
+            if (
+                count($selected) !== count($directions) ||
+                count(array_unique(array_column($selected, 'sens'))) !== count($directions)
+            ) {
+                throw new \DomainException('Le sens sélectionné n’est plus disponible.');
+            }
+            $changed = false;
+            foreach ($selected as $trip) {
+                $changed = $this->changeReservation($userId, (int) $trip['id'], true, $comment) || $changed;
+            }
+
+            return $changed;
         });
     }
 

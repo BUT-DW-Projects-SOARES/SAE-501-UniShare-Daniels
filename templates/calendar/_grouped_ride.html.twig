@@ -1,0 +1,74 @@
+{% from 'partials/_person.html.twig' import person %}
+{% set outbound = group.aller %}
+{% set inbound = group.retour %}
+{% set available = [outbound, inbound]|filter(ride => ride.upcoming and ride.can_join and not ride.booked and not ride.invited and ride.conducteur_id != app.user.id) %}
+{% set returnParams = {return_to: 'calendar', date: date, vue: mode}|merge(range) %}
+{% set recommendedPair = outbound.recommended and inbound.recommended %}
+<article class="ride ride-group{{ recommendedPair ? ' recommended-ride' : '' }}" id="covoiturage-{{ outbound.id }}">
+    {% if recommendedPair %}
+        <div class="ride-state ride-recommendation">
+            <span class="ride-state-label">
+                <span class="interface-icon" aria-hidden="true"><span class="us us-check-alt"></span></span>
+                Trajet recommandé · Aller-retour
+            </span>
+        </div>
+    {% endif %}
+    <h3>{{ person(outbound.conducteur_id, outbound.driver, outbound.has_avatar) }} · Aller-retour</h3>
+    {% for ride in [outbound, inbound] %}
+        {% include 'calendar/_ride.html.twig' with {ride: ride, grouped: true, history: not ride.upcoming, recommendedPair: recommendedPair} %}
+    {% endfor %}
+    {% if available %}
+        {% set anchor = available|first %}
+        {% set label = available|length == 2 ? 'Rejoindre' : (anchor.sens == 'aller' ? 'Rejoindre l’aller' : 'Rejoindre le retour') %}
+        <div
+            class="ride-group-join"
+            data-controller="form-dialog"
+            data-action="turbo:before-cache@document->form-dialog#close"
+        >
+            <button
+                type="button"
+                class="primary"
+                data-action="form-dialog#open"
+                aria-haspopup="dialog"
+                aria-controls="join-group-{{ outbound.id }}"
+            >
+                {{ label }}
+            </button>
+            <dialog
+                id="join-group-{{ outbound.id }}"
+                class="action-confirmation"
+                aria-labelledby="join-group-title-{{ outbound.id }}"
+                data-form-dialog-target="dialog"
+                data-action="close->form-dialog#resetForm"
+            >
+                <h2 id="join-group-title-{{ outbound.id }}">Rejoindre le covoiturage</h2>
+                <form
+                    action="{{ path('unishare_trip_action', {id: anchor.id, action: 'rejoindre'}|merge(returnParams)) }}"
+                    method="post"
+                    data-form-dialog-target="form"
+                >
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_rejoindre_' ~ anchor.id) }}">
+                    <label>
+                        Sens du trajet
+                        <select name="join_direction">
+                            {% if available|length == 2 %}
+                                <option value="aller_retour">Aller et retour</option>
+                            {% endif %}
+                            {% for ride in available %}
+                                <option value="{{ ride.sens }}">{{ ride.sens == 'aller' ? 'Aller' : 'Retour' }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <label>
+                        Commentaire au conducteur (facultatif)
+                        <textarea name="comment" maxlength="300" rows="2"></textarea>
+                    </label>
+                    <div class="actions">
+                        <button type="button" class="outline" data-action="form-dialog#close">Annuler</button>
+                        <button class="primary" type="submit">Confirmer la réservation</button>
+                    </div>
+                </form>
+            </dialog>
+        </div>
+    {% endif %}
+</article>

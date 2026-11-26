@@ -80,6 +80,9 @@
 .presence-score {
     font-weight: 700;
 }
+.presence-card-status {
+    color: inherit;
+}
 .presence-hours {
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
