@@ -27,25 +27,6 @@
     margin: 0;
     padding: 0;
 }
-.presence-colleagues,
-.presence-cards:has(> .presence-colleagues) .presence-self {
-    padding-inline-end: var(--calendar-scrollbar-gap);
-    margin-inline-end: var(--calendar-scrollbar-edge);
-    scrollbar-gutter: stable;
-}
-.presence-cards:has(> .presence-colleagues) .presence-self {
-    overflow: hidden;
-}
-.presence-colleagues {
-    max-block-size: min(36rem, 65vh);
-    overflow-y: auto;
-    --scrollbar-thumb: var(--viewport-scrollbar-thumb);
-}
-@media (pointer: coarse) and (forced-colors: none) {
-    .presence-colleagues {
-        --scrollbar-thumb: color-mix(in srgb, var(--viewport-scrollbar-thumb) 65%, transparent);
-    }
-}
 .presence-row {
     --presence-tint: color-mix(in srgb, var(--blue) 20%, var(--canvas));
     --presence-span-color: var(--blue);
@@ -178,24 +159,4 @@
 }
 .presence-wait .interface-icon {
     --interface-icon-size: 18px;
-}
-
-@media (min-width: 900px) {
-    .presence-panel {
-        display: grid;
-        grid-template-rows: auto minmax(0, 1fr);
-        align-self: start;
-        max-block-size: var(--calendar-panel-max-height);
-    }
-    .presence-panel #presence {
-        display: grid;
-        min-block-size: 0;
-    }
-    .presence-cards {
-        grid-template-rows: auto minmax(0, 1fr);
-        min-block-size: 0;
-    }
-    .presence-colleagues {
-        max-block-size: none;
-    }
 }
