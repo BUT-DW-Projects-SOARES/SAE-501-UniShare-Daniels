@@ -34,7 +34,7 @@
 .presence-colleagues,
 .presence-cards:has(> .presence-colleagues) .presence-self {
     padding-inline-end: var(--calendar-scrollbar-gap);
-    margin-inline-end: var(--calendar-scrollbar-gap);
+    margin-inline-end: var(--calendar-scrollbar-edge);
     scrollbar-gutter: stable;
 }
 .presence-cards:has(> .presence-colleagues) .presence-self {

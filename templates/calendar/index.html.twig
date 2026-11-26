@@ -94,10 +94,12 @@
                 <h2 id="ride-title">Covoiturages</h2>
                 <div id="rides">
                     {% if day.proposalDirections %}
-                        <button class="primary" data-propose="{{ day.date }}" type="button">
-                            <span class="interface-icon" aria-hidden="true"><span class="us us-plus"></span></span>
-                            Ajouter une voiture (être conducteur)
-                        </button>
+                        <div class="ride-propose">
+                            <button class="primary" data-propose="{{ day.date }}" type="button">
+                                <span class="interface-icon" aria-hidden="true"><span class="us us-plus"></span></span>
+                                Ajouter une voiture (être conducteur)
+                            </button>
+                        </div>
                     {% endif %}
                     {% if day.offerGroups %}
                         <div
