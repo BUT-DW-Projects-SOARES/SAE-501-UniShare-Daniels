@@ -1381,6 +1381,8 @@ final class RideTest extends TestCase
         $page = $browser->request('GET', $calendar);
         self::assertCount(1, $page->filter('#calendar-rides-list > .ride'));
         $card = $page->filter('#covoiturage-' . $outbound);
+        self::assertCount(1, $page->filter('.presence-panel > h2#presence-title'));
+        self::assertCount(1, $page->filter('#covoiturage-' . $outbound . '.recommended-ride'));
         self::assertCount(2, $card->filter('.car-top'));
         self::assertCount(1, $page->filter('.presence-card-status[href="#covoiturage-' . $outbound . '"]'));
         self::assertSame(
@@ -1407,6 +1409,8 @@ final class RideTest extends TestCase
             [$outbound, $inbound],
             array_map('intval', array_column($this->rides->myRides($passenger), 'id')),
         );
+        $page = $browser->followRedirect();
+        self::assertCount(1, $page->filter('#covoiturage-' . $outbound . '.ride-group-joined:not(.recommended-ride)'));
     }
 
     private function securityUser(int $id): User

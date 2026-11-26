@@ -4,7 +4,12 @@
 {% set available = [outbound, inbound]|filter(ride => ride.upcoming and ride.can_join and not ride.booked and not ride.invited and ride.conducteur_id != app.user.id) %}
 {% set returnParams = {return_to: 'calendar', date: date, vue: mode}|merge(range) %}
 {% set recommendedPair = outbound.recommended and inbound.recommended %}
-<article class="ride ride-group{{ recommendedPair ? ' recommended-ride' : '' }}" id="covoiturage-{{ outbound.id }}">
+{% set joined = [outbound, inbound]|filter(ride => ride.upcoming and (ride.booked or ride.conducteur_id == app.user.id)) %}
+{% set recommended = not joined and (outbound.recommended or inbound.recommended) %}
+<article
+    class="ride ride-group{{ joined ? ' ride-group-joined' : '' }}{{ recommended ? ' recommended-ride' : '' }}"
+    id="covoiturage-{{ outbound.id }}"
+>
     {% if recommendedPair %}
         <div class="ride-state ride-recommendation">
             <span class="ride-state-label">
