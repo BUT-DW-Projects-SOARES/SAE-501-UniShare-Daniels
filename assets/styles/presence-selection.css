@@ -30,16 +30,17 @@
     margin: 0;
     padding: 0;
 }
-.presence-colleagues[tabindex] {
+.presence-colleagues {
     max-block-size: min(36rem, 65vh);
     overflow-y: auto;
-    scrollbar-color: var(--viewport-scrollbar-thumb) transparent;
+    padding-inline-end: 6px;
+    margin-inline-end: 4px;
+    --scrollbar-thumb: var(--viewport-scrollbar-thumb);
     scrollbar-gutter: stable;
-    scrollbar-width: thin;
 }
 @media (pointer: coarse) and (forced-colors: none) {
-    .presence-colleagues[tabindex] {
-        scrollbar-color: color-mix(in srgb, var(--viewport-scrollbar-thumb) 65%, transparent) transparent;
+    .presence-colleagues {
+        --scrollbar-thumb: color-mix(in srgb, var(--viewport-scrollbar-thumb) 65%, transparent);
     }
 }
 .presence-row {
@@ -177,6 +178,23 @@
 }
 
 @media (min-width: 900px) {
+    .presence-panel {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        align-self: start;
+        max-block-size: var(--calendar-panel-max-height);
+    }
+    .presence-panel #presence {
+        display: grid;
+        min-block-size: 0;
+    }
+    .presence-cards {
+        grid-template-rows: auto minmax(0, 1fr);
+        min-block-size: 0;
+    }
+    .presence-colleagues {
+        max-block-size: none;
+    }
     .presence-sticky {
         top: calc(var(--desktop-nav-height) + var(--signature-strip-height) + 48px);
     }

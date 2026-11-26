@@ -479,6 +479,11 @@ dialog .actions > button {
     background: var(--joined-bg);
     padding-inline-start: 5px;
 }
+.ride-day-list > .ride-group:not(.recommended-ride) > .ride-leg.recommended-ride {
+    margin-block-start: 8px;
+    border: 2px dashed var(--blue);
+    padding: 8px;
+}
 .ride-group > h3 {
     margin-block-end: 10px;
 }
@@ -546,6 +551,7 @@ dialog .actions > button {
 @media (min-width: 900px) {
     .calendar-content {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+        --calendar-panel-max-height: calc(100dvh - var(--desktop-nav-height) - var(--signature-strip-height));
     }
     .ride-panel,
     .presence-week-title {
@@ -553,7 +559,7 @@ dialog .actions > button {
     }
     .ride-panel {
         position: sticky;
-        max-height: calc(100dvh - var(--desktop-nav-height) - var(--signature-strip-height));
+        max-height: var(--calendar-panel-max-height);
         overflow-y: auto;
     }
 }
