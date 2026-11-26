@@ -101,7 +101,7 @@ CREATE TABLE `reservation` (
     KEY `ix_reservation_statut` (`trajet_id`,`statut`),
     CONSTRAINT `fk_reservation_passager_id` FOREIGN KEY (`passager_id`) REFERENCES `utilisateur` (`id`),
     CONSTRAINT `fk_reservation_trajet_id` FOREIGN KEY (`trajet_id`) REFERENCES `trajet` (`id`),
-    CONSTRAINT `chk_reservation_1` CHECK (`statut` = 'active' and `annule_le` is null or `statut` = 'annulee' and `annule_le` is not null)
+    CONSTRAINT `chk_reservation_1` CHECK (`statut` in ('active','invitee') and `annule_le` is null or `statut` in ('annulee','refusee') and `annule_le` is not null)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `notification` (

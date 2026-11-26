@@ -4,6 +4,9 @@ namespace App\Tests\Functional\Admin;
 
 use App\Kernel;
 use App\Security\User;
+use App\Service\Admin\AdminData;
+use App\Service\Admin\AdminOperationException;
+use App\Service\Security\PasswordReset;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -169,12 +172,19 @@ final class AdminActionsTest extends TestCase
         $before = $tokenCount();
         $page = $browser->request(
             'GET',
-            '/admin/utilisateurs?' . http_build_query(['q' => $teacher->getUserIdentifier()]),
+            '/admin/utilisateurs?' . http_build_query(['section' => 'demo', 'q' => $teacher->getUserIdentifier()]),
         );
-        $browser->submit($page->selectButton('Réinitialiser')->form());
-        self::assertSame(303, $browser->getResponse()->getStatusCode());
-        self::assertStringContainsString('Envoi impossible', $browser->followRedirect()->text());
+        self::assertSame(200, $browser->getResponse()->getStatusCode());
+        self::assertCount(1, $page->filter('tbody tr'));
+        self::assertStringContainsString('Géré par le mode démo', $page->filter('tbody')->text());
+        self::assertCount(0, $page->filter('tbody form'));
+
+        $services = $this->kernel->getContainer()->get('test.service_container');
+        self::assertFalse($services->get(PasswordReset::class)->requestForUser($teacher->getId()));
         self::assertSame($before, $tokenCount());
+
+        $this->expectException(AdminOperationException::class);
+        $services->get(AdminData::class)->changeUser($admin->getId(), $teacher->getId(), 'suspendre');
     }
 
     public function testNotificationCleanupRemovesAllAndRequiresAdminCsrf(): void

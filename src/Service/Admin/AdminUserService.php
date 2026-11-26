@@ -2,8 +2,10 @@
 
 namespace App\Service\Admin;
 
+use App\Security\User;
 use App\Service\Covoiturage\RideService;
 use App\Service\Notification\NotificationService;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use App\Service\Persistence\OrmStore;
 
@@ -22,7 +24,7 @@ final class AdminUserService
         $this->connection = $orm->connection();
     }
 
-    public function users(string $query, string $status, int $page): array
+    public function users(string $query, string $status, int $page, ?bool $demo = null): array
     {
         $builder = $this->connection
             ->createQueryBuilder()
@@ -46,6 +48,13 @@ final class AdminUserService
             ->addOrderBy('u.prenom')
             ->addOrderBy('u.id');
 
+        if ($demo !== null) {
+            $demoFilter = '(u.email IN (:demoTeachers) OR u.email LIKE :demoDomain)';
+            $builder
+                ->andWhere($demo ? $demoFilter : 'NOT ' . $demoFilter)
+                ->setParameter('demoTeachers', User::DEMO_TEACHER_ADDRESSES, ArrayParameterType::STRING)
+                ->setParameter('demoDomain', '%@' . User::DEMO_FIXTURE_DOMAIN);
+        }
         if ($query !== '') {
             $pattern = '%' . strtr($query, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
             $builder
@@ -64,7 +73,12 @@ final class AdminUserService
             $builder->andWhere($condition);
         }
 
-        return $this->paginate($builder, $page);
+        $listing = $this->paginate($builder, $page);
+        foreach ($listing['rows'] as &$user) {
+            $user['is_demo_teacher'] = User::isDemoTeacherAddress($user['email']);
+        }
+
+        return $listing;
     }
 
     public function userCalendar(int $id, int $page): ?array
@@ -110,11 +124,14 @@ final class AdminUserService
             }
 
             $target = $connection->fetchAssociative(
-                'SELECT id, role, email_verifie_le, approuve_le, suspendu_le, anonymise_le FROM utilisateur WHERE id = ? FOR UPDATE',
+                'SELECT id, email, role, email_verifie_le, approuve_le, suspendu_le, anonymise_le FROM utilisateur WHERE id = ? FOR UPDATE',
                 [$id],
             );
             if ($target === false) {
                 throw new AdminOperationException('Ce compte est introuvable.');
+            }
+            if (User::isDemoTeacherAddress($target['email'])) {
+                throw new AdminOperationException('Les comptes de démo sont gérés dans Configuration → Exemples.');
             }
 
             if (in_array($action, ['suspendre', 'retrograder', 'anonymiser'], true)) {
@@ -211,7 +228,7 @@ final class AdminUserService
              FROM trajet t
              WHERE t.statut = 'ouvert' AND t.date_locale >= ?
                AND (t.conducteur_id = ? OR EXISTS (
-                 SELECT 1 FROM reservation r WHERE r.trajet_id = t.id AND r.passager_id = ? AND r.statut = 'active'
+                 SELECT 1 FROM reservation r WHERE r.trajet_id = t.id AND r.passager_id = ? AND r.statut IN ('active', 'invitee')
                ))
              ORDER BY t.id FOR UPDATE",
             [$now->format('Y-m-d'), $userId, $userId],
@@ -224,16 +241,18 @@ final class AdminUserService
                 $recipients = array_map(
                     'intval',
                     $this->connection->fetchFirstColumn(
-                        "SELECT passager_id FROM reservation WHERE trajet_id = ? AND statut = 'active' FOR UPDATE",
+                        "SELECT passager_id FROM reservation WHERE trajet_id = ? AND statut IN ('active', 'invitee') FOR UPDATE",
                         [$trip['id']],
                     ),
                 );
                 $this->orm->update('trajet', ['statut' => 'annule'], ['id' => $trip['id']]);
-                $this->orm->update(
-                    'reservation',
-                    ['statut' => 'annulee', 'annule_le' => gmdate('Y-m-d H:i:s')],
-                    ['trajet_id' => $trip['id'], 'statut' => 'active'],
-                );
+                foreach (['active', 'invitee'] as $status) {
+                    $this->orm->update(
+                        'reservation',
+                        ['statut' => 'annulee', 'annule_le' => gmdate('Y-m-d H:i:s')],
+                        ['trajet_id' => $trip['id'], 'statut' => $status],
+                    );
+                }
                 $type = 'trajet_annule';
                 $message =
                     'Le trajet ' .
@@ -247,11 +266,13 @@ final class AdminUserService
                     ' du compte du conducteur.';
             } else {
                 $recipients = [(int) $trip['conducteur_id']];
-                $this->orm->update(
-                    'reservation',
-                    ['statut' => 'annulee', 'annule_le' => gmdate('Y-m-d H:i:s')],
-                    ['trajet_id' => $trip['id'], 'passager_id' => $userId, 'statut' => 'active'],
-                );
+                foreach (['active', 'invitee'] as $status) {
+                    $this->orm->update(
+                        'reservation',
+                        ['statut' => 'annulee', 'annule_le' => gmdate('Y-m-d H:i:s')],
+                        ['trajet_id' => $trip['id'], 'passager_id' => $userId, 'statut' => $status],
+                    );
+                }
                 $type = 'reservation_annulee';
                 $message =
                     'Un passager a quitté le trajet ' .

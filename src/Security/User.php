@@ -8,6 +8,9 @@ use Symfony\Component\Security\Core\User\UserInterface;
 /** Transporte les attributs utiles à Symfony Security et à l’affichage du compte. */
 final class User implements UserInterface, PasswordAuthenticatedUserInterface
 {
+    public const DEMO_TEACHER_ADDRESSES = ['florian.seitz@sae501.fr', 'daniels.soares@sae501.fr'];
+    public const DEMO_FIXTURE_DOMAIN = 'demo.unishare.invalid';
+
     public function __construct(
         private readonly int $id,
         private readonly string $email,
@@ -21,7 +24,15 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     public static function isDemoAddress(string $email): bool
     {
-        return in_array($email, ['florian.seitz@sae501.fr', 'daniels.soares@sae501.fr', 'admin@sae501.fr'], true);
+        return $email === 'admin@sae501.fr' || self::isDemoTeacherAddress($email);
+    }
+
+    public static function isDemoTeacherAddress(string $email): bool
+    {
+        $email = strtolower($email);
+
+        return in_array($email, self::DEMO_TEACHER_ADDRESSES, true) ||
+            str_ends_with($email, '@' . self::DEMO_FIXTURE_DOMAIN);
     }
 
     public function isDemoAccount(): bool

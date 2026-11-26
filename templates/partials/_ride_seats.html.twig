@@ -1,7 +1,10 @@
 <div class="ride-capacity" aria-hidden="true">
     <div class="car-top">
         <div class="car-cabin">
-            {% for index in 0..max(4, ride.capacite) %}
+            {% set rearMiddle = 3 %}
+            {% set rearRight = 4 %}
+            {% for position in 0..max(rearRight, ride.capacite) %}
+                {% set index = position == rearMiddle ? rearRight : (position == rearRight ? rearMiddle : position) %}
                 {% set occupied = index == 0 or index <= ride.capacite - ride.available %}
                 <span class="car-seat{{ occupied ? ' occupied' : '' }}{{ index > ride.capacite ? ' unavailable' : '' }}">
                     {%- if occupied -%}

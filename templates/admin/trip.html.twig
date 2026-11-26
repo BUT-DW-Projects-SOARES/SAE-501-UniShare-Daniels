@@ -40,7 +40,9 @@
                         <th scope="row">
                             {{ person(passenger.utilisateur_id, passenger.passager, passenger.has_avatar) }}
                         </th>
-                        <td>{{ passenger.statut == 'active' ? 'Active' : 'Annulée' }}</td>
+                        <td>
+                            {{ {active: 'Active', invitee: 'Invitation en attente', refusee: 'Invitation refusée'}[passenger.statut]|default('Annulée') }}
+                        </td>
                     </tr>
                 {% endfor %}
             </tbody>

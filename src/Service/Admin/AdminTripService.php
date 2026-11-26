@@ -38,7 +38,7 @@ final class AdminTripService
                 't.capacite',
                 't.statut',
                 "CONCAT(u.prenom, ' ', u.nom) AS conducteur",
-                "(SELECT COUNT(*) FROM reservation r WHERE r.trajet_id = t.id AND r.statut = 'active') AS places_occupees",
+                "(SELECT COUNT(*) FROM reservation r WHERE r.trajet_id = t.id AND r.statut IN ('active', 'invitee')) AS places_occupees",
             )
             ->from('trajet', 't')
             ->innerJoin('t', 'utilisateur', 'u', 'u.id = t.conducteur_id')
@@ -160,11 +160,13 @@ final class AdminTripService
                 }
 
                 $this->orm->update('trajet', ['statut' => 'annule'], ['id' => $id]);
-                $this->orm->update(
-                    'reservation',
-                    ['statut' => 'annulee', 'annule_le' => gmdate('Y-m-d H:i:s')],
-                    ['trajet_id' => $id, 'statut' => 'active'],
-                );
+                foreach (['active', 'invitee'] as $status) {
+                    $this->orm->update(
+                        'reservation',
+                        ['statut' => 'annulee', 'annule_le' => gmdate('Y-m-d H:i:s')],
+                        ['trajet_id' => $id, 'statut' => $status],
+                    );
+                }
 
                 $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $trip['date_locale']);
                 $message = sprintf(

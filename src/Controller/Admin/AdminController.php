@@ -53,10 +53,13 @@ final class AdminController
         $query = mb_substr(trim($request->query->getString('q')), 0, 160);
         $status = $request->query->getString('statut');
 
+        $demoSection = $request->query->getString('section') === 'demo';
+
         return $this->render($request, 'users', [
             'query' => $query,
             'status' => $status,
-            'listing' => $this->data->users($query, $status, $this->page($request)),
+            'demoSection' => $demoSection,
+            'listing' => $this->data->users($query, $status, $this->page($request), $demoSection),
         ]);
     }
 

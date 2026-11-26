@@ -1,7 +1,7 @@
 {% from 'partials/_person.html.twig' import person %}
 {% set joined = teacher.joined_directions|default([]) %}
 {% set recommended = joined ? [] : teacher.recommended_directions|default([]) %}
-{% set directions = joined ?: recommended %}
+{% set directions = ['aller', 'retour']|filter(direction => direction in (joined ?: recommended)) %}
 {% set comparison = not own ? teacher.comparison : null %}
 {% if comparison %}
     {% if recommended == ['aller'] %}
@@ -16,13 +16,24 @@
     {% if directions or comparison %}
         <div class="presence-card-header{{ joined ? ' presence-crew' : '' }}{{ recommended ? ' presence-recommendation' : '' }}">
             {% if directions %}
-                <span class="presence-card-status">
-                    <span class="interface-icon" aria-hidden="true"
-                        ><span class="us us-{{ joined ? 'check' : 'check-alt' }}"></span
-                    ></span>
-                    {{ joined ? 'Votre conducteur' : 'Trajet recommandé' }} ·
-                    {{ directions|map(direction => direction == 'aller' ? 'Aller' : 'Retour')|join(' et ') }}
-                </span>
+                {% set directionLabel = directions|length == 2 ? 'Aller-retour' : (directions|first == 'aller' ? 'Aller' : 'Retour') %}
+                {% set label = (joined ? 'Votre conducteur' : 'Trajet recommandé') ~ ' · ' ~ directionLabel %}
+                {% set statusIcon %}
+                <span class="interface-icon" aria-hidden="true"
+                    ><span class="us us-{{ joined ? 'check' : 'check-alt' }}"></span
+                ></span>
+                {% endset %}
+                {% if teacher.ride_anchor is defined %}
+                    <a class="presence-card-status" href="#{{ teacher.ride_anchor }}">
+                        {{- statusIcon }}
+                        {{ label -}}
+                    </a>
+                {% else %}
+                    <span class="presence-card-status">
+                        {{- statusIcon }}
+                        {{ label -}}
+                    </span>
+                {% endif %}
             {% endif %}
             {% if comparison %}
                 <span class="presence-score">{{ score }} % compatible</span>

@@ -1,10 +1,11 @@
 {% from 'partials/_person.html.twig' import person %}
+{% set invitation = invitation|default(false) %}
 {% set driver = ride.conducteur_id == app.user.id %}
 {% set passengers = ride.passengers|filter(passenger => passenger.id != app.user.id) %}
 <article class="ride-db-card">
     {% if not history %}
         <p class="trip-card-status">
-            {{ driver ? 'Trajet proposé · Conducteur' : 'Réservation confirmée · Passager' }}
+            {{ invitation ? 'Invitation en attente · Une place gardée' : (driver ? 'Trajet proposé · Conducteur' : 'Réservation confirmée · Passager') }}
         </p>
     {% elseif ride.statut == 'annule' %}
         <p class="trip-card-status">Trajet annulé</p>
@@ -24,6 +25,26 @@
             </p>
             {% include 'partials/_ride_times.html.twig' with {ride: ride} only %}
             {% include 'calendar/_round_trip.html.twig' with {ride: ride} only %}
+            {% if driver and not history and ride.invitees %}
+                <div class="trip-card-passengers">
+                    <h4>Invitations en attente</h4>
+                    <ul class="ride-passengers">
+                        {% for invitee in ride.invitees %}
+                            <li>{{ person(invitee.id, invitee.name, invitee.has_avatar) }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            {% endif %}
+            {% if driver and not history and ride.declinedInvitees %}
+                <div class="trip-card-passengers">
+                    <h4>Invitations refusées</h4>
+                    <ul class="ride-passengers">
+                        {% for invitee in ride.declinedInvitees %}
+                            <li>{{ person(invitee.id, invitee.name, invitee.has_avatar) }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            {% endif %}
             {% if driver or passengers %}
                 <div class="trip-card-passengers">
                     <h4>{{ driver ? 'Vos passagers' : 'Autres passagers' }}</h4>
@@ -41,7 +62,9 @@
         </div>
         {% include 'partials/_ride_seats.html.twig' with {ride: ride} only %}
     </div>
-    {% if not history %}
+    {% if invitation %}
+        {% include 'trips/_invitation_actions.html.twig' with {ride: ride} only %}
+    {% elseif not history %}
         <div class="trip-card-actions">
             {% set action = driver ? 'annuler' : 'quitter' %}
             <details>

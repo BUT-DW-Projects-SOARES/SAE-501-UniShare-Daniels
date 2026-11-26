@@ -1,16 +1,20 @@
-.presence-cards,
 .presence-rows {
     display: grid;
-    gap: 10px;
+    gap: var(--calendar-card-gap);
 }
-.presence-sticky {
-    position: sticky;
-    top: 48px;
-    z-index: 1;
+.presence-header {
     display: grid;
     gap: 10px;
-    padding-block: 8px;
     background: var(--surface);
+}
+.presence-header h2 {
+    margin: 0 0 8px;
+}
+.presence-header:has(+ .presence-colleagues) {
+    position: sticky;
+    top: var(--calendar-sticky-offset);
+    z-index: 1;
+    padding-block-end: var(--calendar-card-gap);
 }
 .presence-axis {
     display: grid;
@@ -30,11 +34,39 @@
     margin: 0;
     padding: 0;
 }
-.presence-colleagues > details {
-    margin-block-start: 10px;
+.presence-carousel {
+    grid-auto-rows: 1fr;
 }
-.presence-colleagues > details .presence-rows {
-    margin-block-start: 8px;
+.presence-carousel > .presence-row {
+    align-content: start;
+}
+.presence-carousel .presence-card-header {
+    min-block-size: 36px;
+}
+.presence-carousel-controls {
+    display: none;
+}
+@media (max-width: 899px) {
+    .presence-carousel:has(> .presence-row + .presence-row) {
+        grid-auto-flow: column;
+        grid-auto-columns: 100%;
+        grid-template-rows: repeat(2, 1fr);
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+    .presence-carousel::-webkit-scrollbar {
+        display: none;
+    }
+    .presence-carousel-controls {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        margin-block-start: 12px;
+    }
+    .presence-carousel-controls button[aria-disabled='true'] {
+        opacity: 0.5;
+        cursor: default;
+    }
 }
 .presence-row {
     --presence-tint: color-mix(in srgb, var(--blue) 20%, var(--canvas));
@@ -42,18 +74,19 @@
     display: grid;
     gap: 8px;
     min-width: 0;
-    padding: 10px;
+    padding: var(--calendar-card-padding);
     border: 2px solid var(--blue-line);
 }
 .presence-self-row {
     background: var(--pale);
     border-color: var(--blue);
     border-width: 3px;
-    padding: 9px;
+    padding: calc(var(--calendar-card-padding) - 1px);
 }
 .presence-row.recommended-presence {
     border-color: var(--blue);
     border-style: dashed;
+    background: transparent;
 }
 .presence-row.in-crew {
     --presence-tint: color-mix(in srgb, var(--joined-line) 20%, var(--canvas));
@@ -61,7 +94,7 @@
     border-color: var(--joined-line);
     border-inline-start-width: 5px;
     background: var(--joined-bg);
-    padding-inline-start: 7px;
+    padding-inline-start: calc(var(--calendar-card-padding) - 3px);
 }
 .presence-card-header,
 .presence-card-status,
@@ -80,6 +113,9 @@
 .presence-score {
     font-weight: 700;
 }
+.presence-card-status {
+    color: inherit;
+}
 .presence-hours {
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
@@ -89,8 +125,17 @@
     color: var(--blue);
 }
 .presence-recommendation,
-.presence-crew {
+.presence-crew,
+.ride-state.ride-recommendation {
     padding: 4px 8px;
+}
+.presence-recommendation,
+.ride-state.ride-recommendation {
+    font-size: var(--text-size);
+}
+.presence-recommendation > .presence-score,
+.ride-state.ride-recommendation > .ride-state-score {
+    margin-inline-start: auto;
 }
 .ride-state.ride-recommendation {
     background: color-mix(in srgb, var(--app-accent, #22398e) 20%, var(--canvas));
@@ -155,15 +200,4 @@
 }
 .presence-wait .interface-icon {
     --interface-icon-size: 18px;
-}
-
-@media (min-width: 900px) {
-    .presence-sticky {
-        top: calc(var(--desktop-nav-height) + var(--signature-strip-height) + 48px);
-    }
-}
-@media (max-width: 899px) {
-    .presence-sticky {
-        top: calc(var(--mobile-toolbar-height) + 48px);
-    }
 }

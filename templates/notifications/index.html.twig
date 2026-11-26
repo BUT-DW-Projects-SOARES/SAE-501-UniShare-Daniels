@@ -49,6 +49,14 @@
                                 <span class="notification-state">Non lue</span>
                             {% endif %}
                             <p>{{ notification.contenu }}</p>
+                            {% if notification.type == 'trajet_invitation' %}
+                                <a
+                                    href="{{ path('unishare_trips', {_fragment: 'invitations'}) }}"
+                                    class="outline link-button"
+                                >
+                                    Voir mes invitations
+                                </a>
+                            {% endif %}
                             <time datetime="{{ date(notification.cree_le, 'UTC')|date('c', 'UTC') }}">
                                 {{- date(notification.cree_le, 'UTC')|date('d/m/Y à H:i', 'Europe/Paris') -}}
                             </time>

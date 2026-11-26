@@ -22,9 +22,11 @@ final class AdminData
         return $this->dashboardService->examplesEnabled();
     }
 
-    public function users(string $query, string $status, int $page): array
+    public function users(string $query, string $status, int $page, bool $demoSection = false): array
     {
-        return $this->usersService->users($query, $status, $page);
+        $demo = $demoSection ? true : ($this->examplesEnabled() ? null : false);
+
+        return $this->usersService->users($query, $status, $page, $demo);
     }
 
     public function userCalendar(int $id, int $page): ?array

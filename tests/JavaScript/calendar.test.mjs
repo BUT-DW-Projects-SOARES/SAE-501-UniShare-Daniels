@@ -103,3 +103,60 @@ test('a return publishes the return time as its only departure and keeps both ed
     controller.abort();
     dom.window.close();
 });
+
+test('invitation suggestions follow the direction ranking and respect capacity', () => {
+    const html = dialogHtml.replace(
+        /<fieldset class="proposal-invitations"[\s\S]*?<\/fieldset>/,
+        `<fieldset>
+            <div id="proposal-invitees">
+                <label data-score-aller="35" data-score-retour="100" data-score-aller_retour="68">
+                    <input type="checkbox" name="invitees[]" value="1"><span data-invite-score></span>
+                </label>
+                <label data-score-aller="95">
+                    <input type="checkbox" name="invitees[]" value="2"><span data-invite-score></span>
+                </label>
+                <label data-score-aller="85" data-score-retour="65" data-score-aller_retour="75">
+                    <input type="checkbox" name="invitees[]" value="3"><span data-invite-score></span>
+                </label>
+            </div>
+            <p id="proposal-no-invitees" hidden>Aucun collègue</p>
+        </fieldset>`,
+    );
+    const dom = new JSDOM(html);
+    for (const name of ['window', 'document', 'Event', 'AbortController']) globalThis[name] = dom.window[name];
+    const controller = new AbortController();
+    const { direction, capacity } = document.getElementById('form').elements;
+    const select = (value) => {
+        direction.value = value;
+        direction.dispatchEvent(new Event('change'));
+    };
+    const visible = () => [...document.querySelectorAll('#proposal-invitees label:not([hidden]) input')];
+    initCalendar(controller.signal);
+    assert.deepEqual(
+        visible().map((input) => input.value),
+        ['3', '1'],
+    );
+
+    select('aller');
+    assert.deepEqual(
+        visible().map((input) => input.value),
+        ['2', '3', '1'],
+    );
+    visible()[0].click();
+    visible()[1].click();
+    capacity.value = '1';
+    capacity.dispatchEvent(new Event('input'));
+    assert.equal(capacity.validity.customError, true);
+
+    select('retour');
+    assert.deepEqual(
+        visible().map((input) => input.value),
+        ['1', '3'],
+    );
+    assert.equal(capacity.validity.customError, false);
+    assert.equal(document.querySelector('#proposal-invitees input[value="2"]').checked, false);
+
+    document.getElementById('dialog').close = () => {};
+    controller.abort();
+    dom.window.close();
+});

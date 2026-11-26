@@ -1,11 +1,12 @@
 {% from 'partials/_person.html.twig' import person %}
+{% set grouped = grouped|default(false) %}
 {% set driver = ride.conducteur_id == app.user.id %}
 {% set canJoin = not history and not driver and not ride.booked and ride.can_join %}
 {% set returnParams = {return_to: 'calendar', date: date, vue: mode}|merge(range) %}
 {% set inCrew = (ride.booked or driver) and not history %}
-{% set recommended = ride.recommended and not ride.booked and not driver %}
+{% set recommended = ride.recommended and not ride.booked and not driver and not (recommendedPair|default(false)) %}
 {% set score = ride.comparison ? (ride.sens == 'aller' ? ride.comparison.morning_score : ride.comparison.evening_score) : null %}
-<article class="ride{{ inCrew ? ' in-crew' : '' }}{{ recommended ? ' recommended-ride' : '' }}">
+<article class="ride{{ grouped ? ' ride-leg' : '' }}{{ inCrew ? ' in-crew' : '' }}{{ recommended ? ' recommended-ride' : '' }}">
     {% if inCrew or recommended %}
         <div class="ride-state{{ recommended ? ' ride-recommendation' : '' }}">
             <span class="ride-state-label">
@@ -17,13 +18,17 @@
                 {{- driver ? ' · Vous conduisez' : '' }}
             </span>
             {% if score is not null %}
-                <span>{{ score }} % compatible</span>
+                <span class="ride-state-score">{{ score }} % compatible</span>
             {% endif %}
         </div>
     {% endif %}
     <div class="ride-overview">
         <div>
-            <h3>{{ person(ride.conducteur_id, ride.driver, ride.has_avatar) }}</h3>
+            {% if grouped %}
+                <h4>{{ ride.sens == 'aller' ? 'Aller' : 'Retour' }}</h4>
+            {% else %}
+                <h3>{{ person(ride.conducteur_id, ride.driver, ride.has_avatar) }}</h3>
+            {% endif %}
             {% if score is not null and not (inCrew or recommended) %}
                 <p class="ride-score">
                     <strong>{{ score }} % compatible</strong>
@@ -40,10 +45,14 @@
         <p class="booking-note">Votre place est réservée.</p>
     {% endif %}
     <details class="calendar-ride-details">
-        <summary class="disclosure-button">Détails</summary>
-        {% include 'calendar/_round_trip.html.twig' with {ride: ride} only %}
-        {% if canJoin and ride.associated_id and ride.associated_status == 'ouvert' %}
-            <p class="muted">Réservation par trajet.</p>
+        <summary class="disclosure-button">
+            {{ grouped ? (ride.sens == 'aller' ? 'Détails de l’aller' : 'Détails du retour') : 'Détails' }}
+        </summary>
+        {% if not grouped %}
+            {% include 'calendar/_round_trip.html.twig' with {ride: ride} only %}
+            {% if canJoin and ride.associated_id and ride.associated_status == 'ouvert' %}
+                <p class="muted">Réservation par trajet.</p>
+            {% endif %}
         {% endif %}
         {% if ride.passengers %}
             <h4>Passagers</h4>
@@ -74,6 +83,9 @@
     <div class="ride-actions">
         {% if history %}
             <p class="muted">Trajet terminé</p>
+        {% elseif ride.invited %}
+            <p class="ride-day-notice">Votre invitation garde une place jusqu’au départ.</p>
+            {% include 'trips/_invitation_actions.html.twig' with {ride: ride, returnParams: returnParams} only %}
         {% elseif driver or ride.booked %}
             {% set action = driver ? 'annuler' : 'quitter' %}
             <form
@@ -86,7 +98,7 @@
                     {{ driver ? 'Supprimer le trajet' : 'Quitter le trajet' }}
                 </button>
             </form>
-        {% elseif canJoin %}
+        {% elseif canJoin and not grouped %}
             <form
                 id="join-ride-{{ ride.id }}"
                 action="{{ path('unishare_trip_action', {id: ride.id, action: 'rejoindre'}|merge(returnParams)) }}"
@@ -112,7 +124,7 @@
         {% if driver and not history %}
             {% include 'trips/_edit.html.twig' with {ride: ride} only %}
         {% endif %}
-        {% if canJoin %}
+        {% if canJoin and not grouped %}
             <button class="primary" type="submit" form="join-ride-{{ ride.id }}" aria-label="Rejoindre ce covoiturage">
                 Rejoindre
             </button>

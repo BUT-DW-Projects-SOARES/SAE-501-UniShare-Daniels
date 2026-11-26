@@ -1,5 +1,7 @@
 export function initCalendar(signal) {
-    initRideCarousel(signal);
+    measureRideHeader(signal);
+    initCalendarCarousel('calendar-rides-list', 'ride-carousel', signal);
+    initCalendarCarousel('presence-colleagues-list', 'presence-carousel', signal);
 
     const dialog = document.getElementById('dialog');
     const form = document.getElementById('form');
@@ -10,6 +12,31 @@ export function initCalendar(signal) {
     const returnField = document.getElementById('return-time-field');
     const departureTime = departureField.querySelector('input');
     const returnTime = returnField.querySelector('input');
+    const invitees = document.getElementById('proposal-invitees');
+    const capacity = form.elements.capacity;
+    const candidates = invitees ? Array.from(invitees.children) : [];
+    const validateInvitees = () => {
+        const selected = candidates.filter((row) => !row.hidden && row.querySelector('input').checked).length;
+        capacity?.setCustomValidity(
+            selected > Number(capacity.value) ? 'Prévoyez une place par personne invitée.' : '',
+        );
+    };
+    const updateInvitees = () => {
+        if (!invitees) return;
+        const score = (row) => row.getAttribute('data-score-' + direction.value);
+        const ranked = [...candidates].sort((a, b) => (score(b) ?? -1) - (score(a) ?? -1));
+        for (const row of ranked) {
+            const percent = score(row);
+            row.hidden = percent === null;
+            const input = row.querySelector('input');
+            input.disabled = row.hidden;
+            if (row.hidden) input.checked = false;
+            row.querySelector('[data-invite-score]').textContent = row.hidden ? '' : '· ' + percent + ' % compatible';
+            invitees.append(row);
+        }
+        document.getElementById('proposal-no-invitees').hidden = ranked.some((row) => !row.hidden);
+        validateInvitees();
+    };
     const validateTimes = () => {
         const invalidOrder =
             direction.value === 'aller_retour' &&
@@ -32,6 +59,7 @@ export function initCalendar(signal) {
             ? 'Heure de départ de l’aller'
             : 'Heure de départ';
         validateTimes();
+        updateInvitees();
     };
     const cleanup = () => {
         dialog.close();
@@ -47,6 +75,8 @@ export function initCalendar(signal) {
         { signal },
     );
     direction.addEventListener('change', updateDirection, { signal });
+    invitees?.addEventListener('change', validateInvitees, { signal });
+    capacity?.addEventListener('input', validateInvitees, { signal });
     departureTime.addEventListener('input', validateTimes, { signal });
     returnTime.addEventListener('input', validateTimes, { signal });
     document.addEventListener('turbo:before-cache', cleanup, { signal });
@@ -75,24 +105,40 @@ export function initCalendar(signal) {
     document.getElementById('cancel')?.addEventListener('click', () => dialog.close(), { signal });
 }
 
-function initRideCarousel(signal) {
-    const list = document.getElementById('calendar-rides-list');
-    const previous = document.getElementById('ride-carousel-prev');
-    const next = document.getElementById('ride-carousel-next');
-    const position = document.getElementById('ride-carousel-position');
-    if (!list || !previous || !next || !position) return;
+function measureRideHeader(signal) {
+    const panel = document.querySelector('.ride-panel');
+    const header = panel?.querySelector('.ride-header');
+    if (!header || typeof ResizeObserver === 'undefined') return;
+
+    const measure = () => panel.style.setProperty('--ride-header-height', header.getBoundingClientRect().height + 'px');
+    const observer = new ResizeObserver(measure);
+    measure();
+    observer.observe(header);
+    signal?.addEventListener('abort', () => observer.disconnect(), { once: true });
+}
+
+function initCalendarCarousel(listId, controlsId, signal) {
+    const list = document.getElementById(listId);
+    const previous = document.getElementById(controlsId + '-prev');
+    const next = document.getElementById(controlsId + '-next');
+    const position = document.getElementById(controlsId + '-position');
+    if (!list || !previous || !next) return;
+
+    const cards = [...list.children];
 
     function updateControls() {
         const maximum = list.scrollWidth - list.clientWidth;
         previous.setAttribute('aria-disabled', String(list.scrollLeft <= 1));
         next.setAttribute('aria-disabled', String(list.scrollLeft >= maximum - 1));
+        if (!position) return;
+
         const percent = maximum > 0 ? (100 * list.scrollLeft) / maximum : 0;
         position.value = String(percent);
         position.setAttribute('aria-valuetext', Math.round(percent) + ' %');
         position.style.setProperty('--carousel-thumb-width', (100 * list.clientWidth) / (list.scrollWidth || 1) + '%');
     }
 
-    position.addEventListener(
+    position?.addEventListener(
         'input',
         () => {
             const maximum = list.scrollWidth - list.clientWidth;
@@ -105,7 +151,10 @@ function initRideCarousel(signal) {
     function move(button, direction) {
         if (button.getAttribute('aria-disabled') === 'true') return;
 
-        const distance = list.children[1].offsetLeft - list.children[0].offsetLeft;
+        const start = cards[0].offsetLeft;
+        const nextColumn = cards.find((card) => card.offsetLeft > start);
+        if (!nextColumn) return;
+        const distance = nextColumn.offsetLeft - start;
         list.scrollBy({ left: direction * distance, behavior: reducedMotion.matches ? 'instant' : 'smooth' });
     }
 

@@ -176,20 +176,54 @@ final class RideController
             }
         }
 
+        $offerGroups = $this->groupOffers($offers);
+        foreach ($offerGroups as $group) {
+            if (isset($group['aller'], $group['retour'], $teachers[$group['aller']['conducteur_id']])) {
+                $teachers[$group['aller']['conducteur_id']]['ride_anchor'] = 'covoiturage-' . $group['aller']['id'];
+            }
+        }
+        $proposalDirections =
+            $own && $this->rides->isUpcoming($date, '23:59', $now)
+                ? array_diff(['aller', 'retour'], $this->rides->engagedDirections($id, $date))
+                : [];
+
         return [
             'date' => $date,
             'label' => self::dateLabel($selected),
             'teachers' => $teachers,
             'own' => $teachers[$id] ?? null,
-            'offers' => $offers,
-            'proposalDirections' =>
-                $own && $this->rides->isUpcoming($date, '23:59', $now)
-                    ? array_diff(['aller', 'retour'], $this->rides->engagedDirections($id, $date))
-                    : [],
+            'offerGroups' => $offerGroups,
+            'invitationCandidates' => $proposalDirections
+                ? $this->rides->invitationCandidates($date, $id, $teachers)
+                : [],
+            'proposalDirections' => $proposalDirections,
             'axisFirst' => self::axisLabel($axisFirst),
             'axisMiddle' => self::axisLabel(intdiv($axisFirst + $axisLast, 2)),
             'axisLast' => self::axisLabel($axisLast),
         ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function groupOffers(array $offers): array
+    {
+        $groups = [];
+        foreach ($offers as $offer) {
+            $driver = $offer['conducteur_id'];
+            $key = $driver . ':' . $offer['date_locale'];
+            $groups[$key][] = $offer;
+        }
+        $cards = [];
+        foreach ($groups as $group) {
+            if (count($group) === 2 && $group[0]['sens'] !== $group[1]['sens']) {
+                $cards[] = array_column($group, null, 'sens');
+                continue;
+            }
+            foreach ($group as $offer) {
+                $cards[] = [$offer['sens'] => $offer];
+            }
+        }
+
+        return $cards;
     }
 
     private static function axisLabel(int $minutes): string
@@ -225,12 +259,21 @@ final class RideController
         $now = $this->rides->now();
         $userId = $this->user()->getId();
         $cutoff = $rideHistory->personalCutoff($userId);
-        $active = $history = [];
+        $active = $history = $invitations = [];
         $canCleanHistory = false;
         $cleanupCutoff = $now->format('Y-m-d H:i:s');
         foreach ($this->rides->myRides($userId) as $ride) {
             $date = new DateTimeImmutable($ride['date_locale'], new DateTimeZone('Europe/Paris'));
             $ride['date_label'] = self::dateLabel($date, false) . ' ' . $date->format('Y');
+            if ($ride['reservation_status'] === 'invitee') {
+                if (
+                    $ride['statut'] === 'ouvert' &&
+                    $this->rides->isUpcoming($ride['date_locale'], $ride['heure_depart'], $now)
+                ) {
+                    $invitations[] = $ride;
+                }
+                continue;
+            }
             if (
                 $ride['statut'] === 'ouvert' &&
                 ($ride['conducteur_id'] == $userId || $ride['reservation_status'] === 'active') &&
@@ -244,7 +287,11 @@ final class RideController
             }
         }
 
-        return $this->view->render($request, 'trips/index', compact('active', 'history', 'canCleanHistory'));
+        return $this->view->render(
+            $request,
+            'trips/index',
+            compact('active', 'history', 'invitations', 'canCleanHistory'),
+        );
     }
 
     #[Route('/trajets/nettoyer', name: 'unishare_trips_clean', methods: ['POST'])]
@@ -265,6 +312,7 @@ final class RideController
         try {
             $direction = $request->request->getString('direction');
             $time = $request->request->getString('departure');
+            $invitees = $request->request->all('invitees');
             if ($direction === 'aller_retour') {
                 $this->rides->proposeRoundTrip(
                     $this->user()->getId(),
@@ -272,6 +320,7 @@ final class RideController
                     $time,
                     $request->request->getString('return_time'),
                     $request->request->getInt('capacity'),
+                    $invitees,
                 );
             } else {
                 $this->rides->propose(
@@ -280,6 +329,7 @@ final class RideController
                     $direction,
                     $time,
                     $request->request->getInt('capacity'),
+                    $invitees,
                 );
             }
             $request
@@ -293,6 +343,11 @@ final class RideController
                 );
         } catch (\DomainException $exception) {
             $request->getSession()->getFlashBag()->add('ride_error', $exception->getMessage());
+        } catch (RetryableException) {
+            $request
+                ->getSession()
+                ->getFlashBag()
+                ->add('ride_error', 'Les places sont momentanément occupées. Réessayez.');
         }
 
         return new RedirectResponse(
@@ -304,7 +359,7 @@ final class RideController
     #[Route(
         '/trajets/{id}/{action}',
         name: 'unishare_trip_action',
-        requirements: ['id' => '[1-9][0-9]{0,9}', 'action' => 'rejoindre|quitter|annuler'],
+        requirements: ['id' => '[1-9][0-9]{0,9}', 'action' => 'rejoindre|quitter|annuler|accepter|refuser'],
         methods: ['POST'],
     )]
     public function action(Request $request, int $id, string $action): Response
@@ -313,16 +368,31 @@ final class RideController
         $flash = $request->getSession()->getFlashBag();
         try {
             $userId = $this->user()->getId();
-            $changed =
-                $action === 'annuler'
-                    ? $this->rides->cancel($userId, $id)
-                    : $this->rides->changeReservation(
+            $changed = match ($action) {
+                'annuler' => $this->rides->cancel($userId, $id),
+                'accepter', 'refuser' => $this->rides->changeReservation(
+                    $userId,
+                    $id,
+                    $action === 'accepter',
+                    invitation: true,
+                ),
+                'rejoindre' => $request->request->has('join_direction')
+                    ? $this->rides->joinProposal(
                         $userId,
                         $id,
-                        $action === 'rejoindre',
+                        $request->request->getString('join_direction'),
                         $request->request->getString('comment'),
-                    );
+                    )
+                    : $this->rides->changeReservation($userId, $id, true, $request->request->getString('comment')),
+                'quitter' => $this->rides->changeReservation($userId, $id, false),
+            };
             $message = match ($action) {
+                'accepter' => $changed
+                    ? 'Invitation acceptée. Votre place est confirmée.'
+                    : 'Cette invitation n’est plus en attente.',
+                'refuser' => $changed
+                    ? 'Invitation refusée. La place a été libérée.'
+                    : 'Cette invitation n’est plus en attente.',
                 'rejoindre' => $changed ? 'Votre place est réservée.' : 'Vous avez déjà réservé une place.',
                 'quitter' => $changed
                     ? 'Votre réservation a été annulée.'

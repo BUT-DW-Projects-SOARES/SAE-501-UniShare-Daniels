@@ -5,6 +5,8 @@ namespace App\Tests\Functional\Command;
 use App\Command\SeedDemoCommand;
 use App\Command\SeedUsersCommand;
 use App\Kernel;
+use App\Service\Admin\AdminDashboardService;
+use App\Service\Admin\AdminData;
 use App\Service\Covoiturage\RideService;
 use App\Service\Covoiturage\RideStatistics;
 use PHPUnit\Framework\TestCase;
@@ -67,7 +69,7 @@ final class SeedDemoCommandTest extends TestCase
                 ]);
             }
             self::assertSame(0, $tester->execute([]));
-            self::assertSame(2, (int) $db->fetchOne('SELECT capacite FROM trajet WHERE id = ?', [$ids[3]]));
+            self::assertSame(3, (int) $db->fetchOne('SELECT capacite FROM trajet WHERE id = ?', [$ids[3]]));
             self::assertSame(
                 2,
                 (int) $db->fetchOne("SELECT COUNT(*) FROM reservation WHERE trajet_id = ? AND statut = 'active'", [
@@ -194,9 +196,36 @@ final class SeedDemoCommandTest extends TestCase
 
             $services = $kernel->getContainer()->get('test.service_container');
             $rides = $services->get(RideService::class);
+            $dashboard = $services->get(AdminDashboardService::class);
+            $examplesOn = $dashboard->dashboard();
             $daniels = (int) $db->fetchOne('SELECT id FROM utilisateur WHERE email = ?', ['daniels.soares@sae501.fr']);
             $ids = json_decode($db->fetchOne("SELECT valeur FROM parametre WHERE cle = 'demo_trajets'"), true);
-            self::assertCount(17, $ids);
+            self::assertCount(22, $ids);
+            $extraProfiles = static fn(): array => $db->fetchFirstColumn(
+                "SELECT suspendu_le FROM utilisateur WHERE email LIKE '%@demo.unishare.invalid'
+                 AND role = 'ROLE_ENSEIGNANT' AND notifications_email = 0 ORDER BY email",
+            );
+            self::assertSame(array_fill(0, 5, null), $extraProfiles());
+            self::assertSame(Command::SUCCESS, $toggle->execute(['--toggle-accounts' => true]));
+            self::assertSame(
+                $ids,
+                json_decode($db->fetchOne("SELECT valeur FROM parametre WHERE cle = 'demo_trajets'"), true),
+            );
+            self::assertSame(
+                ['invitee', 'invitee'],
+                $db->fetchFirstColumn('SELECT statut FROM reservation WHERE trajet_id IN (?, ?) AND statut = ?', [
+                    $ids[4],
+                    $ids[5],
+                    'invitee',
+                ]),
+            );
+            self::assertSame(
+                'refusee',
+                $db->fetchOne('SELECT statut FROM reservation WHERE trajet_id = ? AND passager_id = ?', [
+                    $ids[6],
+                    $daniels,
+                ]),
+            );
             $date = $db->fetchOne('SELECT date_locale FROM trajet WHERE id = ?', [$ids[1]]);
             self::assertTrue($rides->changeReservation($daniels, $ids[1], true, 'Test de la réservation'));
             self::assertTrue($rides->edit($ids[1], $date, 'aller', '07:55', 2, (int) $teacherId));
@@ -231,6 +260,18 @@ final class SeedDemoCommandTest extends TestCase
             $status = $getStatuses();
             self::assertCount(3, $status);
             self::assertNull($status['admin@sae501.fr']);
+            self::assertCount(5, array_filter($extraProfiles()));
+            $examplesOff = $dashboard->dashboard();
+            $users = $services->get(AdminData::class);
+            $teacherEmail = 'florian.seitz@sae501.fr';
+            self::assertSame([], $users->users($teacherEmail, '', 1)['rows']);
+            self::assertCount(1, $users->users($teacherEmail, 'suspendu', 1, true)['rows']);
+            self::assertCount(1, $users->users('admin@sae501.fr', 'actif', 1)['rows']);
+            self::assertSame([], $users->users('admin@sae501.fr', '', 1, true)['rows']);
+            self::assertSame((int) $examplesOff['comptes_total'] + 7, (int) $examplesOn['comptes_total']);
+            self::assertSame((int) $examplesOff['comptes_actifs'] + 7, (int) $examplesOn['comptes_actifs']);
+            self::assertGreaterThanOrEqual(1, (int) $examplesOff['comptes_actifs']);
+            self::assertSame((int) $examplesOn['comptes_suspendus'], (int) $examplesOff['comptes_suspendus']);
             self::assertNotNull($status['florian.seitz@sae501.fr']);
             self::assertNotNull($status['daniels.soares@sae501.fr']);
             self::assertSame(
@@ -241,6 +282,8 @@ final class SeedDemoCommandTest extends TestCase
             $local = new CommandTester(new SeedDemoCommand($db, 'dev'));
             self::assertSame(Command::SUCCESS, $local->execute(['--toggle-accounts' => true]));
             self::assertSame([null, null, null], array_values($getStatuses()));
+            self::assertSame(array_fill(0, 5, null), $extraProfiles());
+            self::assertCount(1, $users->users($teacherEmail, 'actif', 1)['rows']);
         } finally {
             $db->rollBack();
             $kernel->shutdown();
