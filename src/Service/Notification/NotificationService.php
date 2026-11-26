@@ -127,7 +127,7 @@ final class NotificationService
     public function listForUser(int $userId): array
     {
         return $this->connection->fetchAllAssociative(
-            'SELECT id, contenu, cree_le, lue_le FROM notification WHERE utilisateur_id = ? AND masquee_le IS NULL ORDER BY cree_le DESC, id DESC',
+            'SELECT id, type, contenu, cree_le, lue_le FROM notification WHERE utilisateur_id = ? AND masquee_le IS NULL ORDER BY cree_le DESC, id DESC',
             [$userId],
         );
     }

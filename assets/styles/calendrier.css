@@ -354,6 +354,18 @@ dialog {
     margin-block: 0 16px;
     overflow-wrap: anywhere;
 }
+.proposal-invitations {
+    min-width: 0;
+    margin-block: 12px;
+    border: 1px solid var(--line);
+}
+.proposal-invitations .check {
+    margin-block: 0;
+}
+#proposal-invitees {
+    max-block-size: 12rem;
+    overflow-y: auto;
+}
 dialog::backdrop {
     background: rgb(0 0 0 / 50%);
 }

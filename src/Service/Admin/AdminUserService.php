@@ -211,7 +211,7 @@ final class AdminUserService
              FROM trajet t
              WHERE t.statut = 'ouvert' AND t.date_locale >= ?
                AND (t.conducteur_id = ? OR EXISTS (
-                 SELECT 1 FROM reservation r WHERE r.trajet_id = t.id AND r.passager_id = ? AND r.statut = 'active'
+                 SELECT 1 FROM reservation r WHERE r.trajet_id = t.id AND r.passager_id = ? AND r.statut IN ('active', 'invitee')
                ))
              ORDER BY t.id FOR UPDATE",
             [$now->format('Y-m-d'), $userId, $userId],
@@ -224,16 +224,18 @@ final class AdminUserService
                 $recipients = array_map(
                     'intval',
                     $this->connection->fetchFirstColumn(
-                        "SELECT passager_id FROM reservation WHERE trajet_id = ? AND statut = 'active' FOR UPDATE",
+                        "SELECT passager_id FROM reservation WHERE trajet_id = ? AND statut IN ('active', 'invitee') FOR UPDATE",
                         [$trip['id']],
                     ),
                 );
                 $this->orm->update('trajet', ['statut' => 'annule'], ['id' => $trip['id']]);
-                $this->orm->update(
-                    'reservation',
-                    ['statut' => 'annulee', 'annule_le' => gmdate('Y-m-d H:i:s')],
-                    ['trajet_id' => $trip['id'], 'statut' => 'active'],
-                );
+                foreach (['active', 'invitee'] as $status) {
+                    $this->orm->update(
+                        'reservation',
+                        ['statut' => 'annulee', 'annule_le' => gmdate('Y-m-d H:i:s')],
+                        ['trajet_id' => $trip['id'], 'statut' => $status],
+                    );
+                }
                 $type = 'trajet_annule';
                 $message =
                     'Le trajet ' .
@@ -247,11 +249,13 @@ final class AdminUserService
                     ' du compte du conducteur.';
             } else {
                 $recipients = [(int) $trip['conducteur_id']];
-                $this->orm->update(
-                    'reservation',
-                    ['statut' => 'annulee', 'annule_le' => gmdate('Y-m-d H:i:s')],
-                    ['trajet_id' => $trip['id'], 'passager_id' => $userId, 'statut' => 'active'],
-                );
+                foreach (['active', 'invitee'] as $status) {
+                    $this->orm->update(
+                        'reservation',
+                        ['statut' => 'annulee', 'annule_le' => gmdate('Y-m-d H:i:s')],
+                        ['trajet_id' => $trip['id'], 'passager_id' => $userId, 'statut' => $status],
+                    );
+                }
                 $type = 'reservation_annulee';
                 $message =
                     'Un passager a quitté le trajet ' .

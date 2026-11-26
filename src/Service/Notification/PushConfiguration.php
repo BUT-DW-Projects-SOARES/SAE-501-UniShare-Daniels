@@ -98,6 +98,9 @@ final class PushConfiguration
                     'trajet_annule' => 'Covoiturage annulé',
                     'trajet_modifie' => 'Covoiturage modifié',
                     'trajet_message' => 'Message de covoiturage',
+                    'trajet_invitation' => 'Invitation à covoiturer',
+                    'trajet_invitation_acceptee' => 'Invitation acceptée',
+                    'trajet_invitation_refusee' => 'Invitation refusée',
                     default => 'UniShare',
                 },
                 'body' => mb_substr(
@@ -106,7 +109,9 @@ final class PushConfiguration
                     0,
                     500,
                 ),
-                'url' => rtrim($this->publicUrl, '/') . '/notifications',
+                'url' =>
+                    rtrim($this->publicUrl, '/') .
+                    (($notification['type'] ?? '') === 'trajet_invitation' ? '/trajets#invitations' : '/notifications'),
             ],
             JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE,
         );

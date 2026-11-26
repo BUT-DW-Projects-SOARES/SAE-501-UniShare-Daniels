@@ -21,6 +21,16 @@
                 {% endif %}
             </div>
         </div>
+        {% if invitations %}
+            <section class="panel panel-wide trips-section-card" id="invitations" aria-labelledby="invitations-title">
+                <h2 id="invitations-title">Invitations à covoiturer</h2>
+                <div class="ride-db-list">
+                    {% for ride in invitations %}
+                        {% include 'trips/_card.html.twig' with {ride: ride, history: false, invitation: true} %}
+                    {% endfor %}
+                </div>
+            </section>
+        {% endif %}
         <div class="trips-layout">
             <section class="panel trips-section-card" aria-labelledby="active-trips-title">
                 <h2 id="active-trips-title">Réservations en cours</h2>

@@ -265,6 +265,31 @@
                 <label
                     >Places disponibles<input name="capacity" type="number" min="1" max="8" value="2" required
                 ></label>
+                {% if day.invitationCandidates %}
+                    <fieldset class="proposal-invitations" aria-describedby="proposal-invitation-help">
+                        <legend>Inviter des collègues (facultatif)</legend>
+                        <p id="proposal-invitation-help">
+                            Une place est gardée par invitation jusqu’à la réponse ou au départ.
+                        </p>
+                        <div id="proposal-invitees">
+                            {% for candidate in day.invitationCandidates %}
+                                <label
+                                    class="check"
+                                    {% for direction, score in candidate.scores %}
+                                        data-score-{{ direction }}="{{ score }}"
+                                    {% endfor %}
+                                >
+                                    <input type="checkbox" name="invitees[]" value="{{ candidate.id }}">
+                                    <span>
+                                        {{- candidate.name }}
+                                        <span class="muted" data-invite-score></span
+                                    ></span>
+                                </label>
+                            {% endfor %}
+                        </div>
+                        <p id="proposal-no-invitees" hidden>Aucun collègue disponible dans ce sens.</p>
+                    </fieldset>
+                {% endif %}
                 <div class="actions">
                     <button type="button" class="outline" id="cancel">Annuler</button
                     ><button class="primary" type="submit">Publier le covoiturage</button>

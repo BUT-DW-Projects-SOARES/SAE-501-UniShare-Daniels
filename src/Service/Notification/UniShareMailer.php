@@ -99,8 +99,21 @@ final class UniShareMailer
         };
     }
 
-    public function sendRideNotification(string $recipient, string $message): MailDeliveryOutcome
-    {
+    public function sendRideNotification(
+        string $recipient,
+        string $message,
+        bool $invitation = false,
+    ): MailDeliveryOutcome {
+        if ($invitation) {
+            return $this->deliver(
+                $recipient,
+                'Invitation à covoiturer sur UniShare',
+                $message,
+                $this->link('unishare_trips', []) . '#invitations',
+                'Répondre à l’invitation',
+            );
+        }
+
         return $this->deliver($recipient, 'Votre covoiturage UniShare', $message);
     }
 

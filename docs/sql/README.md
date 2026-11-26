@@ -38,7 +38,7 @@ Les demandes de changement d’adresse préparées pour l’envoi conservent une
 
 `parametre` contient les réglages globaux et n’a pas d’association utilisateur. La demande de changement d’e-mail utilise l’identifiant du compte comme identifiant partagé. Les clés étrangères sont représentées par les associations dans le MCD.
 
-Les créneaux sont stockés en UTC et regroupés par date civile Europe/Paris. L’unicité du calendrier par compte, des jetons et d’une réservation par compte et trajet est contrôlée en base. Les changements de réservation verrouillent les lignes pour éviter le dépassement des places disponibles.
+Les créneaux sont stockés en UTC et regroupés par date civile Europe/Paris. L’unicité du calendrier par compte, des jetons et d’une réservation par compte et trajet est contrôlée en base. Les changements de réservation verrouillent les lignes pour éviter le dépassement des places disponibles. Une réservation au statut `invitee` occupe une place avant le départ. Elle devient `active` si elle est acceptée ou `refusee` si elle est refusée. Seules les réservations actives entrent dans les statistiques.
 
 `historique_trajets_masque_jusqua` conserve la date et l’heure locales du dernier nettoyage de l’historique pour un compte. La clé du même nom dans `parametre` fixe le seuil global. Ce nettoyage masque les départs passés dans les listes et conserve les trajets et réservations nécessaires aux statistiques.
 

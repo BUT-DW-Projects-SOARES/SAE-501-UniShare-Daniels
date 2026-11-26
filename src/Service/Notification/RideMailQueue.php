@@ -97,7 +97,7 @@ final class RideMailQueue
             return null;
         }
         $row = $db->fetchAssociative(
-            "SELECT u.email, n.contenu, n.acteur_id, n.cree_le, m.debut_contenu, m.tentatives
+            "SELECT u.email, n.contenu, n.type, n.acteur_id, n.cree_le, m.debut_contenu, m.tentatives
              FROM ride_mail_outbox m JOIN notification n ON n.id = m.notification_id
              JOIN utilisateur u ON u.id = n.utilisateur_id
              WHERE m.notification_id = ? AND m.etat = 'en_cours' AND u.notifications_email = 1
@@ -122,7 +122,11 @@ final class RideMailQueue
                 '.';
         }
         try {
-            $outcome = $this->mailer->sendRideNotification($row['email'], $message);
+            $outcome = $this->mailer->sendRideNotification(
+                $row['email'],
+                $message,
+                $row['type'] === 'trajet_invitation',
+            );
         } catch (\Throwable) {
             $outcome = MailDeliveryOutcome::Uncertain;
         }

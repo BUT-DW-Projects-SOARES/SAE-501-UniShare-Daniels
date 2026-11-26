@@ -74,6 +74,9 @@
     <div class="ride-actions">
         {% if history %}
             <p class="muted">Trajet terminé</p>
+        {% elseif ride.invited %}
+            <p class="ride-day-notice">Votre invitation garde une place jusqu’au départ.</p>
+            {% include 'trips/_invitation_actions.html.twig' with {ride: ride, returnParams: returnParams} only %}
         {% elseif driver or ride.booked %}
             {% set action = driver ? 'annuler' : 'quitter' %}
             <form
