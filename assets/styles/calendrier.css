@@ -512,12 +512,6 @@ dialog .actions > button {
     padding-block-start: 0;
 }
 
-.presence-week-title {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    background: var(--surface);
-}
 .weekday-1,
 .week-tone-1 {
     --day-ink: var(--blue);
@@ -558,11 +552,11 @@ dialog .actions > button {
         --calendar-panel-max-height: calc(100dvh - var(--desktop-nav-height) - var(--signature-strip-height));
     }
     .ride-panel,
-    .presence-week-title {
+    .presence-panel {
+        position: sticky;
         top: calc(var(--desktop-nav-height) + var(--signature-strip-height));
     }
     .ride-panel {
-        position: sticky;
         display: flex;
         flex-direction: column;
         align-self: start;
@@ -651,9 +645,6 @@ dialog .actions > button {
     }
     .ride-day-list:has(> .ride:only-child) {
         grid-auto-columns: 100%;
-    }
-    .presence-week-title {
-        top: var(--mobile-toolbar-height);
     }
 }
 

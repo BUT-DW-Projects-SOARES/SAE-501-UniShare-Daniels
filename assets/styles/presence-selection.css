@@ -3,10 +3,7 @@
     display: grid;
     gap: 10px;
 }
-.presence-sticky {
-    position: sticky;
-    top: 48px;
-    z-index: 1;
+.presence-header {
     display: grid;
     gap: 10px;
     padding-block: 8px;
@@ -201,13 +198,5 @@
     }
     .presence-colleagues {
         max-block-size: none;
-    }
-    .presence-sticky {
-        top: calc(var(--desktop-nav-height) + var(--signature-strip-height) + 48px);
-    }
-}
-@media (max-width: 899px) {
-    .presence-sticky {
-        top: calc(var(--mobile-toolbar-height) + 48px);
     }
 }
