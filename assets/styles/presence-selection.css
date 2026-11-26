@@ -1,12 +1,12 @@
 .presence-cards,
 .presence-rows {
     display: grid;
-    gap: 10px;
+    gap: var(--calendar-card-gap);
 }
 .presence-header {
     display: grid;
     gap: 10px;
-    padding-block: 8px;
+    padding-block-start: 8px;
     background: var(--surface);
 }
 .presence-axis {
@@ -23,7 +23,6 @@
     text-align: end;
 }
 .presence-rows {
-    gap: var(--calendar-card-gap);
     list-style: none;
     margin: 0;
     padding: 0;

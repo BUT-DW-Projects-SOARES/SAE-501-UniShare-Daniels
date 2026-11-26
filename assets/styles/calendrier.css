@@ -310,10 +310,13 @@
     padding: 8px 0;
     color: var(--muted);
 }
+.ride-propose {
+    flex-shrink: 0;
+    margin-block-end: var(--calendar-card-gap);
+}
 [data-propose] {
     width: 100%;
     gap: 6px;
-    margin-block-end: 12px;
 }
 
 .sr-only {
