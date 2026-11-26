@@ -1371,6 +1371,8 @@ final class RideTest extends TestCase
         $driver = $this->teacher();
         $passenger = $this->teacher();
         $other = $this->teacher();
+        $this->teacher();
+        $this->teacher();
         $outbound = $this->rides->propose($driver, $this->date, 'aller', '07:15', 1);
         $inbound = $this->rides->propose($driver, $this->date, 'retour', '17:15', 1);
 
@@ -1382,6 +1384,11 @@ final class RideTest extends TestCase
         self::assertCount(1, $page->filter('#calendar-rides-list > .ride'));
         $card = $page->filter('#covoiturage-' . $outbound);
         self::assertCount(1, $page->filter('.presence-panel > h2#presence-title'));
+        self::assertGreaterThanOrEqual(
+            4,
+            $page->filter('.presence-colleagues[tabindex="0"] .presence-rows > li')->count(),
+        );
+        self::assertCount(0, $page->filter('.presence-colleagues details'));
         self::assertCount(1, $page->filter('#covoiturage-' . $outbound . '.recommended-ride'));
         self::assertCount(2, $card->filter('.car-top'));
         self::assertSame('100 % compatible', $card->filter('.ride-recommendation > span')->last()->text());
@@ -1412,6 +1419,12 @@ final class RideTest extends TestCase
         );
         $page = $browser->followRedirect();
         self::assertCount(1, $page->filter('#covoiturage-' . $outbound . '.ride-group-joined:not(.recommended-ride)'));
+
+        self::assertTrue($this->rides->changeReservation($passenger, $inbound, false));
+        $card = $browser->request('GET', $calendar)->filter('#covoiturage-' . $outbound);
+        self::assertCount(1, $card->filter('.ride-group:not(.ride-group-joined)'));
+        self::assertCount(1, $card->filter('.ride-leg.in-crew'));
+        self::assertCount(1, $card->selectButton('Rejoindre le retour'));
     }
 
     private function securityUser(int $id): User

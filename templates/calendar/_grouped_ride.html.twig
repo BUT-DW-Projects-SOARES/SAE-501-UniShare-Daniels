@@ -12,7 +12,7 @@
 {% set joined = [outbound, inbound]|filter(ride => ride.upcoming and (ride.booked or ride.conducteur_id == app.user.id)) %}
 {% set recommended = not joined and (outbound.recommended or inbound.recommended) %}
 <article
-    class="ride ride-group{{ joined ? ' ride-group-joined' : '' }}{{ recommended ? ' recommended-ride' : '' }}"
+    class="ride ride-group{{ joined|length == 2 ? ' ride-group-joined' : '' }}{{ recommended ? ' recommended-ride' : '' }}"
     id="covoiturage-{{ outbound.id }}"
 >
     {% if recommendedPair %}

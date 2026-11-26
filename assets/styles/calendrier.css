@@ -474,6 +474,11 @@ dialog .actions > button {
     border-block-start: 1px solid var(--line);
     background: transparent;
 }
+.ride-day-list > .ride-group:not(.ride-group-joined) > .ride-leg.in-crew {
+    border-inline-start: 5px solid var(--joined-line);
+    background: var(--joined-bg);
+    padding-inline-start: 5px;
+}
 .ride-group > h3 {
     margin-block-end: 10px;
 }

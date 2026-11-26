@@ -182,23 +182,18 @@
                             </div>
                             {% set colleagues = day.teachers|filter(teacher => teacher.id != app.user.id) %}
                             {% if colleagues %}
-                                <section class="presence-colleagues" aria-label="Collègues à Haguenau">
+                                <section
+                                    class="presence-colleagues"
+                                    aria-label="Collègues à Haguenau"
+                                    {% if colleagues|length > 3 %}
+                                        tabindex="0"
+                                    {% endif %}
+                                >
                                     <ul class="presence-rows">
-                                        {% set visibleCount = day.own ? 3 : 4 %}
-                                        {% for teacher in colleagues|slice(0, visibleCount) %}
+                                        {% for teacher in colleagues %}
                                             {% include 'calendar/_presence.html.twig' with {teacher: teacher, own: false} %}
                                         {% endfor %}
                                     </ul>
-                                    {% if colleagues|length > visibleCount %}
-                                        <details>
-                                            <summary class="disclosure-button">Voir les autres enseignants</summary>
-                                            <ul class="presence-rows">
-                                                {% for teacher in colleagues|slice(visibleCount) %}
-                                                    {% include 'calendar/_presence.html.twig' with {teacher: teacher, own: false} %}
-                                                {% endfor %}
-                                            </ul>
-                                        </details>
-                                    {% endif %}
                                 </section>
                             {% endif %}
                         </div>

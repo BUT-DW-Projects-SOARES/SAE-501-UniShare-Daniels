@@ -30,11 +30,17 @@
     margin: 0;
     padding: 0;
 }
-.presence-colleagues > details {
-    margin-block-start: 10px;
+.presence-colleagues[tabindex] {
+    max-block-size: min(36rem, 65vh);
+    overflow-y: auto;
+    scrollbar-color: var(--viewport-scrollbar-thumb) transparent;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
 }
-.presence-colleagues > details .presence-rows {
-    margin-block-start: 8px;
+@media (pointer: coarse) and (forced-colors: none) {
+    .presence-colleagues[tabindex] {
+        scrollbar-color: color-mix(in srgb, var(--viewport-scrollbar-thumb) 65%, transparent) transparent;
+    }
 }
 .presence-row {
     --presence-tint: color-mix(in srgb, var(--blue) 20%, var(--canvas));
