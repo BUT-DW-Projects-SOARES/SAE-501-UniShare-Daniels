@@ -1132,7 +1132,9 @@ final class RideTest extends TestCase
         self::assertCount(1, $page->filter('.ride-group-join option[value="retour"]'));
         self::assertCount(0, $page->filter('.ride-group-join option[value="aller"]'));
         self::assertCount(1, $page->selectButton('Quitter le trajet'));
-        self::assertCount(1, $page->filter('.ride-propose + .ride-day-list'));
+        self::assertCount(1, $page->filter('.ride-header > #ride-title'));
+        self::assertCount(1, $page->filter('.ride-header .ride-propose > [data-propose]'));
+        self::assertCount(1, $page->filter('.ride-header + #rides > .ride-day-list'));
         self::assertCount(1, $page->filter('.ride.in-crew .car-seat:nth-child(4).unavailable'));
         self::assertCount(1, $page->filter('.ride.in-crew .car-seat:nth-child(5):not(.unavailable)'));
         self::assertCount(2, $page->filter('.ride-day-list + .ride-carousel-controls button'));

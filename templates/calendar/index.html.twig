@@ -91,8 +91,8 @@
         </div>
         <div class="calendar-content">
             <section class="calendar-panel ride-panel" aria-labelledby="ride-title">
-                <h2 id="ride-title">Covoiturages</h2>
-                <div id="rides">
+                <div class="ride-header">
+                    <h2 id="ride-title">Covoiturages</h2>
                     {% if day.proposalDirections %}
                         <div class="ride-propose">
                             <button class="primary" data-propose="{{ day.date }}" type="button">
@@ -101,6 +101,8 @@
                             </button>
                         </div>
                     {% endif %}
+                </div>
+                <div id="rides">
                     {% if day.offerGroups %}
                         <div
                             class="ride-day-list"

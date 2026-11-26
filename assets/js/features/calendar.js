@@ -1,4 +1,5 @@
 export function initCalendar(signal) {
+    measureRideHeader(signal);
     initRideCarousel(signal);
 
     const dialog = document.getElementById('dialog');
@@ -101,6 +102,18 @@ export function initCalendar(signal) {
     });
 
     document.getElementById('cancel')?.addEventListener('click', () => dialog.close(), { signal });
+}
+
+function measureRideHeader(signal) {
+    const panel = document.querySelector('.ride-panel');
+    const header = panel?.querySelector('.ride-header');
+    if (!header || typeof ResizeObserver === 'undefined') return;
+
+    const measure = () => panel.style.setProperty('--ride-header-height', header.getBoundingClientRect().height + 'px');
+    const observer = new ResizeObserver(measure);
+    measure();
+    observer.observe(header);
+    signal?.addEventListener('abort', () => observer.disconnect(), { once: true });
 }
 
 function initRideCarousel(signal) {

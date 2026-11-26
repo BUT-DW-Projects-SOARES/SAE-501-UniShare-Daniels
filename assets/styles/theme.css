@@ -45,8 +45,7 @@ body[data-theme='sombre']
         .admin-config,
         .notification-card,
         .admin-nav,
-        .presence-panel,
-        .ride-panel
+        .presence-panel
     ) {
     background-color: #2c313b;
     color: var(--ink);
@@ -154,8 +153,7 @@ body[data-theme='sombre']
     }
 }
 
-body[data-theme='sombre']
-    :is(.calendar-date, .calendar-panel, .presence-week-title, .presence-sticky, .car-cabin, dialog) {
+body[data-theme='sombre'] :is(.calendar-date, .car-cabin, dialog) {
     background: #2c313b;
     color: var(--ink);
 }

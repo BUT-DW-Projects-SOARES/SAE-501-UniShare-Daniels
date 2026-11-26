@@ -170,7 +170,7 @@
     background: var(--surface);
     padding: var(--frame-space);
 }
-.calendar-panel > h2 {
+.ride-header h2 {
     margin-bottom: 12px;
 }
 .ride {
@@ -311,7 +311,6 @@
     color: var(--muted);
 }
 .ride-propose {
-    flex-shrink: 0;
     margin-block-end: var(--calendar-card-gap);
 }
 [data-propose] {
@@ -555,29 +554,45 @@ dialog .actions > button {
         --calendar-sticky-offset: calc(var(--desktop-nav-height) + var(--signature-strip-height));
     }
     .ride-panel {
-        position: sticky;
-        top: var(--calendar-sticky-offset);
-        display: flex;
-        flex-direction: column;
-        align-self: start;
-        max-block-size: calc(100dvh - var(--calendar-sticky-offset));
+        align-self: stretch;
+        padding: 0;
+        border: 0;
+        background: transparent;
+    }
+    .ride-header,
+    .ride-panel > #rides {
+        padding-inline: var(--frame-space);
+        border-inline: 1px solid var(--line);
+        background: var(--surface);
     }
     .ride-panel > #rides {
-        display: flex;
-        flex-direction: column;
-        min-block-size: 0;
+        position: sticky;
+        top: calc(var(--calendar-sticky-offset) + var(--ride-header-height, 9rem));
+        padding-block-end: var(--frame-space);
+        border-block-end: 1px solid var(--line);
+    }
+    .ride-header {
+        position: sticky;
+        top: var(--calendar-sticky-offset);
+        z-index: 1;
+        display: flow-root;
+        padding-block-start: var(--frame-space);
+        border-block-start: 1px solid var(--line);
     }
     .ride-day-list,
-    .ride-propose:has(+ .ride-day-list) {
+    .ride-panel:has(.ride-day-list) .ride-propose {
         padding-inline-end: var(--calendar-scrollbar-gap);
         margin-inline-end: var(--calendar-scrollbar-edge);
         scrollbar-gutter: stable;
     }
     .ride-day-list {
-        min-block-size: 0;
+        max-block-size: max(
+            12rem,
+            calc(100dvh - var(--calendar-sticky-offset) - var(--ride-header-height, 9rem) - var(--frame-space) - 1px)
+        );
         overflow-y: auto;
     }
-    .ride-propose:has(+ .ride-day-list) {
+    .ride-panel:has(.ride-day-list) .ride-propose {
         overflow: hidden;
     }
     .ride-propose > button:focus-visible {
