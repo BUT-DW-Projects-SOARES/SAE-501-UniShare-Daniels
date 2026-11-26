@@ -100,7 +100,14 @@
                         </button>
                     {% endif %}
                     {% if day.offerGroups %}
-                        <div class="ride-day-list" id="calendar-rides-list" data-ride-day="{{ day.date }}">
+                        <div
+                            class="ride-day-list"
+                            id="calendar-rides-list"
+                            data-ride-day="{{ day.date }}"
+                            tabindex="0"
+                            role="region"
+                            aria-label="Liste des covoiturages"
+                        >
                             {% for group in day.offerGroups %}
                                 {% if group.aller is defined and group.retour is defined %}
                                     {% include 'calendar/_grouped_ride.html.twig' %}

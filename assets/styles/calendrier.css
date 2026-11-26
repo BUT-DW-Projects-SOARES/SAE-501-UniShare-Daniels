@@ -154,6 +154,9 @@
 }
 
 .calendar-content {
+    --calendar-scrollbar-gap: 6px;
+    --calendar-card-gap: 16px;
+    --calendar-card-padding: 14px;
     display: grid;
     gap: 16px;
     align-items: stretch;
@@ -450,21 +453,21 @@ dialog .actions > button {
 }
 .ride-day-list {
     display: grid;
-    gap: 12px;
+    gap: var(--calendar-card-gap);
 }
 .ride-carousel-controls {
     display: none;
 }
 .ride-day-list > .ride {
     margin: 0;
-    padding: 10px;
+    padding: var(--calendar-card-padding);
     border: 2px solid var(--blue-line);
 }
 .ride-day-list > .ride:is(.in-crew, .ride-group-joined) {
     border-color: var(--joined-line);
     border-inline-start-width: 5px;
     background: var(--joined-bg);
-    padding-inline-start: 7px;
+    padding-inline-start: calc(var(--calendar-card-padding) - 3px);
 }
 .ride-day-list > .ride-group > .ride-leg {
     margin: 0;
@@ -559,8 +562,22 @@ dialog .actions > button {
     }
     .ride-panel {
         position: sticky;
-        max-height: var(--calendar-panel-max-height);
+        display: flex;
+        flex-direction: column;
+        align-self: start;
+        max-block-size: var(--calendar-panel-max-height);
+    }
+    .ride-panel > #rides {
+        display: flex;
+        flex-direction: column;
+        min-block-size: 0;
+    }
+    .ride-day-list {
+        min-block-size: 0;
         overflow-y: auto;
+        padding-inline-end: var(--calendar-scrollbar-gap);
+        margin-inline-end: var(--calendar-scrollbar-gap);
+        scrollbar-gutter: stable;
     }
 }
 

@@ -26,6 +26,7 @@
     text-align: end;
 }
 .presence-rows {
+    gap: var(--calendar-card-gap);
     list-style: none;
     margin: 0;
     padding: 0;
@@ -33,8 +34,8 @@
 .presence-colleagues {
     max-block-size: min(36rem, 65vh);
     overflow-y: auto;
-    padding-inline-end: 6px;
-    margin-inline-end: 4px;
+    padding-inline-end: var(--calendar-scrollbar-gap);
+    margin-inline-end: var(--calendar-scrollbar-gap);
     --scrollbar-thumb: var(--viewport-scrollbar-thumb);
     scrollbar-gutter: stable;
 }
@@ -49,14 +50,14 @@
     display: grid;
     gap: 8px;
     min-width: 0;
-    padding: 10px;
+    padding: var(--calendar-card-padding);
     border: 2px solid var(--blue-line);
 }
 .presence-self-row {
     background: var(--pale);
     border-color: var(--blue);
     border-width: 3px;
-    padding: 9px;
+    padding: calc(var(--calendar-card-padding) - 1px);
 }
 .presence-row.recommended-presence {
     border-color: var(--blue);
@@ -69,7 +70,7 @@
     border-color: var(--joined-line);
     border-inline-start-width: 5px;
     background: var(--joined-bg);
-    padding-inline-start: 7px;
+    padding-inline-start: calc(var(--calendar-card-padding) - 3px);
 }
 .presence-card-header,
 .presence-card-status,
