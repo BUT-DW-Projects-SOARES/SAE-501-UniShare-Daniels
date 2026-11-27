@@ -3,6 +3,7 @@
 - `schema.sql` contient le schéma complet MariaDB, sans données personnelles ni secrets. Il est destiné à l’inspection et à l’import dans une base MariaDB vide.
 - [`schema.dbml`](schema.dbml) permet de visualiser le schéma dans [dbdiagram.io](https://dbdiagram.io/).
 - `mcd_unishare.png` et `mcd_unishare.svg` présentent les quatorze entités et leurs cardinalités. La source Graphviz est `mcd_unishare.dot`.
+- `arborescence-unishare.png` reprend le diagramme du tableau Miro.
 - Les fichiers PHP dans `migrations/` sont l’historique à exécuter pour une installation ou une mise à jour avec Doctrine Migrations. Ne pas importer `schema.sql` dans une base déjà migrée.
 
 ### Installation et historique Doctrine

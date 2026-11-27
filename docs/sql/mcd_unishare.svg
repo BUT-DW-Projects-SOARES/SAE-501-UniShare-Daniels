@@ -10,7 +10,7 @@
 <title>MCD</title>
 <polygon fill="white" stroke="none" points="-36,36 -36,-1341.1 2041.55,-1341.1 2041.55,36 -36,36"/>
 <text xml:space="preserve" text-anchor="middle" x="1002.78" y="-1279.5" font-family="Arial" font-size="24.00">UniShare · Modèle conceptuel des données</text>
-<text xml:space="preserve" text-anchor="middle" x="1002.78" y="-1250.7" font-family="Arial" font-size="24.00">14 entités · Cardinalités minimum, maximum · 18 novembre 2026</text>
+<text xml:space="preserve" text-anchor="middle" x="1002.78" y="-1250.7" font-family="Arial" font-size="24.00">14 entités · Cardinalités minimum, maximum · 27 novembre 2026</text>
 <!-- utilisateur -->
 <g id="node1" class="node">
 <title>utilisateur</title>
@@ -238,18 +238,19 @@
 <!-- trajet&#45;&gt;relation5 -->
 <g id="edge10" class="edge">
 <title>trajet&#45;&gt;relation5</title>
-<path fill="none" stroke="#66748b" d="M1073.78,-919.32C1111.9,-924.38 1150.48,-929.5 1150.48,-929.5 1150.48,-929.5 1382.21,-955.09 1488.12,-966.79"/>
-<text xml:space="preserve" text-anchor="middle" x="1090.95" y="-910.03" font-family="Arial" font-size="13.00">0,n</text>
+<path fill="none" stroke="#66748b" d="M1073.97,-918.16C1185.29,-931.15 1392.6,-955.33 1488.6,-966.53"/>
+<text xml:space="preserve" text-anchor="middle" x="1091.06" y="-908.59" font-family="Arial" font-size="13.00">0,n</text>
 </g>
 <!-- options_note -->
 <g id="node30" class="node">
 <title>options_note</title>
-<polygon fill="none" stroke="#929292" points="1726.7,-917.9 1348.93,-917.9 1348.93,-863.1 1732.7,-863.1 1732.7,-911.9 1726.7,-917.9"/>
-<polyline fill="none" stroke="#929292" points="1726.7,-917.9 1726.7,-911.9"/>
-<polyline fill="none" stroke="#929292" points="1732.7,-911.9 1726.7,-911.9"/>
-<text xml:space="preserve" text-anchor="middle" x="1540.82" y="-902.2" font-family="Arial" font-size="13.00">Deux trajets partagent un groupe aller&#45;retour.</text>
-<text xml:space="preserve" text-anchor="middle" x="1540.82" y="-886.6" font-family="Arial" font-size="13.00">Réservations et annulations indépendantes par sens.</text>
-<text xml:space="preserve" text-anchor="middle" x="1540.82" y="-871" font-family="Arial" font-size="13.00">Préférences de compatibilité : conseils, jamais des interdictions.</text>
+<polygon fill="none" stroke="#929292" points="1726.7,-917.7 1348.93,-917.7 1348.93,-847.3 1732.7,-847.3 1732.7,-911.7 1726.7,-917.7"/>
+<polyline fill="none" stroke="#929292" points="1726.7,-917.7 1726.7,-911.7"/>
+<polyline fill="none" stroke="#929292" points="1732.7,-911.7 1726.7,-911.7"/>
+<text xml:space="preserve" text-anchor="middle" x="1540.82" y="-902" font-family="Arial" font-size="13.00">Deux trajets partagent un groupe aller&#45;retour.</text>
+<text xml:space="preserve" text-anchor="middle" x="1540.82" y="-886.4" font-family="Arial" font-size="13.00">Réservations et annulations indépendantes par sens.</text>
+<text xml:space="preserve" text-anchor="middle" x="1540.82" y="-870.8" font-family="Arial" font-size="13.00">Invitation en attente : invitee. Réponse : active ou refusee.</text>
+<text xml:space="preserve" text-anchor="middle" x="1540.82" y="-855.2" font-family="Arial" font-size="13.00">Préférences de compatibilité : conseils, jamais des interdictions.</text>
 </g>
 <!-- trajet&#45;&gt;options_note -->
 <!-- reservation -->
