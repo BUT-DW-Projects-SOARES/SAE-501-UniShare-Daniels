@@ -121,7 +121,7 @@ Table reservation {
     }
 
     checks {
-        `statut = 'active' and annule_le is null or statut = 'annulee' and annule_le is not null` [name: 'chk_reservation_1']
+        `statut in ('active','invitee') and annule_le is null or statut in ('annulee','refusee') and annule_le is not null` [name: 'chk_reservation_1']
     }
 }
 

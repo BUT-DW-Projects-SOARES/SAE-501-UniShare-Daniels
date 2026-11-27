@@ -232,7 +232,7 @@ Les tests fonctionnels utilisent `unishare_test`. La CI vérifie aussi les migra
 | Personas et scénarios | [Canva](https://canva.link/0hoqml0b5as94ez) |
 | Parcours utilisateurs | [Miro](https://miro.com/app/board/uXjVEN6-tdg=/?moveToWidget=3458764690604559843) |
 | Documents du groupe | [Google Drive](https://drive.google.com/drive/folders/1hTMwJzoAeln0fTUiyqizNTXXsIB3szlZ?usp=drive_link) |
-| Cahier des charges | [Google Docs](https://docs.google.com/document/d/1PM5futVe7ditFjYpGlD0SqMIRUi-UYzJ3QdbP_ELajc/edit) |
+| Cahier des charges | [Google Docs](https://docs.google.com/document/d/1E-n2ni2qQt83n9WEMak30A_VacFuXOvEtKsH4tIdqs0/edit) |
 | Adresse de déploiement | [Plesk](https://soares.etu.mmi-unistra.fr/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1/) |
 | Dépôt GitLab (groupe) | [GitLab](https://git.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1) |
 | Diagramme BDD | [DBML](docs/sql/schema.dbml) |

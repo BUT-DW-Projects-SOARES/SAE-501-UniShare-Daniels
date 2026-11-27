@@ -9,11 +9,11 @@
 
 Pour une installation applicative neuve, appliquer directement les migrations sur la base vide. Un import de `schema.sql` crée les tables sans initialiser leur historique Doctrine.
 
-Pour reprendre une base qui a déjà importé **ce snapshot exact**, vérifier d’abord son équivalence avec le schéma de la version `20261124110000` et disposer d’une sauvegarde. Enregistrer uniquement les migrations déjà représentées par ce snapshot, puis appliquer les suivantes.
+Pour reprendre une base qui a déjà importé **ce snapshot exact**, vérifier d’abord son équivalence avec le schéma de la version `20261126100000` et disposer d’une sauvegarde. Enregistrer uniquement les migrations déjà représentées par ce snapshot, puis appliquer les suivantes.
 
 ```sh
 php bin/console doctrine:migrations:sync-metadata-storage
-php bin/console doctrine:migrations:version --add --range-from='DoctrineMigrations\Version20261117000000' --range-to='DoctrineMigrations\Version20261124110000' --no-interaction
+php bin/console doctrine:migrations:version --add --range-from='DoctrineMigrations\Version20261117000000' --range-to='DoctrineMigrations\Version20261126100000' --no-interaction
 php bin/console doctrine:migrations:migrate --no-interaction
 ```
 
