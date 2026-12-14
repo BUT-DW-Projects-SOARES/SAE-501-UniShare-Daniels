@@ -256,7 +256,6 @@ try {
         check('Lien e-mail de confirmation HTTPS', $page['status'] === 200);
         $result = submit('owner', $path, $path, [
             'password' => $ledger['password'],
-            'password_confirmation' => $ledger['password'],
         ]);
         check(
             'Confirmation par le formulaire publié',

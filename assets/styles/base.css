@@ -78,6 +78,39 @@ button,
     text-decoration: none;
     cursor: pointer;
 }
+.password-field {
+    display: grid;
+    min-width: 0;
+}
+.admin-config .password-field {
+    width: min(100%, 34rem);
+}
+.password-field > input,
+.password-field > button {
+    grid-area: 1 / 1;
+}
+.password-field > input[data-password-visibility-target='input'] {
+    width: 100%;
+    min-height: 46px;
+}
+.password-field:has(> button:not([hidden])) > input[data-password-visibility-target='input'] {
+    padding-inline-end: 48px;
+}
+.password-field > button {
+    z-index: 1;
+    align-self: center;
+    justify-self: end;
+    width: 44px;
+    height: 44px;
+    margin-inline-end: 1px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--app-accent, var(--blue));
+}
+.password-field > button:focus-visible {
+    outline-offset: -3px;
+}
 :focus-visible {
     outline: 3px solid var(--blue);
     outline-offset: 3px;

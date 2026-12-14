@@ -168,15 +168,23 @@
                         autocomplete="off"
                     >
                     <label for="mail-password">Mot de passe SMTP</label>
-                    <input
-                        id="mail-password"
-                        name="mail_password"
-                        type="password"
-                        value=""
-                        maxlength="128"
-                        autocomplete="new-password"
-                        aria-describedby="smtp-password-help"
+                    <div
+                        class="password-field"
+                        data-controller="password-visibility"
+                        data-action="turbo:before-cache@document->password-visibility#hide"
                     >
+                        <input
+                            id="mail-password"
+                            name="mail_password"
+                            type="password"
+                            data-password-visibility-target="input"
+                            value=""
+                            maxlength="128"
+                            autocomplete="new-password"
+                            aria-describedby="smtp-password-help"
+                        >
+                        {% include 'security/_password_toggle.html.twig' with {inputId: 'mail-password'} only %}
+                    </div>
                     <p id="smtp-password-help">
                         {{ settings.smtp_configured ? 'Un mot de passe est configuré.' : 'Aucun mot de passe enregistré.' }}
                         Laissez vide pour conserver le secret du même serveur, port et identifiant.

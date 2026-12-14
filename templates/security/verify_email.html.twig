@@ -7,17 +7,19 @@
         <div class="intro">
             <h1>{{ verified ? 'Adresse e-mail confirmée' : 'Confirmez votre adresse e-mail' }}</h1>
             <p>
-                {{ verified ? 'Votre adresse est validée. Retrouvez les prochaines étapes ci-dessous.' : 'Validez votre adresse pour poursuivre votre inscription.' }}
+                {{ verified ? 'Votre adresse est validée. Retrouvez les prochaines étapes ci-dessous.' : 'Choisissez votre mot de passe pour confirmer votre adresse.' }}
             </p>
         </div>
         <div class="panel">
             {% if verified %}
                 <p>Votre inscription attend maintenant l’approbation de l’équipe UniShare.</p>
-                <p class="auth-links"><a href="{{ path('unishare_login') }}">Retour à la connexion</a></p>
+                <p class="auth-links">
+                    <a class="link-button outline" href="{{ path('unishare_login') }}">Retour à la connexion</a>
+                </p>
             {% else %}
                 {% if error %}
                     <p class="auth-error" role="alert">
-                        La confirmation a échoué. Vérifiez les mots de passe saisis ou demandez un nouveau lien.
+                        La confirmation a échoué. Vérifiez le mot de passe saisi ou demandez un nouveau lien.
                     </p>
                 {% endif %}
                 <form
@@ -28,30 +30,32 @@
                     data-turbo-confirm="Confirmer votre adresse e-mail ?"
                 >
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('verify_email_' ~ token) }}">
-                    <label for="verification-password">Mot de passe à utiliser pour vous connecter</label>
-                    <input
-                        id="verification-password"
-                        type="password"
-                        name="password"
-                        autocomplete="new-password"
-                        minlength="{{ passwordMinimum }}"
-                        maxlength="72"
-                        required
+                    <label for="verification-password">Mot de passe</label>
+                    <div
+                        class="password-field"
+                        data-controller="password-visibility"
+                        data-action="turbo:before-cache@document->password-visibility#hide"
                     >
-                    <label for="verification-password-confirmation">Confirmez ce mot de passe</label>
-                    <input
-                        id="verification-password-confirmation"
-                        type="password"
-                        name="password_confirmation"
-                        autocomplete="new-password"
-                        minlength="{{ passwordMinimum }}"
-                        maxlength="72"
-                        required
-                    >
+                        <input
+                            id="verification-password"
+                            type="password"
+                            data-password-visibility-target="input"
+                            name="password"
+                            autocomplete="new-password"
+                            minlength="{{ passwordMinimum }}"
+                            maxlength="72"
+                            aria-describedby="verification-password-info"
+                            required
+                        >
+                        {% include 'security/_password_toggle.html.twig' with {inputId: 'verification-password'} only %}
+                    </div>
+                    <small id="verification-password-info">Au moins {{ passwordMinimum }} caractères.</small>
                     <button class="primary login-button" type="submit">Confirmer mon adresse e-mail</button>
                 </form>
                 <p class="auth-links">
-                    <a href="{{ path('unishare_registration_pending') }}">Demander un nouveau lien</a>
+                    <a class="link-button outline" href="{{ path('unishare_registration_pending') }}"
+                        >Demander un nouveau lien</a
+                    >
                 </p>
             {% endif %}
         </div>
