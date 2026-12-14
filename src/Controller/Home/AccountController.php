@@ -123,7 +123,7 @@ final class AccountController
                             ->getFlashBag()
                             ->add(
                                 'account_error',
-                                'Le fichier ADE a été lu, mais aucun cours à Haguenau n’a été identifié dans la période importée. Vérifiez les dates et les salles de l’export dans ADE.',
+                                'Le fichier ADE a été lu, mais il ne contient aucun cours avec des horaires dans la période importée. Vérifiez les dates de l’export ADE.',
                             );
 
                         return new RedirectResponse(
@@ -131,10 +131,7 @@ final class AccountController
                             Response::HTTP_SEE_OTHER,
                         );
                     }
-                    $message = sprintf(
-                        'Votre calendrier a été synchronisé. %d créneaux à Haguenau ont été importés.',
-                        $count,
-                    );
+                    $message = sprintf('Votre calendrier a été synchronisé. %d créneaux ont été importés.', $count);
                     break;
             }
             $request->getSession()->getFlashBag()->add('account_success', $message);

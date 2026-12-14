@@ -4,7 +4,6 @@ namespace App\Tests\Functional\Account;
 
 use App\Kernel;
 use App\Service\Ade\CalendarImport;
-use App\Service\Admin\AdminSettings;
 use App\Service\Persistence\OrmStore;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -22,7 +21,6 @@ final class CalendarSyncTest extends TestCase
         $db->beginTransaction();
         try {
             $orm->delete('parametre', ['cle' => 'ade_project_id']);
-            $orm->save('parametre', ['cle' => AdminSettings::ADE_ROOM_ALIASES], ['valeur' => 'A2TP99_GEII']);
             $user = $orm->insert('utilisateur', [
                 'email' => bin2hex(random_bytes(8)) . '@example.invalid',
                 'prenom' => 'Camille',
@@ -47,7 +45,7 @@ final class CalendarSyncTest extends TestCase
             $date = (new \DateTimeImmutable('tomorrow'))->format('Ymd');
             $contents = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//UniShare//Test//FR\r\n";
             for ($index = 0; $index < 230; ++$index) {
-                $location = $index === 0 ? 'A2TP99_GEII' : 'IUT Haguenau';
+                $location = $index === 0 ? 'A3TD01' : 'IUT Haguenau';
                 $contents .= "BEGIN:VEVENT\r\nUID:course-$index\r\nDTSTART:{$date}T070000Z\r\nDTEND:{$date}T080000Z\r\nLOCATION:$location\r\nEND:VEVENT\r\n";
             }
             $invalidDates =
