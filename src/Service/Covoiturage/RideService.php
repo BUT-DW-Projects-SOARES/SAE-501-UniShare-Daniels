@@ -1019,7 +1019,7 @@ final class RideService
     private function requirePresence(int $userId, string $date): void
     {
         if (!$this->hasPresence($userId, $date)) {
-            throw new \DomainException('Un créneau ADE à Haguenau est nécessaire pour cette journée.');
+            throw new \DomainException('Un créneau ADE est nécessaire pour cette journée.');
         }
     }
 

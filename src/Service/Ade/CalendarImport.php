@@ -6,7 +6,6 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\ConnectionLost;
-use App\Service\Admin\AdminSettings;
 use App\Service\Persistence\OrmStore;
 use Sabre\VObject\Component\VCalendar;
 use Sabre\VObject\Component\VEvent;
@@ -22,30 +21,9 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
-/** Convertit les cours de Haguenau en jours locaux tout en protégeant le lien ADE privé. */
+/** Convertit les cours ADE en jours locaux tout en protégeant le lien ADE privé. */
 final class CalendarImport
 {
-    private const HAGUENAU_ROOM_ALIASES = [
-        'A2TP02_INFO',
-        'B1TD11_6tableaux',
-        'A1TP06_INFO',
-        'A1TP03_INFO',
-        'B1TD09',
-        'B1TP03_PROJ',
-        'B1TD10',
-        'B1TD08',
-        'Amphi3',
-        'A3TP02_INFO',
-        'A3TP01_INFO',
-        'Amphi1',
-        'B1TD04',
-        'A2TP01_INFO',
-        'B1TD01_Audio',
-        'B1TD05',
-        'Amphi Elsa Laugel-Erny (Amphi2)',
-        'B1TP05_INFO',
-    ];
-
     public function __construct(
         private readonly OrmStore $orm,
         #[Autowire(env: 'ADE_LINK_KEY')] private readonly string $key,
@@ -278,28 +256,17 @@ final class CalendarImport
                     throw new \RuntimeException();
                 }
             }
-            $configured = $this->orm->one('parametre', ['cle' => AdminSettings::ADE_ROOM_ALIASES])['valeur'] ?? '';
-            return self::parse(
-                $contents,
-                $now->modify('-1 month'),
-                $now->modify('+6 months'),
-                explode("\n", $configured),
-            );
+            return self::parse($contents, $now->modify('-1 month'), $now->modify('+6 months'));
         } finally {
             $response->cancel();
         }
     }
 
     /**
-     * @param list<string> $additionalRoomAliases
      * @return list<array{uid_ical: string, identifiant_occurrence: string, date_locale: string, debut_utc: string, fin_utc: string}>
      */
-    public static function parse(
-        string $contents,
-        DateTimeImmutable $start,
-        DateTimeImmutable $end,
-        array $additionalRoomAliases = [],
-    ): array {
+    public static function parse(string $contents, DateTimeImmutable $start, DateTimeImmutable $end): array
+    {
         $timezone = new DateTimeZone('Europe/Paris');
         $utc = new DateTimeZone('UTC');
         $start = $start->setTimezone($timezone);
@@ -324,10 +291,6 @@ final class CalendarImport
             throw new \UnexpectedValueException();
         }
 
-        $roomAliases = array_filter(
-            array_map(self::normalizeRoom(...), [...self::HAGUENAU_ROOM_ALIASES, ...$additionalRoomAliases]),
-            static fn(string $alias): bool => $alias !== '',
-        );
         $masterUids = [];
         foreach ($calendar->select('VEVENT') as $event) {
             $uid = (string) $event->UID;
@@ -355,7 +318,7 @@ final class CalendarImport
                     $cancelledStart->name = 'DTSTART';
                     $event->add($cancelledStart);
                 }
-            } elseif (self::isHaguenauLocation((string) $event->LOCATION, $roomAliases)) {
+            } else {
                 self::validateCourseTimes($event, $timezone);
             }
             if (isset($event->DTSTART, $event->DURATION) && !isset($event->DTEND)) {
@@ -376,15 +339,14 @@ final class CalendarImport
             }
         }
 
-        self::normalizeExplicitDates($calendar, $timezone, $utc, $roomAliases);
+        self::normalizeExplicitDates($calendar, $timezone, $utc);
         $rows = [];
         foreach ($calendar->expand($expansionStart, $end, $timezone)->select('VEVENT') as $event) {
             if (
                 !isset($event->UID, $event->DTSTART) ||
                 (!isset($event->DTEND) && !isset($event->DURATION)) ||
                 self::isCancelled($event) ||
-                !$event->DTSTART->hasTime() ||
-                !self::isHaguenauLocation((string) $event->LOCATION, $roomAliases)
+                !$event->DTSTART->hasTime()
             ) {
                 continue;
             }
@@ -528,12 +490,8 @@ final class CalendarImport
         }
     }
 
-    private static function normalizeExplicitDates(
-        VCalendar $calendar,
-        DateTimeZone $timezone,
-        DateTimeZone $utc,
-        array $roomAliases,
-    ): void {
+    private static function normalizeExplicitDates(VCalendar $calendar, DateTimeZone $timezone, DateTimeZone $utc): void
+    {
         $masters = $overrides = [];
         foreach ($calendar->select('VEVENT') as $event) {
             $uid = (string) $event->UID;
@@ -546,8 +504,7 @@ final class CalendarImport
         }
         foreach ($masters as $event) {
             $masterStart = $event->DTSTART->getDateTime($timezone);
-            $checkPeriods =
-                !self::isCancelled($event) && self::isHaguenauLocation((string) $event->LOCATION, $roomAliases);
+            $checkPeriods = !self::isCancelled($event);
             $seconds = isset($event->DTEND)
                 ? $event->DTEND->getDateTime($timezone)->getTimestamp() - $masterStart->getTimestamp()
                 : 0;
@@ -596,7 +553,6 @@ final class CalendarImport
                         'RECURRENCE-ID' => $start,
                         'DTSTART' => $start,
                         'DTEND' => $until->setTimezone($utc)->format('Ymd\THis\Z'),
-                        'LOCATION' => (string) $event->LOCATION,
                         'STATUS' => (string) $event->STATUS,
                     ],
                     false,
@@ -683,32 +639,6 @@ final class CalendarImport
     {
         $id = $this->orm->one('parametre', ['cle' => ScheduledCalendarSync::PROJECT_ID_SETTING])['valeur'] ?? null;
         return is_string($id) && preg_match('/^[1-9][0-9]{0,19}$/D', $id) === 1 ? $id : null;
-    }
-
-    private static function isHaguenauLocation(string $location, array $roomAliases): bool
-    {
-        if (preg_match('/\bhaguenau\b|\biut\s+hag\b/iu', $location)) {
-            return true;
-        }
-
-        $rooms = preg_split('/[,;]/u', $location);
-        foreach ($rooms as $room) {
-            if (preg_match('/^\s*(?:(?:campus|site)\s+(?:de\s+)?)?strasbourg\s*$/iu', $room)) {
-                return false;
-            }
-        }
-        foreach ($rooms as $room) {
-            if (in_array(self::normalizeRoom($room), $roomAliases, true)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static function normalizeRoom(string $room): string
-    {
-        return mb_strtolower(preg_replace('/\s+/u', '', $room));
     }
 
     private function encrypt(string $url): string

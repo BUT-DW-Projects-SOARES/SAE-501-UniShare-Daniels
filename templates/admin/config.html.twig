@@ -220,32 +220,6 @@
                 {% endif %}
                 <p>Chaque enseignant renseigne son numéro ADE dans Mon compte.</p>
             </section>
-            <section class="admin-card admin-config">
-                <h3>Salles ADE à Haguenau</h3>
-                <form
-                    action="{{ path('unishare_admin_ade_rooms_save') }}"
-                    method="post"
-                    class="admin-config"
-                    data-turbo-confirm="Enregistrer les codes des salles ADE ?"
-                >
-                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_ade_rooms') }}">
-                    <label for="ade-room-aliases">Codes ADE de salles non reconnues (facultatif)</label>
-                    <textarea
-                        id="ade-room-aliases"
-                        name="ade_room_aliases"
-                        rows="4"
-                        maxlength="255"
-                        aria-describedby="ade-room-aliases-help"
-                    >{{ adeRoomAliases }}</textarea>
-                    <p id="ade-room-aliases-help">
-                        Laissez ce champ vide si vos présences à Haguenau sont bien importées. Si un cours à l’IUT
-                        manque parce que sa salle n’est pas reconnue, ajoutez le code exact affiché dans ADE, un par
-                        ligne. Choisissez des codes propres à Haguenau. Ils seront utilisés à la prochaine
-                        synchronisation.
-                    </p>
-                    <button class="primary" type="submit">Enregistrer les codes de salles</button>
-                </form>
-            </section>
             {% if examplesAvailable %}
                 <section class="admin-card admin-config" id="exemples">
                     <h3>Exemples</h3>

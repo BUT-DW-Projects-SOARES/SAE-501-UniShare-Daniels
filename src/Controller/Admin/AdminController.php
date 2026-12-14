@@ -316,7 +316,6 @@ final class AdminController
     ): Response {
         return $this->render($request, 'config', [
             'adeProjectApiConfigured' => $ade->isConfigured(),
-            'adeRoomAliases' => $settings->text(AdminSettings::ADE_ROOM_ALIASES),
             'mailFrom' => $mail->sender(),
             'mailTransport' => $mail->transport(),
             'settings' => $settings->values(),
@@ -433,23 +432,6 @@ final class AdminController
             $this->flash($request, 'success', 'Le courriel de test a été remis au transport.');
         } else {
             $this->flash($request, 'error', 'Le courriel de test a échoué. Vérifiez la configuration SMTP.');
-        }
-
-        return $this->redirect('unishare_admin_config');
-    }
-
-    #[Route('/configuration/salles-ade', name: 'unishare_admin_ade_rooms_save', methods: ['POST'])]
-    public function saveAdeRooms(Request $request, AdminSettings $settings): Response
-    {
-        $this->checkToken($request, 'admin_ade_rooms');
-        if (!$request->request->has('ade_room_aliases')) {
-            throw new BadRequestHttpException('La liste des codes de salles ADE est manquante.');
-        }
-        try {
-            $settings->changeAdeRoomAliases($request->request->getString('ade_room_aliases'));
-            $this->flash($request, 'success', 'Codes de salles ADE enregistrés.');
-        } catch (AdminOperationException $exception) {
-            $this->flash($request, 'error', $exception->getMessage());
         }
 
         return $this->redirect('unishare_admin_config');
