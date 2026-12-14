@@ -244,7 +244,6 @@ final class AccountTest extends WebTestCase
             'last_name' => 'Test',
             'ade_identifier' => 'HAG-123',
             'email' => $pendingEmail,
-            'password' => 'nouveau-secret-12345',
         ]);
         $this->withCompetingTransaction(
             static function (Connection $locker) use ($pendingEmail): void {
@@ -338,14 +337,15 @@ final class AccountTest extends WebTestCase
             'reset' => ['/reset-mot-de-passe/' . $token, 'Changer mon mot de passe'],
         };
         $page = $client->request('GET', $path);
-        $form = $page->selectButton($button)->form(
-            $emailRequest
-                ? ['email' => $user->getUserIdentifier()]
-                : [
-                    'password' => 'nouveau-secret-12345',
-                    'password_confirmation' => 'nouveau-secret-12345',
-                ],
-        );
+        $fields = match ($action) {
+            'resend', 'forgotten' => ['email' => $user->getUserIdentifier()],
+            'verify' => ['password' => 'nouveau-secret-12345'],
+            'reset' => [
+                'password' => 'nouveau-secret-12345',
+                'password_confirmation' => 'nouveau-secret-12345',
+            ],
+        };
+        $form = $page->selectButton($button)->form($fields);
 
         $this->withLockedAccount($id, function () use (
             $action,

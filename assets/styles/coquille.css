@@ -176,6 +176,9 @@
 .auth-links {
     text-align: center;
 }
+.auth-page p.auth-links {
+    margin-block: 8px 0;
+}
 .auth-error {
     color: var(--orange);
 }
@@ -196,11 +199,21 @@
     padding: 8px 12px;
     border: 1px solid var(--line);
 }
-.login-button {
+.auth-form .password-field {
+    margin-bottom: 0.5rem;
+}
+.auth-form .password-field > input[data-password-visibility-target='input'] {
+    margin-bottom: 0;
+}
+.login-button,
+.auth-page .link-button.outline {
     width: 100%;
+    min-height: 48px;
+    padding: 10px 16px;
+}
+.login-button {
     gap: 0.35rem;
     border: 0;
-    padding: 10px 16px;
     font-weight: 700;
     transition: background 0.2s ease;
 }

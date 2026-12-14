@@ -63,21 +63,12 @@
                     >
                 </div>
                 <input id="registration-ade" name="ade_identifier" value="{{ adeIdentifier }}" maxlength="100" required>
-                <label for="registration-password">Mot de passe</label>
-                <input
-                    id="registration-password"
-                    type="password"
-                    name="password"
-                    autocomplete="new-password"
-                    minlength="{{ passwordMinimum }}"
-                    maxlength="72"
-                    aria-describedby="registration-password-info"
-                    required
-                >
-                <small id="registration-password-info">Au moins {{ passwordMinimum }} caractères.</small>
+                <p>Vous choisirez votre mot de passe depuis le lien reçu par e-mail.</p>
                 <button class="primary login-button" type="submit">Créer mon compte</button>
             </form>
-            <p class="auth-links"><a href="{{ path('unishare_login') }}">J’ai déjà un compte</a></p>
+            <p class="auth-links">
+                <a class="link-button outline" href="{{ path('unishare_login') }}">J’ai déjà un compte</a>
+            </p>
         </div>
     </section>
 {% endblock %}

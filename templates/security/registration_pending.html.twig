@@ -29,7 +29,9 @@
                 <input id="resend-email" type="email" name="email" autocomplete="email" maxlength="180" required>
                 <button class="primary" type="submit">Renvoyer le lien de confirmation</button>
             </form>
-            <p class="auth-links"><a href="{{ path('unishare_login') }}">Retour à la connexion</a></p>
+            <p class="auth-links">
+                <a class="link-button outline" href="{{ path('unishare_login') }}">Retour à la connexion</a>
+            </p>
         </div>
     </section>
 {% endblock %}

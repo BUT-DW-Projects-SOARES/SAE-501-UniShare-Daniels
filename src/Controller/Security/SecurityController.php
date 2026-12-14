@@ -57,7 +57,6 @@ final class SecurityController
             $lastName = trim($request->request->getString('last_name'));
             $adeIdentifier = trim($request->request->getString('ade_identifier'));
             $email = $this->email($request);
-            $password = $request->request->getString('password');
 
             if (!$this->isValidName($firstName) || !$this->isValidName($lastName)) {
                 $error = 'Saisissez un prénom et un nom de 100 caractères maximum.';
@@ -65,14 +64,10 @@ final class SecurityController
                 $error = 'Saisissez votre identifiant ADE (100 caractères maximum).';
             } elseif (!$this->isValidEmail($email)) {
                 $error = 'Saisissez une adresse e-mail valide.';
-            } elseif (!$this->isValidPassword($password)) {
-                $error = sprintf(
-                    'Choisissez un mot de passe d’au moins %d caractères et de 72 octets au maximum.',
-                    $this->settings->integer('password_min_length', 12),
-                );
             } else {
                 try {
-                    $registration->register($email, $firstName, $lastName, $adeIdentifier, $password);
+                    // Le mot de passe est choisi après réception du lien.
+                    $registration->register($email, $firstName, $lastName, $adeIdentifier, bin2hex(random_bytes(32)));
                 } catch (RetryableException) {
                     // La réponse publique reste identique quelle que soit l'adresse.
                 }
@@ -128,12 +123,8 @@ final class SecurityController
         if ($request->isMethod('POST')) {
             $this->checkCsrf($request, 'verify_email_' . $token);
             $password = $request->request->getString('password');
-            $confirmation = $request->request->getString('password_confirmation');
             try {
-                $verified =
-                    $password === $confirmation &&
-                    $this->isValidPassword($password) &&
-                    $registration->verify($token, $password);
+                $verified = $this->isValidPassword($password) && $registration->verify($token, $password);
                 $error = !$verified;
             } catch (RetryableException) {
                 $request->getSession()->getFlashBag()->add('error', 'Réessayez dans un instant.');
