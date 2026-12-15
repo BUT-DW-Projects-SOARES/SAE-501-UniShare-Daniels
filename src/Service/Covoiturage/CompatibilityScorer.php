@@ -6,7 +6,7 @@ namespace App\Service\Covoiturage;
 
 final class CompatibilityScorer
 {
-    public const DEFAULT_TOLERANCE = 120;
+    public const DEFAULT_TOLERANCE = 240;
     public const MIN_TOLERANCE = 15;
     public const MAX_TOLERANCE = 240;
 

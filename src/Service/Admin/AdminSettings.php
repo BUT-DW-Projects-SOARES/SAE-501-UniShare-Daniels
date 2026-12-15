@@ -72,6 +72,10 @@ final class AdminSettings
                 ? $smtp[$key] ?? $fallback
                 : $this->text($key, $fallback);
         }
+        $values['smtp_security'] =
+            ($smtp['mail_host'] ?? '') === ''
+                ? $this->smtpSecurity($default, $default['options'])
+                : $this->smtpSecurity($relay, $this->relayOptions($relay, $default));
         $values['mail_password'] = '';
         $values['smtp_configured'] =
             ($smtp['mail_host'] ?? '') === ''
@@ -153,10 +157,7 @@ final class AdminSettings
 
         $default = $this->defaultRelay();
         $relay = $this->smtpRelay($smtp, $default);
-        $options = $default['options'];
-        if (strcasecmp($relay['host'], $default['host']) !== 0 || $relay['port'] !== $default['port']) {
-            unset($options['peer_fingerprint'], $options['verify_peer']);
-        }
+        $options = $this->relayOptions($relay, $default);
         $credentials = '';
         if ($relay['user'] !== '') {
             if (!$this->hasSmtpPassword($smtp, $relay, $default)) {
@@ -166,15 +167,46 @@ final class AdminSettings
                 ? $this->decrypt($smtp['mail_password_encrypted'])
                 : $default['password'];
             $credentials = rawurlencode($relay['user']) . ':' . rawurlencode($password) . '@';
-            if ($relay['scheme'] === 'smtp') {
-                $options['auto_tls'] = 'true';
-                $options['require_tls'] = 'true';
-            }
         }
 
         $query = $options === [] ? '' : '?' . http_build_query($options, '', '&', PHP_QUERY_RFC3986);
 
         return $relay['scheme'] . '://' . $credentials . $relay['host'] . ':' . $relay['port'] . $query;
+    }
+
+    private function relayOptions(array $relay, array $default): array
+    {
+        $options = $default['options'];
+        if (strcasecmp($relay['host'], $default['host']) !== 0 || $relay['port'] !== $default['port']) {
+            unset($options['peer_fingerprint'], $options['verify_peer']);
+        }
+        if ($relay['user'] !== '' && $relay['scheme'] === 'smtp') {
+            $options['auto_tls'] = 'true';
+            $options['require_tls'] = 'true';
+        }
+
+        return $options;
+    }
+
+    private function smtpSecurity(array $relay, array $options): string
+    {
+        if (!in_array($relay['scheme'], ['smtp', 'smtps'], true)) {
+            return '';
+        }
+        $auto = ($options['auto_tls'] ?? '') === '' || filter_var($options['auto_tls'], FILTER_VALIDATE_BOOLEAN);
+        $required = filter_var($options['require_tls'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $mode = match (true) {
+            $relay['scheme'] === 'smtps' || ($auto && $relay['port'] === 465) => 'TLS implicite (SMTPS)',
+            !$auto && $required => 'TLS obligatoire mais STARTTLS désactivé. Envoi impossible.',
+            !$auto => 'Aucun chiffrement',
+            $required => 'STARTTLS obligatoire',
+            default => 'STARTTLS facultatif. Envoi en clair possible.',
+        };
+        if (($options['verify_peer'] ?? '') !== '' && !filter_var($options['verify_peer'], FILTER_VALIDATE_BOOLEAN)) {
+            $mode .= ' Vérification du certificat désactivée.';
+        }
+
+        return $mode;
     }
 
     private function smtpSettings(bool $lock = false): array

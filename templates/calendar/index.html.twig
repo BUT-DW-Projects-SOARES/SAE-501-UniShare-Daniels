@@ -97,7 +97,7 @@
                         <div class="ride-propose">
                             <button class="primary" data-propose="{{ day.date }}" type="button">
                                 <span class="interface-icon" aria-hidden="true"><span class="us us-plus"></span></span>
-                                Ajouter une voiture (être conducteur)
+                                Ajouter une voiture
                             </button>
                         </div>
                     {% endif %}
@@ -162,9 +162,6 @@
                         {% endif %}
                     {% else %}
                         <p class="empty">Aucun covoiturage proposé pour cette date.</p>
-                    {% endif %}
-                    {% if not day.proposalDirections and day.date >= today and not day.own %}
-                        <p class="ride-day-notice">Un cours dans votre planning ADE permet de proposer une voiture.</p>
                     {% endif %}
                 </div>
             </section>
@@ -242,7 +239,7 @@
                     {% endif %}
                 {% else %}
                     <p class="empty">
-                        Aucune présence planifiée pour cette date. Renseignez votre numéro ADE dans
+                        Aucune présence planifiée pour cette date. Renseignez votre ID utilisateur ADE dans
                         <a href="{{ path('unishare_account') }}">Mon compte</a>.
                     </p>
                 {% endif %}
@@ -259,11 +256,11 @@
                 id="form"
                 action="{{ path('unishare_trip_propose') }}"
                 method="post"
-                data-turbo-confirm="Publier votre proposition de trajet ?"
+                data-turbo-confirm="Publier ce covoiturage ?"
             >
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_propose') }}">
                 <input type="hidden" name="date" value="{{ date }}">
-                <h2 id="dialog-title">Proposer une voiture</h2>
+                <h2 id="dialog-title">Créer un covoiturage</h2>
                 <p id="propose-date">{{ date|date('d/m/Y') }}</p>
                 <label
                     >Sens<select name="direction">
@@ -333,9 +330,43 @@
                         <p id="proposal-no-invitees" hidden>Aucun collègue disponible dans ce sens.</p>
                     </fieldset>
                 {% endif %}
+                <fieldset class="proposal-role" aria-label="Votre rôle">
+                    <label><input type="radio" name="role" value="driver" required> J’ai une voiture</label>
+                    <label><input type="radio" name="role" value="passenger" required> Je n’ai pas de voiture</label>
+                </fieldset>
+                <fieldset
+                    class="proposal-invitations"
+                    id="proposal-driver"
+                    hidden
+                    disabled
+                    aria-describedby="driver-help"
+                >
+                    <legend>Choisir le conducteur</legend>
+                    <p id="driver-help">
+                        Votre place est comprise dans le total. Le conducteur choisi sera prévenu dès la publication
+                        selon ses préférences.
+                    </p>
+                    <div id="proposal-drivers">
+                        {% for candidate in day.drivers %}
+                            <label
+                                class="check"
+                                {% for direction, score in candidate.scores %}
+                                    data-score-{{ direction }}="{{ score }}"
+                                {% endfor %}
+                            >
+                                <input type="radio" name="driver_id" value="{{ candidate.id }}" required>
+                                <span>
+                                    {{ person(candidate.id, candidate.name, candidate.has_avatar) }}
+                                    <span class="muted" data-invite-score></span>
+                                </span>
+                            </label>
+                        {% endfor %}
+                    </div>
+                    <p id="proposal-no-drivers" hidden>Aucun membre disponible dans ce sens.</p>
+                </fieldset>
                 <div class="actions">
                     <button type="button" class="outline" id="cancel">Annuler</button
-                    ><button class="primary" type="submit">Publier le covoiturage</button>
+                    ><button class="primary" type="submit">Enregistrer le covoiturage</button>
                 </div>
             </form>
         </dialog>

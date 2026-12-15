@@ -124,6 +124,9 @@
             <section class="admin-card admin-config">
                 <h3>Courriels</h3>
                 <p>Transport {{ mailTransport == 'null' ? 'désactivé' : mailTransport|upper }}</p>
+                {% if settings.smtp_security %}
+                    <p><strong>Chiffrement SMTP configuré</strong> · {{ settings.smtp_security }}</p>
+                {% endif %}
                 <form
                     action="{{ path('unishare_admin_settings_save', {section: 'mail'}) }}"
                     method="post"
@@ -226,7 +229,7 @@
                     <p>Le changement d’année automatique est en attente de configuration sur le serveur.</p>
                     <p>Les liens iCal déjà enregistrés continuent à être synchronisés.</p>
                 {% endif %}
-                <p>Chaque enseignant renseigne son numéro ADE dans Mon compte.</p>
+                <p>Chaque enseignant renseigne son ID utilisateur ADE dans Mon compte.</p>
             </section>
             {% if examplesAvailable %}
                 <section class="admin-card admin-config" id="exemples">

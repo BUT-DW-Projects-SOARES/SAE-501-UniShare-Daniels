@@ -352,7 +352,7 @@ final class RideTest extends TestCase
         self::assertSame(0, (int) $this->rides->offers($this->date, $second)[0]['available']);
     }
 
-    public function testDriverCannotJoinOwnCarAndCreatingANewRideRequiresPresence(): void
+    public function testDriverCannotJoinOwnCarAndCreatingANewRideWithoutAdeIsAllowed(): void
     {
         $driver = $this->teacher();
         $absent = $this->teacher(false);
@@ -367,12 +367,7 @@ final class RideTest extends TestCase
             0,
             (int) $this->database->fetchOne('SELECT COUNT(*) FROM reservation WHERE trajet_id = ?', [$trip]),
         );
-        try {
-            $this->rides->propose($absent, $this->date, 'retour', '17:15', 2);
-            self::fail('La proposition exige une présence.');
-        } catch (\DomainException $exception) {
-            self::assertStringContainsString('créneau ADE', $exception->getMessage());
-        }
+        self::assertGreaterThan(0, $this->rides->propose($absent, $this->date, 'retour', '17:15', 2));
     }
 
     public function testSuspendedDriverCannotReceiveANewReservation(): void
@@ -601,7 +596,7 @@ final class RideTest extends TestCase
         $return = $this->rides->propose($other, $this->date, 'retour', '17:00', 2);
         $offers = $this->rides->offers($this->date, $viewer);
         self::assertSame([$mostCompatible, $return, $lessCompatible], array_map('intval', array_column($offers, 'id')));
-        self::assertSame([100, 100, 65], array_column($offers, 'score'));
+        self::assertSame([100, 100, 85], array_column($offers, 'score'));
         self::assertSame([true, true, false], array_column($offers, 'recommended'));
         $this->rides->changeReservation($viewer, $mostCompatible, true);
         $offers = $this->rides->offers($this->date, $viewer);
@@ -664,7 +659,8 @@ final class RideTest extends TestCase
         $page = $browser->request('GET', '/calendrier?date=' . $this->date);
         self::assertSame(200, $browser->getResponse()->getStatusCode());
         $browser->submit(
-            $page->selectButton('Publier le covoiturage')->form([
+            $page->selectButton('Enregistrer le covoiturage')->form([
+                'role' => 'driver',
                 'direction' => 'aller',
                 'departure' => '07:15',
                 'capacity' => '2',
@@ -766,20 +762,98 @@ final class RideTest extends TestCase
         );
     }
 
-    public function testRoundTripRequiresAdePresenceAndAcceptsEightPlaces(): void
+    public function testPassengerPublishesForAnotherMemberWithoutAdeAndNotifiesDriver(): void
     {
-        $absent = $this->teacher(false);
-        try {
-            $this->rides->proposeRoundTrip($absent, $this->date, '07:15', '17:15', 8);
-            self::fail('Une présence ADE est nécessaire pour la paire.');
-        } catch (\DomainException $error) {
-            self::assertStringContainsString('créneau ADE', $error->getMessage());
-        }
-        self::assertSame(
-            0,
-            (int) $this->database->fetchOne('SELECT COUNT(*) FROM trajet WHERE conducteur_id = ?', [$absent]),
+        $passenger = $this->teacher(false);
+        $driver = $this->teacher(false);
+        $this->database->update(
+            'utilisateur',
+            ['notifications_email' => 1, 'notifications_push' => 1, 'notifications_site' => 1],
+            ['id' => $driver],
         );
-        $driver = $this->teacher();
+        $endpoint = 'https://push.example.invalid/' . $driver;
+        $this->database->insert('push_subscription', [
+            'utilisateur_id' => $driver,
+            'endpoint' => $endpoint,
+            'endpoint_hash' => hash('sha256', $endpoint),
+            'p256dh' => str_repeat('a', 87),
+            'auth' => str_repeat('b', 22),
+            'cree_le' => gmdate('Y-m-d H:i:s'),
+        ]);
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($passenger));
+        $page = $browser->request('GET', '/calendrier?date=' . $this->date);
+        self::assertCount(0, $page->filter('input[name="driver_id"][value="' . $passenger . '"]'));
+        $button = $page->selectButton('Enregistrer le covoiturage');
+        $form = $button->form(['role' => 'passenger', 'capacity' => 1, 'direction' => 'aller_retour']);
+        $browser->request('POST', $form->getUri(), array_merge($form->getPhpValues(), ['driver_id' => $driver]));
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        self::assertCount(2, $this->rides->myRides($passenger));
+        self::assertSame([0, 0], array_map('intval', array_column($this->rides->myRides($driver), 'available')));
+        $messages = $this->database->fetchFirstColumn(
+            "SELECT n.contenu FROM notification n JOIN ride_mail_outbox m ON m.notification_id = n.id
+             JOIN push_outbox p ON p.notification_id = n.id
+             WHERE n.masquee_le IS NULL AND n.utilisateur_id = ? AND n.acteur_id = ? AND n.type = 'trajet_conducteur' ORDER BY n.id",
+            [$driver, $passenger],
+        );
+        self::assertCount(2, $messages);
+        self::assertStringContainsString('Camille Test', $messages[0]);
+        self::assertStringContainsString('aller du ', $messages[0]);
+        self::assertStringContainsString('retour du ', $messages[1]);
+    }
+
+    public function testProposalRequiresAnExplicitRoleAndAnActiveRegisteredDriver(): void
+    {
+        $passenger = $this->teacher(false);
+        $driver = $this->teacher(false);
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($passenger));
+        $page = $browser->request('GET', '/calendrier?date=' . $this->date);
+        self::assertCount(2, $page->filter('.proposal-role input[required]'));
+        self::assertCount(0, $page->filter('.proposal-role input[checked], input[value="external"]'));
+        self::assertStringContainsString('Je n’ai pas de voiture', $page->filter('.proposal-role')->text());
+        self::assertCount(1, $page->filter('#proposal-drivers input[value="' . $driver . '"] + span .person'));
+        $form = $page->selectButton('Enregistrer le covoiturage')->form(['direction' => 'aller']);
+        $data = $form->getPhpValues();
+        unset($data['role'], $data['driver_id']);
+        $this->database->update('utilisateur', ['suspendu_le' => gmdate('Y-m-d H:i:s')], ['id' => $driver]);
+        foreach (
+            [
+                [],
+                ['role' => 'passenger'],
+                ['role' => 'passenger', 'driver_id' => 'external'],
+                ['role' => 'passenger', 'driver_id' => $driver],
+            ]
+            as $fields
+        ) {
+            $browser->request('POST', $form->getUri(), $fields + $data);
+            self::assertSame(303, $browser->getResponse()->getStatusCode());
+            self::assertSame([], $this->rides->myRides($passenger));
+        }
+    }
+
+    public function testPassengerCannotAssignSelfOrBusyDriverOrBookTwice(): void
+    {
+        $driver = $this->teacher(false);
+        $passenger = $this->teacher(false);
+        $this->rides->proposeAsPassenger($passenger, $driver, $this->date, 'aller', '07:15', '', 1);
+        $other = $this->teacher(false);
+        foreach ([[$other, $other], [$other, $driver], [$passenger, $other]] as [$creator, $owner]) {
+            try {
+                $this->rides->proposeAsPassenger($creator, $owner, $this->date, 'aller_retour', '07:15', '17:15', 2);
+                self::fail('Cette proposition devait être refusée.');
+            } catch (\DomainException) {
+                self::assertSame([], $this->rides->myRides($other));
+            }
+        }
+        self::assertCount(1, $this->rides->myRides($driver));
+    }
+
+    public function testRoundTripWithoutAdeAcceptsEightPlaces(): void
+    {
+        $driver = $this->teacher(false);
         $this->rides->proposeRoundTrip($driver, $this->date, '07:15', '17:15', 8);
         self::assertSame([8, 8], array_map('intval', array_column($this->rides->myRides($driver), 'available')));
     }
@@ -866,6 +940,7 @@ final class RideTest extends TestCase
         $token = $page->filter('#form input[name="_csrf_token"]')->attr('value');
         $browser->request('POST', '/trajets/proposer', [
             '_csrf_token' => $token,
+            'role' => 'driver',
             'date' => $this->date,
             'direction' => 'aller_retour',
             'departure' => '07:15',
@@ -929,8 +1004,8 @@ final class RideTest extends TestCase
         self::assertSame([$morningOffer, $eveningOffer], array_map('intval', array_column($offers, 'id')));
         self::assertSame([85, 0], array_column($offers, 'score'));
         self::assertSame([true, false], array_column($offers, 'recommended'));
-        self::assertSame(85, $this->rides->presence($this->date, $morningPeer)[$viewer]['comparison']['morning_score']);
-        self::assertSame(85, $this->rides->presence($this->date, $eveningPeer)[$viewer]['comparison']['evening_score']);
+        self::assertSame(95, $this->rides->presence($this->date, $morningPeer)[$viewer]['comparison']['morning_score']);
+        self::assertSame(95, $this->rides->presence($this->date, $eveningPeer)[$viewer]['comparison']['evening_score']);
         self::assertTrue($this->rides->changeReservation($viewer, $eveningOffer, true));
         self::assertSame(
             1,
@@ -957,7 +1032,7 @@ final class RideTest extends TestCase
         self::assertSame([$viewer, $first, $second], array_keys($this->rides->presence($this->date, $viewer)));
         $offers = $this->rides->offers($this->date, $viewer);
         self::assertSame([$secondTrip, $firstTrip], array_map('intval', array_column($offers, 'id')));
-        self::assertSame([95, 95], array_column($offers, 'score'));
+        self::assertSame([98, 98], array_column($offers, 'score'));
         self::assertSame([true, false], array_column($offers, 'recommended'));
         self::assertSame($offers, $this->rides->offers($this->date, $viewer));
     }
@@ -1080,7 +1155,7 @@ final class RideTest extends TestCase
             $page->filter('#presence')->text(),
         );
         self::assertStringContainsString('Aucun covoiturage proposé pour cette date', $page->filter('#rides')->text());
-        self::assertCount(0, $page->filter('[data-propose]'));
+        self::assertCount((int) $this->rides->isUpcoming($empty, '23:59'), $page->filter('[data-propose]'));
     }
 
     public function testCalendarSupportsDayWeekMonthAndCustomPeriods(): void
@@ -1140,14 +1215,16 @@ final class RideTest extends TestCase
         self::assertCount(2, $page->filter('.ride-day-list + .ride-carousel-controls button'));
         self::assertSame(
             ['retour'],
-            $page->filter('#dialog option')->each(static fn($option) => $option->attr('value')),
+            $page
+                ->filter('#dialog select[name="direction"] option')
+                ->each(static fn($option) => $option->attr('value')),
         );
 
         $activeTimes = $page->filter('#dialog input[type="time"]:not([disabled])');
         self::assertCount(1, $activeTimes);
         self::assertSame('departure', $activeTimes->attr('name'));
         self::assertSame('17:15', $activeTimes->attr('value'));
-        $form = $page->selectButton('Publier le covoiturage')->form();
+        $form = $page->selectButton('Enregistrer le covoiturage')->form(['role' => 'driver']);
         $browser->submit($form);
         self::assertSame(303, $browser->getResponse()->getStatusCode());
         self::assertSame(
@@ -1162,7 +1239,7 @@ final class RideTest extends TestCase
         $page = $browser->request('GET', '/calendrier?date=' . $this->date);
         self::assertCount(3, $page->selectButton('Rejoindre'));
         self::assertCount(1, $page->filter('.ride-group-join > button'));
-        self::assertCount(0, $page->filter('[data-propose]'));
+        self::assertCount(1, $page->filter('[data-propose]'));
     }
 
     public function testCalendarProposalPrefillsAndPublishesAFutureDepartureToday(): void
@@ -1187,7 +1264,7 @@ final class RideTest extends TestCase
         self::assertSame('15:05', $departure->attr('value'));
         self::assertSame('15:01', $departure->attr('min'));
         self::assertSame('17:15', $page->filter('#dialog input[name="return_time"]')->attr('value'));
-        $browser->submit($page->selectButton('Publier le covoiturage')->form());
+        $browser->submit($page->selectButton('Enregistrer le covoiturage')->form(['role' => 'driver']));
         self::assertSame(303, $browser->getResponse()->getStatusCode());
         self::assertSame(
             '15:05:00',
@@ -1288,7 +1365,8 @@ final class RideTest extends TestCase
         $page = $browser->request('GET', '/calendrier?date=' . $this->date);
         self::assertCount(1, $page->filter(sprintf('#proposal-invitees input[value="%d"]', $accepts)));
         self::assertCount(0, $page->filter(sprintf('#proposal-invitees input[value="%d"]', $other)));
-        $form = $page->selectButton('Publier le covoiturage')->form([
+        $form = $page->selectButton('Enregistrer le covoiturage')->form([
+            'role' => 'driver',
             'direction' => 'aller',
             'departure' => '07:15',
             'capacity' => '2',

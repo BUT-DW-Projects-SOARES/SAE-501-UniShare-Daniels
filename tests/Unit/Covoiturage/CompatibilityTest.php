@@ -28,8 +28,8 @@ final class CompatibilityTest extends TestCase
     public function testDirectionsRemainIndependentAndScoresStayBounded(): void
     {
         $result = RideService::compatibility(480, 960, 540, 1140);
-        self::assertSame(65, $result['morning_score']);
-        self::assertSame(0, $result['evening_score']);
+        self::assertSame(85, $result['morning_score']);
+        self::assertSame(35, $result['evening_score']);
         self::assertSame(60, $result['morning_gap']);
         self::assertSame(180, $result['evening_gap']);
     }

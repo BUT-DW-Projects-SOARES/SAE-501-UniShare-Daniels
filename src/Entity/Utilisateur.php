@@ -72,11 +72,11 @@ class Utilisateur
     #[ORM\Column(name: 'notifications_push', type: 'boolean', options: ['default' => 0])]
     private bool $notificationsPush = false;
 
-    #[ORM\Column(name: 'attente_max_aller', type: 'integer', options: ['default' => 120])]
-    private int $attenteMaxAller = 120;
+    #[ORM\Column(name: 'attente_max_aller', type: 'integer', options: ['default' => 240])]
+    private int $attenteMaxAller = 240;
 
-    #[ORM\Column(name: 'attente_max_retour', type: 'integer', options: ['default' => 120])]
-    private int $attenteMaxRetour = 120;
+    #[ORM\Column(name: 'attente_max_retour', type: 'integer', options: ['default' => 240])]
+    private int $attenteMaxRetour = 240;
 
     #[ORM\Column(name: 'historique_trajets_masque_jusqua', type: 'datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $historiqueTrajetsMasqueJusqua = null;

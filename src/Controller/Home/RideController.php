@@ -182,10 +182,9 @@ final class RideController
                 $teachers[$group['aller']['conducteur_id']]['ride_anchor'] = 'covoiturage-' . $group['aller']['id'];
             }
         }
-        $proposalDirections =
-            $own && $this->rides->isUpcoming($date, '23:59', $now)
-                ? array_diff(['aller', 'retour'], $this->rides->engagedDirections($id, $date))
-                : [];
+        $proposalDirections = $this->rides->isUpcoming($date, '23:59', $now)
+            ? array_diff(['aller', 'retour'], $this->rides->engagedDirections($id, $date))
+            : [];
 
         return [
             'date' => $date,
@@ -193,9 +192,7 @@ final class RideController
             'teachers' => $teachers,
             'own' => $teachers[$id] ?? null,
             'offerGroups' => $offerGroups,
-            'invitationCandidates' => $proposalDirections
-                ? $this->rides->invitationCandidates($date, $id, $teachers)
-                : [],
+            ...$proposalDirections ? $this->rides->proposalCandidates($date, $id, $teachers) : [],
             'proposalDirections' => $proposalDirections,
             'axisFirst' => self::axisLabel($axisFirst),
             'axisMiddle' => self::axisLabel(intdiv($axisFirst + $axisLast, 2)),
@@ -313,7 +310,23 @@ final class RideController
             $direction = $request->request->getString('direction');
             $time = $request->request->getString('departure');
             $invitees = $request->request->all('invitees');
-            if ($direction === 'aller_retour') {
+            $role = $request->request->getString('role');
+            if ($role === 'passenger') {
+                if ($invitees) {
+                    throw new \DomainException('Seul le conducteur peut inviter des collègues.');
+                }
+                $this->rides->proposeAsPassenger(
+                    $this->user()->getId(),
+                    filter_var($request->request->getString('driver_id'), FILTER_VALIDATE_INT) ?: 0,
+                    $date,
+                    $direction,
+                    $time,
+                    $request->request->getString('return_time'),
+                    $request->request->getInt('capacity'),
+                );
+            } elseif ($role !== 'driver') {
+                throw new \DomainException('Choisissez votre rôle.');
+            } elseif ($direction === 'aller_retour') {
                 $this->rides->proposeRoundTrip(
                     $this->user()->getId(),
                     $date,

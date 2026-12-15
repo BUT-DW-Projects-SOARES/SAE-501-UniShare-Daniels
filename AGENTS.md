@@ -71,4 +71,4 @@ Les notifications Push possèdent leur préférence, leurs abonnements et leur f
 
 `app:sync-calendriers-ade --dry-run` conserve les liens privés et les derniers cours valides. Le lot planifié vérifie ses snapshots après HTTP, pour ne jamais recréer un lien supprimé. Le crontab contient six marqueurs UniShare ; préserver les autres applications.
 
-Les propositions aller-retour sont liées par `groupe_aller_retour` et publiées atomiquement. Réservations et annulations restent séparées par sens. `CompatibilityScorer` applique les tolérances personnelles `attente_max_aller` et `attente_max_retour` (15 à 240 minutes, défaut 120). Le score ne bloque aucune réservation. Conserver la frise continue, les hachures dessous et les pourcentages à droite.
+Les propositions aller-retour sont liées par `groupe_aller_retour` et publiées atomiquement. Réservations et annulations restent séparées par sens. `CompatibilityScorer` applique les tolérances personnelles `attente_max_aller` et `attente_max_retour` (15 à 240 minutes, défaut 240). Le score ne bloque aucune réservation. Conserver la frise continue, les hachures dessous et les pourcentages à droite.
