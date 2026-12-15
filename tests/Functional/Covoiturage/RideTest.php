@@ -811,6 +811,8 @@ final class RideTest extends TestCase
         $browser->disableReboot();
         $browser->loginUser($this->securityUser($passenger));
         $page = $browser->request('GET', '/calendrier?date=' . $this->date);
+        self::assertSame('Proposer un covoiturage', $page->filter('[data-propose]')->text());
+        self::assertSame('Proposer un covoiturage', $page->filter('#dialog-title')->text());
         self::assertCount(2, $page->filter('.proposal-role input[required]'));
         self::assertCount(0, $page->filter('.proposal-role input[checked], input[value="external"]'));
         self::assertStringContainsString('Je n’ai pas de voiture', $page->filter('.proposal-role')->text());
