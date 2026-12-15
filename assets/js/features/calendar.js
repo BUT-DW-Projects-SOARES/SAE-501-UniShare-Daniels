@@ -1,4 +1,51 @@
+function updateRecipients(select, choices) {
+    const current = select.value;
+    const group = select.querySelector('option[value="all"]');
+    group.defaultSelected = true;
+    select.replaceChildren(group, ...choices);
+    if (!current || (!choices.some((option) => option.value === current) && current !== 'all')) {
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = 'Choisissez à nouveau un destinataire';
+        placeholder.hidden = true;
+        select.prepend(placeholder);
+        select.value = '';
+    } else {
+        select.value = current;
+    }
+}
+
 export function initCalendar(signal) {
+    for (const direction of document.querySelectorAll('select[name="join_direction"]')) {
+        const select = direction.form.elements.recipient;
+        const options = Array.from(select.options).slice(1);
+        const refresh = (value) => {
+            const choices = options.filter((option) => {
+                if (!option.dataset.directions) return true;
+                const legs = option.dataset.directions.split(' ');
+                return value === 'aller_retour' ? legs.length === 2 : legs.includes(value);
+            });
+            for (const option of options) option.disabled = option.hidden = !choices.includes(option);
+            updateRecipients(select, choices);
+            // Turbo conserve aussi les passagers disponibles sur un seul sens.
+            for (const option of options) {
+                if (!option.disabled) continue;
+                option.selected = false;
+                select.append(option);
+            }
+        };
+        direction.addEventListener('change', () => refresh(direction.value), { signal });
+        direction.form.addEventListener(
+            'reset',
+            () => {
+                select.value = 'all';
+                refresh(direction.options[0].value);
+            },
+            { signal },
+        );
+        document.addEventListener('turbo:before-cache', () => direction.form.reset(), { signal });
+        refresh(direction.value);
+    }
     measureRideHeader(signal);
     initCalendarCarousel('calendar-rides-list', 'ride-carousel', signal);
     initCalendarCarousel('presence-colleagues-list', 'presence-carousel', signal);
@@ -17,31 +64,40 @@ export function initCalendar(signal) {
     const candidates = invitees ? Array.from(invitees.children) : [];
     const drivers = document.getElementById('proposal-drivers');
     const driverField = document.getElementById('proposal-driver');
-    const invitations = invitees?.closest('fieldset');
     const updateRole = () => {
         const passenger = form.elements.role.value === 'passenger';
         driverField.hidden = driverField.disabled = !passenger;
-        if (invitations) invitations.hidden = invitations.disabled = form.elements.role.value !== 'driver';
+        const driver = passenger ? drivers.querySelector('input:checked')?.value : undefined;
+        updateCandidates(invitees, 'proposal-no-invitees', driver);
         form.querySelector('button[type="submit"]').disabled =
             passenger && !document.getElementById('proposal-no-drivers').hidden;
         validateInvitees();
     };
     const validateInvitees = () => {
+        const choices = [...form.querySelectorAll('#proposal-drivers input:checked, #proposal-invitees input:checked')]
+            .filter((input) => !input.matches(':disabled'))
+            .map((input) => {
+                const option = document.createElement('option');
+                option.value = input.value;
+                option.textContent = input.dataset.name + (input.name === 'driver_id' ? ' (conducteur)' : ' (invité)');
+                return option;
+            });
+        updateRecipients(form.elements.recipient, choices);
         const selected = candidates.filter((row) => !row.hidden && row.querySelector('input').checked).length;
         capacity?.setCustomValidity(
-            !invitations?.disabled && selected > Number(capacity.value)
-                ? 'Prévoyez une place par personne invitée.'
+            selected + (driverField.disabled ? 0 : 1) > Number(capacity.value)
+                ? 'Prévoyez une place par passager, invitations comprises.'
                 : '',
         );
     };
-    const updateCandidates = (list, emptyId) => {
+    const updateCandidates = (list, emptyId, excludedId) => {
         if (!list) return;
         const score = (row) => row.getAttribute('data-score-' + direction.value);
         const ranked = [...list.children].sort((a, b) => (score(b) || -1) - (score(a) || -1));
         for (const row of ranked) {
             const percent = score(row);
-            row.hidden = percent === null;
             const input = row.querySelector('input');
+            row.hidden = percent === null || input.value === excludedId;
             input.disabled = row.hidden;
             if (row.hidden) input.checked = false;
             row.querySelector('[data-invite-score]').textContent = percent ? '· ' + percent + ' % compatible' : '';
@@ -71,7 +127,6 @@ export function initCalendar(signal) {
             ? 'Heure de départ de l’aller'
             : 'Heure de départ';
         validateTimes();
-        updateCandidates(invitees, 'proposal-no-invitees');
         updateCandidates(drivers, 'proposal-no-drivers');
         updateRole();
     };
@@ -89,6 +144,7 @@ export function initCalendar(signal) {
         { signal },
     );
     for (const radio of form.elements.role) radio.addEventListener('change', updateRole, { signal });
+    drivers.addEventListener('change', updateRole, { signal });
     direction.addEventListener('change', updateDirection, { signal });
     invitees?.addEventListener('change', validateInvitees, { signal });
     capacity?.addEventListener('input', validateInvitees, { signal });

@@ -38,9 +38,15 @@
                 {% endif %}
             </div>
         </header>
-        {% if notifications is empty %}
+        {% if pushDetail is not null %}
+            <article class="panel">
+                <h2>Message de covoiturage</h2>
+                <p>{{ pushDetail }}</p>
+            </article>
+        {% elseif notifications is empty %}
             <p class="panel">Vous n’avez aucune notification.</p>
-        {% else %}
+        {% endif %}
+        {% if notifications is not empty %}
             <ul class="notification-list">
                 {% for notification in notifications %}
                     <li class="notification-item{{ notification.lue_le is null ? ' notification-unread' : '' }}">

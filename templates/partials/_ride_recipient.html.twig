@@ -1,0 +1,28 @@
+{% set ride = legs|first %}
+<label>
+    Destinataire
+    <select name="recipient" required>
+        <option value="all">Tout le monde</option>
+        {% if ride.conducteur_id != app.user.id %}
+            <option value="{{ ride.conducteur_id }}">{{ ride.driver }} (conducteur)</option>
+        {% endif %}
+        {% set seen = [app.user.id] %}
+        {% for leg in legs %}
+            {% for passenger in leg.passengers %}
+                {% if passenger.id not in seen %}
+                    {% set seen = seen|merge([passenger.id]) %}
+                    {% set directions = legs|filter(item => passenger.id in item.passengers|map(member => member.id))|map(item => item.sens) %}
+                    <option
+                        value="{{ passenger.id }}"
+                        data-directions="{{ directions|join(' ') }}"
+                        {% if directions|length < legs|length %}
+                            hidden disabled
+                        {% endif %}
+                    >
+                        {{ passenger.name }} (passager)
+                    </option>
+                {% endif %}
+            {% endfor %}
+        {% endfor %}
+    </select>
+</label>

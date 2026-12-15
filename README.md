@@ -15,6 +15,7 @@ Une plateforme permettant aux enseignants de comparer leurs présences ADE et de
 - **Présences ADE** · Import des cours du planning ADE sans filtre par salle ou campus, synchronisation automatique, frise continue et horaires détaillés des cours.
 - **Covoiturage** · Propositions aller, retour ou aller-retour, nombre de places, heure de départ et arrivée estimée à 35 minutes. Chaque membre peut créer un trajet sans cours ADE. Un passager doit désigner un conducteur inscrit et actif. Sa place est réservée immédiatement. Le conducteur est prévenu selon ses préférences.
 - **Réservations** · Réserver et quitter une place par sens, annuler sa proposition et consulter l’historique.
+- **Messages** · « Tout le monde » partage la note de trajet avec le conducteur, les passagers confirmés et les invités en attente. Sélectionner une personne à la création lui réserve le texte dans sa notification d’invitation ou de désignation. À la réservation ou à l’acceptation, le commentaire s’adresse au conducteur et aux autres passagers confirmés du sens choisi ou à une seule personne confirmée sur chaque sens sélectionné. Avant le départ, « Contacter » dans « Mes trajets » propose « Tout le monde » par défaut ou une personne du groupe. Chaque texte est limité à 300 caractères.
 - **Compatibilité** · Comparaison des horaires et du temps d’attente par sens, recommandations selon les préférences du compte.
 - **Notifications** · Site, e-mail et navigateur, avec préférences par canal.
 - **Administration** · Tableau de bord, comptes, trajets, notifications et réglages.

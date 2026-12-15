@@ -202,7 +202,7 @@ final class RideService
         }
         unset($offer);
 
-        return $this->withPassengers($offers, $now);
+        return $this->withPassengers($offers, $viewer, $now);
     }
 
     /** @return list<array<string, mixed>> */
@@ -222,12 +222,12 @@ final class RideService
             [$userId, $userId],
         );
 
-        return $this->withPassengers($rides);
+        return $this->withPassengers($rides, $userId);
     }
 
     /** @param list<array<string, mixed>> $rides
      * @return list<array<string, mixed>> */
-    private function withPassengers(array $rides, ?DateTimeImmutable $now = null): array
+    private function withPassengers(array $rides, int $viewer, ?DateTimeImmutable $now = null): array
     {
         if (!$rides) {
             return [];
@@ -254,6 +254,13 @@ final class RideService
             if ($ride['invitees'] && !$this->isUpcoming($ride['date_locale'], $ride['heure_depart'], $now)) {
                 $ride['available'] += count($ride['invitees']);
                 $ride['invitees'] = [];
+            }
+            if (
+                (int) $ride['conducteur_id'] !== $viewer &&
+                !in_array($viewer, array_column($ride['passengers'], 'id'), true) &&
+                !($ride['statut'] === 'ouvert' && in_array($viewer, array_column($ride['invitees'], 'id'), true))
+            ) {
+                $ride['note'] = null;
             }
             $ride['estimated_arrival'] = self::departure($ride['date_locale'], $ride['heure_depart'])
                 ?->add($duration)
@@ -309,7 +316,7 @@ final class RideService
             if ($scores !== []) {
                 $member['scores'] = $scores;
                 $drivers[] = $member;
-                if ($comparison) {
+                if (isset($presence[$member['id']])) {
                     $candidates[] = $member;
                 }
             }
@@ -326,8 +333,9 @@ final class RideService
         int $capacity,
         string $date,
         array $directions,
+        ?int $passenger = null,
     ): array {
-        if (count($invitees) > $capacity) {
+        if (count($invitees) + ($passenger === null ? 0 : 1) > $capacity) {
             throw new \DomainException('Prévoyez une place pour chaque personne invitée.');
         }
         $ids = [];
@@ -335,12 +343,15 @@ final class RideService
             $id = filter_var($invitee, FILTER_VALIDATE_INT, [
                 'options' => ['min_range' => 1, 'max_range' => 2147483647],
             ]);
-            if ($id === false || $id === $driver || isset($ids[$id])) {
+            if ($id === false || $id === $driver || $id === $passenger || isset($ids[$id])) {
                 throw new \DomainException('Vérifiez la liste des personnes invitées.');
             }
             $ids[$id] = $id;
         }
         $users = [$driver, ...array_values($ids)];
+        if ($passenger !== null) {
+            $users[] = $passenger;
+        }
         sort($users, SORT_NUMERIC);
         foreach ($users as $user) {
             $this->lockUser($user);
@@ -355,21 +366,22 @@ final class RideService
     }
 
     private function sendInvitations(
-        int $driver,
+        int $inviter,
         array $invitees,
         int $tripId,
         string $date,
         string $direction,
         string $time,
+        string $recipient,
+        string $note,
     ): void {
         if ($invitees === []) {
             return;
         }
-        $actor = $this->orm->one('utilisateur', ['id' => $driver]);
+        $actor = $this->orm->one('utilisateur', ['id' => $inviter]);
         $message = sprintf(
-            '%s %s vous invite au trajet %s du %s à %s. Une place vous est gardée jusqu’au départ. Acceptez ou refusez dans Mes trajets.',
-            $actor['prenom'],
-            $actor['nom'],
+            '%s vous invite au trajet %s du %s à %s. Une place vous est gardée jusqu’au départ. Acceptez ou refusez dans Mes trajets.',
+            self::messageAuthor($actor, $recipient !== 'all' && $note !== '' ? 48 : 201),
             $direction,
             (new DateTimeImmutable($date))->format('d/m/Y'),
             $time,
@@ -384,8 +396,8 @@ final class RideService
             $this->notifications->publish(
                 $id,
                 'trajet_invitation',
-                $message,
-                $driver,
+                self::withComment($message, (string) $id === $recipient ? $note : ''),
+                $inviter,
                 sendEmail: true,
                 rideId: $tripId,
             );
@@ -400,10 +412,17 @@ final class RideService
         string $time,
         string $returnTime,
         int $capacity,
+        array $invitees = [],
+        string $note = '',
+        string $recipient = 'all',
     ): void {
         if ($driver <= 0 || $driver === $passenger) {
             throw new \DomainException('Choisissez un autre membre comme conducteur.');
         }
+        if ($capacity < 1 || $capacity > 8) {
+            throw new \DomainException('Vérifiez le nombre de places (1 à 8).');
+        }
+        $note = self::normalizeComment($note);
         $this->transactional(function () use (
             $passenger,
             $driver,
@@ -412,35 +431,45 @@ final class RideService
             $time,
             $returnTime,
             $capacity,
+            $invitees,
+            $note,
+            $recipient,
         ): void {
-            $this->lockUser(min($driver, $passenger));
-            $this->lockUser(max($driver, $passenger));
             $legs = $direction === 'aller_retour' ? ['aller' => $time, 'retour' => $returnTime] : [$direction => $time];
+            $invitees = $this->lockProposalUsers($driver, $invitees, $capacity, $date, array_keys($legs), $passenger);
+            self::validateRecipient($recipient, [$driver, ...$invitees]);
+            $sharedNote = $recipient === 'all' ? $note : '';
             foreach ($legs as $sense => $departure) {
                 $this->requireNoConflict($passenger, $date, (string) $sense);
             }
             $ids =
                 $direction === 'aller_retour'
-                    ? $this->proposeRoundTrip($driver, $date, $time, $returnTime, $capacity)
-                    : [$direction => $this->propose($driver, $date, $direction, $time, $capacity)];
+                    ? $this->proposeRoundTrip($driver, $date, $time, $returnTime, $capacity, note: $sharedNote)
+                    : [$direction => $this->propose($driver, $date, $direction, $time, $capacity, note: $sharedNote)];
             $actor = $this->orm->one('utilisateur', ['id' => $passenger]);
             foreach ($ids as $sense => $tripId) {
+                if ($sharedNote !== '') {
+                    $this->orm->update('trajet', ['auteur_note_id' => $passenger], ['id' => $tripId]);
+                }
                 $this->orm->insert('reservation', [
                     'trajet_id' => $tripId,
                     'passager_id' => $passenger,
                     'statut' => 'active',
                     'reserve_le' => gmdate('Y-m-d H:i:s'),
                 ]);
+                $this->sendInvitations($passenger, $invitees, $tripId, $date, $sense, $legs[$sense], $recipient, $note);
                 $this->notifications->publish(
                     $driver,
                     'trajet_conducteur',
-                    sprintf(
-                        '%s %s vous a désigné comme conducteur pour le trajet %s du %s à %s et a réservé une place. Vous pouvez modifier ou annuler ce trajet dans Mes trajets.',
-                        $actor['prenom'],
-                        $actor['nom'],
-                        $sense,
-                        (new DateTimeImmutable($date))->format('d/m/Y'),
-                        $legs[$sense],
+                    self::withComment(
+                        sprintf(
+                            '%s vous a désigné comme conducteur pour le trajet %s du %s à %s et a réservé une place. Modifiez ou annulez ce trajet dans Mes trajets.',
+                            self::messageAuthor($actor, $recipient === (string) $driver && $note !== '' ? 35 : 201),
+                            $sense,
+                            (new DateTimeImmutable($date))->format('d/m/Y'),
+                            $legs[$sense],
+                        ),
+                        (string) $driver === $recipient ? $note : '',
                     ),
                     $passenger,
                     sendEmail: true,
@@ -457,6 +486,8 @@ final class RideService
         string $time,
         int $capacity,
         array $invitees = [],
+        string $note = '',
+        string $recipient = 'all',
     ): int {
         if (
             !in_array($direction, ['aller', 'retour'], true) ||
@@ -467,6 +498,7 @@ final class RideService
             throw new \DomainException('Vérifiez le sens, l’heure et le nombre de places (1 à 8).');
         }
         $this->ensureFuture($date, $time);
+        $note = self::normalizeComment($note);
         return $this->transactional(function (Connection $db) use (
             $userId,
             $date,
@@ -474,8 +506,11 @@ final class RideService
             $time,
             $capacity,
             $invitees,
+            $note,
+            $recipient,
         ): int {
             $invitees = $this->lockProposalUsers($userId, $invitees, $capacity, $date, [$direction]);
+            self::validateRecipient($recipient, $invitees);
             $this->ensureFuture($date, $time);
             $this->requireNoConflict($userId, $date, $direction);
             $this->ensureFuture($date, $time);
@@ -485,11 +520,13 @@ final class RideService
                 'sens' => $direction,
                 'heure_depart' => $time,
                 'capacite' => $capacity,
+                'note' => $recipient !== 'all' || $note === '' ? null : $note,
+                'auteur_note_id' => $recipient !== 'all' || $note === '' ? null : $userId,
                 'statut' => 'ouvert',
             ]);
 
             $id = (int) $this->orm->row($entity)['id'];
-            $this->sendInvitations($userId, $invitees, $id, $date, $direction, $time);
+            $this->sendInvitations($userId, $invitees, $id, $date, $direction, $time, $recipient, $note);
 
             return $id;
         });
@@ -503,6 +540,8 @@ final class RideService
         string $returnTime,
         int $capacity,
         array $invitees = [],
+        string $note = '',
+        string $recipient = 'all',
     ): array {
         if ($capacity < 1 || $capacity > 8 || strlen($time) !== 5 || strlen($returnTime) !== 5) {
             throw new \DomainException('Vérifiez les heures et le nombre de places (1 à 8).');
@@ -513,6 +552,7 @@ final class RideService
             throw new \DomainException('Le retour doit partir après l’aller.');
         }
 
+        $note = self::normalizeComment($note);
         return $this->transactional(function (Connection $db) use (
             $userId,
             $date,
@@ -520,8 +560,11 @@ final class RideService
             $returnTime,
             $capacity,
             $invitees,
+            $note,
+            $recipient,
         ): array {
             $invitees = $this->lockProposalUsers($userId, $invitees, $capacity, $date, ['aller', 'retour']);
+            self::validateRecipient($recipient, $invitees);
             $this->ensureFuture($date, $time);
             $this->requireNoConflict($userId, $date, 'aller');
             $this->requireNoConflict($userId, $date, 'retour');
@@ -538,19 +581,36 @@ final class RideService
                     'sens' => $direction,
                     'heure_depart' => $departure,
                     'capacite' => $capacity,
+                    'note' => $recipient !== 'all' || $note === '' ? null : $note,
+                    'auteur_note_id' => $recipient !== 'all' || $note === '' ? null : $userId,
                     'statut' => 'ouvert',
                     'groupe_aller_retour' => $group,
                 ]);
                 $ids[$direction] = (int) $this->orm->row($entity)['id'];
-                $this->sendInvitations($userId, $invitees, $ids[$direction], $date, $direction, $departure);
+                $this->sendInvitations(
+                    $userId,
+                    $invitees,
+                    $ids[$direction],
+                    $date,
+                    $direction,
+                    $departure,
+                    $recipient,
+                    $note,
+                );
             }
 
             return $ids;
         });
     }
 
-    public function joinProposal(int $userId, int $tripId, string $direction, string $comment): bool
-    {
+    public function joinProposal(
+        int $userId,
+        int $tripId,
+        string $direction,
+        string $comment,
+        string $recipient = 'all',
+        ?array $expectedTrips = null,
+    ): bool {
         $directions = match ($direction) {
             'aller', 'retour' => [$direction],
             'aller_retour' => ['aller', 'retour'],
@@ -567,7 +627,9 @@ final class RideService
             $userId,
             $tripId,
             $directions,
+            $expectedTrips,
             $comment,
+            $recipient,
             $driver,
             $anchor,
         ): bool {
@@ -594,9 +656,19 @@ final class RideService
             ) {
                 throw new \DomainException('Le sens sélectionné n’est plus disponible.');
             }
+            if ($expectedTrips !== null) {
+                foreach ($selected as $trip) {
+                    $expected = $expectedTrips[$trip['sens']] ?? null;
+                    if (!is_scalar($expected) || (string) $expected !== (string) $trip['id']) {
+                        throw new \DomainException('Ce covoiturage a changé. Rechargez le calendrier.');
+                    }
+                }
+            }
             $changed = false;
             foreach ($selected as $trip) {
-                $changed = $this->changeReservation($userId, (int) $trip['id'], true, $comment) || $changed;
+                $changed =
+                    $this->changeReservation($userId, (int) $trip['id'], true, $comment, recipient: $recipient) ||
+                    $changed;
             }
 
             return $changed;
@@ -609,6 +681,7 @@ final class RideService
         bool $join,
         string $comment = '',
         bool $invitation = false,
+        string $recipient = 'all',
     ): bool {
         $comment = $join ? self::normalizeComment($comment) : '';
         $driver = $this->database->fetchOne('SELECT conducteur_id FROM trajet WHERE id = ?', [$tripId]);
@@ -619,7 +692,8 @@ final class RideService
         if ($driver === $userId) {
             throw new \DomainException('Vous conduisez ce trajet.');
         }
-        $participants = [$driver, $userId];
+        $confirmed = $comment === '' ? [$driver] : $this->confirmedParticipants($tripId, $driver);
+        $participants = array_unique([...$confirmed, $userId]);
         sort($participants);
         return $this->transactional(function (Connection $db) use (
             $userId,
@@ -627,12 +701,14 @@ final class RideService
             $join,
             $driver,
             $participants,
+            $confirmed,
             $comment,
             $invitation,
+            $recipient,
         ): bool {
             foreach ($participants as $participant) {
-                if ($participant === $userId) {
-                    $this->lockUser($userId);
+                if ($participant !== $driver) {
+                    $this->lockUser($participant);
                 } else {
                     $db->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$driver]);
                 }
@@ -645,7 +721,16 @@ final class RideService
             if ($trip['statut'] !== 'ouvert') {
                 throw new \DomainException('Ce trajet a été annulé.');
             }
-            $reservation = $this->orm->one('reservation', ['trajet_id' => $tripId, 'passager_id' => $userId]);
+            if ($comment !== '' && $confirmed !== $this->confirmedParticipants($tripId, $driver, true)) {
+                throw new \DomainException('Les participants ont changé. Rechargez le trajet.');
+            }
+            if ($comment !== '') {
+                self::validateRecipient($recipient, array_diff($confirmed, [$userId]));
+            }
+            $reservation = $db->fetchAssociative(
+                'SELECT id, statut FROM reservation WHERE trajet_id = ? AND passager_id = ? FOR UPDATE',
+                [$tripId, $userId],
+            );
             $pending = ($reservation['statut'] ?? null) === 'invitee';
             if ($invitation && !$pending) {
                 return false;
@@ -689,46 +774,45 @@ final class RideService
                 );
             }
             $actor = $this->orm->one('utilisateur', ['id' => $userId]);
-            $name = $actor['prenom'] . ' ' . $actor['nom'];
+            $name = self::messageAuthor($actor);
             if ($invitation) {
                 $message = sprintf(
-                    '%s a %s votre invitation pour le trajet %s du %s à %s.',
+                    '%s a %s l’invitation pour le trajet %s du %s à %s.',
                     $name,
                     $join ? 'accepté' : 'refusé',
                     $trip['sens'],
                     (new DateTimeImmutable($trip['date_locale']))->format('d/m/Y'),
                     substr($trip['heure_depart'], 0, 5),
                 );
+                $type = $join ? 'trajet_invitation_acceptee' : 'trajet_invitation_refusee';
+            } else {
+                $message = sprintf(
+                    '%s %s le trajet %s du %s à %s.',
+                    $name,
+                    $join ? 'a rejoint' : 'a quitté',
+                    $trip['sens'],
+                    $trip['date_locale'],
+                    substr($trip['heure_depart'], 0, 5),
+                );
+                $type = $join ? 'reservation' : 'reservation_annulee';
+            }
+            foreach (array_diff($confirmed, [$userId]) as $target) {
+                $includeComment = $recipient === 'all' || (string) $target === $recipient;
+                if (!$includeComment && $target !== $driver) {
+                    continue;
+                }
                 $this->notifications->publish(
-                    $driver,
-                    $join ? 'trajet_invitation_acceptee' : 'trajet_invitation_refusee',
-                    $message,
+                    $target,
+                    $type,
+                    self::withComment($message, $includeComment ? $comment : ''),
                     $userId,
                     sendEmail: true,
                     rideId: $tripId,
                 );
-
+            }
+            if ($invitation) {
                 return true;
             }
-            $message = sprintf(
-                '%s %s le trajet %s du %s à %s.',
-                $name,
-                $join ? 'a rejoint' : 'a quitté',
-                $trip['sens'],
-                $trip['date_locale'],
-                substr($trip['heure_depart'], 0, 5),
-            );
-            if ($comment !== '') {
-                $message .= ' Commentaire : ' . $comment;
-            }
-            $this->notifications->publish(
-                (int) $trip['conducteur_id'],
-                $join ? 'reservation' : 'reservation_annulee',
-                $message,
-                $userId,
-                sendEmail: true,
-                rideId: $tripId,
-            );
             $this->notifications->publish(
                 $userId,
                 $join ? 'reservation' : 'reservation_annulee',
@@ -743,21 +827,60 @@ final class RideService
         });
     }
 
-    public function contactDriver(int $userId, int $tripId, string $comment): void
+    private function confirmedParticipants(int $tripId, int $driver, bool $lock = false): array
+    {
+        $passengers = $this->database->fetchFirstColumn(
+            "SELECT passager_id FROM reservation WHERE trajet_id = ? AND statut = 'active' ORDER BY passager_id" .
+                ($lock ? ' FOR UPDATE' : ''),
+            [$tripId],
+        );
+
+        return array_unique([$driver, ...array_map('intval', $passengers)]);
+    }
+
+    private static function validateRecipient(string $recipient, array $allowed): void
+    {
+        if ($recipient !== 'all' && !in_array($recipient, array_map('strval', $allowed), true)) {
+            throw new \DomainException('Choisissez un destinataire disponible pour chaque sens sélectionné.');
+        }
+    }
+
+    private static function messageAuthor(array $actor, int $limit = 100): string
+    {
+        $name = $actor['prenom'] . ' ' . $actor['nom'];
+        return mb_strlen($name) > $limit ? mb_substr($name, 0, $limit - 3) . '...' : $name;
+    }
+
+    private static function withComment(string $message, string $comment): string
+    {
+        return $comment === '' ? $message : $message . ' Commentaire : ' . $comment;
+    }
+
+    public function contact(int $userId, int $tripId, string $comment, string $recipient = 'all'): void
     {
         $comment = self::normalizeComment($comment);
         if ($comment === '') {
-            throw new \DomainException('Saisissez un message pour le conducteur.');
+            throw new \DomainException('Saisissez un message.');
         }
         $driver = (int) $this->database->fetchOne('SELECT conducteur_id FROM trajet WHERE id = ?', [$tripId]);
-        if ($driver === 0 || $driver === $userId) {
-            throw new \DomainException('Vous devez avoir une réservation en cours pour contacter le conducteur.');
+        if (!$driver) {
+            throw new \DomainException('Trajet introuvable.');
         }
-        $participants = [$driver, $userId];
-        sort($participants, SORT_NUMERIC);
 
-        $this->transactional(function (Connection $db) use ($userId, $tripId, $driver, $participants, $comment): void {
-            // Même ordre que la réservation, pour vérifier son état avant de publier.
+        $this->transactional(function (Connection $db) use ($userId, $tripId, $driver, $recipient, $comment): void {
+            $confirmed = $this->confirmedParticipants($tripId, $driver);
+            if (!in_array($userId, $confirmed, true)) {
+                throw new \DomainException('Vous ne participez pas à ce trajet.');
+            }
+            $targets = array_filter(
+                $confirmed,
+                static fn(int $id): bool => $id !== $userId && ($recipient === 'all' || (string) $id === $recipient),
+            );
+            if (!$targets) {
+                throw new \DomainException('Choisissez un destinataire confirmé pour ce trajet.');
+            }
+            $participants = [$userId, ...$targets];
+            sort($participants, SORT_NUMERIC);
             foreach ($participants as $participant) {
                 $this->lockUser($participant);
             }
@@ -765,31 +888,30 @@ final class RideService
             if (
                 (int) $trip['conducteur_id'] !== $driver ||
                 $trip['statut'] !== 'ouvert' ||
-                !$this->isUpcoming($trip['date_locale'], $trip['heure_depart']) ||
-                !$db->fetchOne(
-                    "SELECT id FROM reservation WHERE trajet_id = ? AND passager_id = ? AND statut = 'active' FOR UPDATE",
-                    [$tripId, $userId],
-                )
+                $confirmed !== $this->confirmedParticipants($tripId, $driver, true) ||
+                !$this->isUpcoming($trip['date_locale'], $trip['heure_depart'])
             ) {
-                throw new \DomainException('Vous devez avoir une réservation en cours pour contacter le conducteur.');
+                throw new \DomainException('Le trajet ou ses réservations ont changé. Vérifiez vos trajets.');
             }
 
             $actor = $this->orm->one('utilisateur', ['id' => $userId]);
             $message = sprintf(
                 '%s vous écrit au sujet du trajet %s du %s à %s :',
-                $actor['prenom'] . ' ' . $actor['nom'],
+                self::messageAuthor($actor),
                 $trip['sens'],
                 $trip['date_locale'],
                 substr($trip['heure_depart'], 0, 5),
             );
-            $this->notifications->publish(
-                $driver,
-                'trajet_message',
-                mb_strimwidth($message, 0, 199, '…') . ' ' . $comment,
-                $userId,
-                sendEmail: true,
-                rideId: $tripId,
-            );
+            foreach ($targets as $target) {
+                $this->notifications->publish(
+                    $target,
+                    'trajet_message',
+                    $message . ' ' . $comment,
+                    $userId,
+                    sendEmail: true,
+                    rideId: $tripId,
+                );
+            }
         });
     }
 

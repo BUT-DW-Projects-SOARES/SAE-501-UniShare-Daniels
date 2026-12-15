@@ -89,9 +89,17 @@ final class PushConfiguration
 
     public function payload(array $notification = []): string
     {
+        $body = (string) ($notification['contenu'] ?? 'Une nouvelle notification est disponible dans votre compte.');
+        $preview = NotificationService::preview($notification['type'] ?? '', $body);
+        $id = (int) ($notification['notification_id'] ?? 0);
+        $path = ($notification['type'] ?? '') === 'trajet_invitation' ? '/trajets#invitations' : '/notifications';
+        if ($preview !== $body && $id > 0) {
+            $path = '/notifications?message=' . $id;
+        }
+
         return json_encode(
             [
-                'id' => (int) ($notification['notification_id'] ?? 0),
+                'id' => $id,
                 'title' => match ($notification['type'] ?? '') {
                     'reservation' => 'Réservation de covoiturage',
                     'reservation_annulee' => 'Réservation annulée',
@@ -104,15 +112,8 @@ final class PushConfiguration
                     'trajet_invitation_refusee' => 'Invitation refusée',
                     default => 'UniShare',
                 },
-                'body' => mb_substr(
-                    (string) ($notification['contenu'] ??
-                        'Une nouvelle notification est disponible dans votre compte.'),
-                    0,
-                    500,
-                ),
-                'url' =>
-                    rtrim($this->publicUrl, '/') .
-                    (($notification['type'] ?? '') === 'trajet_invitation' ? '/trajets#invitations' : '/notifications'),
+                'body' => mb_substr($preview, 0, 500),
+                'url' => rtrim($this->publicUrl, '/') . $path,
             ],
             JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE,
         );

@@ -2,6 +2,7 @@
 
 namespace App\Service\Admin;
 
+use App\Service\Notification\NotificationService;
 use Doctrine\DBAL\Connection;
 use App\Service\Persistence\OrmStore;
 
@@ -49,7 +50,13 @@ final class AdminNotificationService
             $builder->andWhere($condition);
         }
 
-        return $this->paginate($builder, $page);
+        $result = $this->paginate($builder, $page);
+        foreach ($result['rows'] as &$row) {
+            $row['contenu'] = NotificationService::preview($row['type'], $row['contenu']);
+        }
+        unset($row);
+
+        return $result;
     }
 
     public function cleanNotifications(): int

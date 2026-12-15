@@ -181,6 +181,7 @@ final class AdminUserService
                 $this->orm->delete('calendrier_ade', ['utilisateur_id' => $id]);
                 $this->orm->delete('jeton_compte', ['utilisateur_id' => $id]);
                 $this->orm->delete('changement_email', ['utilisateur_id' => $id]);
+                $this->orm->update('trajet', ['note' => null, 'auteur_note_id' => null], ['auteur_note_id' => $id]);
                 $this->orm->delete('notification', ['utilisateur_id' => $id]);
                 $connection->executeStatement(
                     "UPDATE notification SET acteur_id = NULL, contenu = CASE type

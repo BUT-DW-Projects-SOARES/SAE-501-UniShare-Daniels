@@ -311,10 +311,9 @@ final class RideController
             $time = $request->request->getString('departure');
             $invitees = $request->request->all('invitees');
             $role = $request->request->getString('role');
+            $note = $request->request->getString('note');
+            $recipient = trim($note) === '' ? 'all' : $request->request->getString('recipient');
             if ($role === 'passenger') {
-                if ($invitees) {
-                    throw new \DomainException('Seul le conducteur peut inviter des collègues.');
-                }
                 $this->rides->proposeAsPassenger(
                     $this->user()->getId(),
                     filter_var($request->request->getString('driver_id'), FILTER_VALIDATE_INT) ?: 0,
@@ -323,6 +322,9 @@ final class RideController
                     $time,
                     $request->request->getString('return_time'),
                     $request->request->getInt('capacity'),
+                    $invitees,
+                    $note,
+                    $recipient,
                 );
             } elseif ($role !== 'driver') {
                 throw new \DomainException('Choisissez votre rôle.');
@@ -334,6 +336,8 @@ final class RideController
                     $request->request->getString('return_time'),
                     $request->request->getInt('capacity'),
                     $invitees,
+                    $note,
+                    $recipient,
                 );
             } else {
                 $this->rides->propose(
@@ -343,6 +347,8 @@ final class RideController
                     $time,
                     $request->request->getInt('capacity'),
                     $invitees,
+                    $note,
+                    $recipient,
                 );
             }
             $request
@@ -381,13 +387,16 @@ final class RideController
         $flash = $request->getSession()->getFlashBag();
         try {
             $userId = $this->user()->getId();
+            $recipient = $request->request->getString('recipient');
             $changed = match ($action) {
                 'annuler' => $this->rides->cancel($userId, $id),
                 'accepter', 'refuser' => $this->rides->changeReservation(
                     $userId,
                     $id,
                     $action === 'accepter',
+                    $request->request->getString('comment'),
                     invitation: true,
+                    recipient: $recipient,
                 ),
                 'rejoindre' => $request->request->has('join_direction')
                     ? $this->rides->joinProposal(
@@ -395,8 +404,16 @@ final class RideController
                         $id,
                         $request->request->getString('join_direction'),
                         $request->request->getString('comment'),
+                        $recipient,
+                        $request->request->all('trip_ids'),
                     )
-                    : $this->rides->changeReservation($userId, $id, true, $request->request->getString('comment')),
+                    : $this->rides->changeReservation(
+                        $userId,
+                        $id,
+                        true,
+                        $request->request->getString('comment'),
+                        recipient: $recipient,
+                    ),
                 'quitter' => $this->rides->changeReservation($userId, $id, false),
             };
             $message = match ($action) {
@@ -471,8 +488,14 @@ final class RideController
         $this->checkCsrf($request, 'trip_contacter_' . $id);
         $flash = $request->getSession()->getFlashBag();
         try {
-            $this->rides->contactDriver($this->user()->getId(), $id, $request->request->getString('comment'));
-            $flash->add('ride_success', 'Votre message a été envoyé au conducteur.');
+            $recipient = $request->request->getString('recipient');
+            $this->rides->contact($this->user()->getId(), $id, $request->request->getString('comment'), $recipient);
+            $flash->add(
+                'ride_success',
+                $recipient === 'all'
+                    ? 'Votre message a été envoyé à tous les autres participants confirmés.'
+                    : 'Votre message a été envoyé.',
+            );
         } catch (\DomainException $error) {
             $flash->add('ride_error', $error->getMessage());
         } catch (RetryableException) {

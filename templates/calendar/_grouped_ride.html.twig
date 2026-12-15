@@ -54,7 +54,7 @@
             </button>
             <dialog
                 id="join-group-{{ outbound.id }}"
-                class="action-confirmation"
+                class="action-confirmation ride-booking"
                 aria-labelledby="join-group-title-{{ outbound.id }}"
                 data-form-dialog-target="dialog"
                 data-action="close->form-dialog#resetForm"
@@ -66,6 +66,9 @@
                     data-form-dialog-target="form"
                 >
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_rejoindre_' ~ anchor.id) }}">
+                    {% for ride in available %}
+                        <input type="hidden" name="trip_ids[{{ ride.sens }}]" value="{{ ride.id }}">
+                    {% endfor %}
                     <label>
                         Sens du trajet
                         <select name="join_direction">
@@ -77,8 +80,9 @@
                             {% endfor %}
                         </select>
                     </label>
+                    {% include 'partials/_ride_recipient.html.twig' with {legs: available} only %}
                     <label>
-                        Commentaire au conducteur (facultatif)
+                        Commentaire (facultatif)
                         <textarea name="comment" maxlength="300" rows="2"></textarea>
                     </label>
                     <div class="actions">

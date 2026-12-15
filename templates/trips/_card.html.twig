@@ -62,6 +62,9 @@
         </div>
         {% include 'partials/_ride_seats.html.twig' with {ride: ride} only %}
     </div>
+    {% if ride.note is not null %}
+        <p class="ride-note"><strong>Note de trajet</strong> {{ ride.note }}</p>
+    {% endif %}
     {% if invitation %}
         {% include 'trips/_invitation_actions.html.twig' with {ride: ride} only %}
     {% elseif not history %}
@@ -85,17 +88,19 @@
             </details>
             {% if driver %}
                 {% include 'trips/_edit.html.twig' with {ride: ride} only %}
-            {% else %}
+            {% endif %}
+            {% if not driver or ride.passengers %}
                 <details class="trip-card-contact">
                     <summary class="primary">Contacter</summary>
                     <form
                         action="{{ path('unishare_trip_contact', {id: ride.id}) }}"
                         method="post"
-                        data-turbo-confirm="Envoyer ce message au conducteur ?"
+                        data-turbo-confirm="Envoyer ce message aux destinataires choisis ?"
                     >
                         <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_contacter_' ~ ride.id) }}">
+                        {% include 'partials/_ride_recipient.html.twig' with {legs: [ride]} only %}
                         <label>
-                            Message au conducteur
+                            Message
                             <textarea name="comment" maxlength="300" rows="3" required></textarea>
                         </label>
                         <button class="primary" type="submit">Envoyer le message</button>

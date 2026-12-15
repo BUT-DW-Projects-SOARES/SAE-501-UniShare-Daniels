@@ -364,6 +364,33 @@ dialog {
 #dialog {
     width: min(660px, calc(100% - 28px));
 }
+.ride-booking form,
+.ride-booking label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--heading-gap);
+    width: 100%;
+    margin: 0;
+}
+.ride-booking label {
+    gap: 6px;
+}
+.ride-booking .actions {
+    margin-top: 0;
+}
+.ride-booking textarea {
+    width: 100%;
+    min-width: 0;
+    resize: vertical;
+    padding: var(--control-padding);
+    border: 1px solid var(--line);
+}
+#dialog textarea[name='note'] {
+    display: block;
+    width: 100%;
+    margin-top: 6px;
+    resize: vertical;
+}
 .proposal-role {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

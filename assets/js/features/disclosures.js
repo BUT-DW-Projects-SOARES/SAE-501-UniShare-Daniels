@@ -61,7 +61,27 @@ export function initDisclosures(signal) {
         },
         { signal },
     );
-    document.addEventListener('turbo:before-cache', settleAll, { signal });
+    const contacts = document.querySelectorAll('.trip-card-contact');
+    for (const contact of contacts) {
+        contact.addEventListener(
+            'toggle',
+            () => {
+                if (!contact.open) contact.querySelector('form').reset();
+            },
+            { signal },
+        );
+    }
+    document.addEventListener(
+        'turbo:before-cache',
+        () => {
+            settleAll();
+            for (const contact of contacts) {
+                contact.open = false;
+                contact.querySelector('form').reset();
+            }
+        },
+        { signal },
+    );
     reducedMotion.addEventListener('change', settleAll, { signal });
     signal.addEventListener('abort', settleAll, { once: true });
 }
