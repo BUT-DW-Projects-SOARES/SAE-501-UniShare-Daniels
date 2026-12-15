@@ -82,7 +82,7 @@
         {% set countMonth = personal ? stats.personalMonth : stats.generalMonth %}
         {% set countYear = personal ? stats.personalYear : stats.generalYear %}
         <div class="statistics-metrics">
-            {% for key, title in {rides: 'Trajets', days: 'Jours covoiturés', averageOccupants: 'Occupants par voiture'} %}
+            {% for key, title in {rides: 'Trajets', days: 'Jours covoiturés', averageOccupants: 'Personnes par covoiturage'} %}
                 <section class="panel statistics-metric">
                     <h2>{{ title }}</h2>
                     {% if key == 'averageOccupants' %}
