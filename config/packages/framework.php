@@ -5,7 +5,7 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 return static function (ContainerConfigurator $container): void {
     $framework = [
         'secret' => '%env(APP_SECRET)%',
-        'session' => ['cookie_secure' => 'auto', 'cookie_samesite' => 'lax'],
+        'session' => ['name' => 'UNISHARESESSID', 'cookie_secure' => 'auto', 'cookie_samesite' => 'lax'],
         'csrf_protection' => true,
     ];
     if ($container->env() === 'test') {

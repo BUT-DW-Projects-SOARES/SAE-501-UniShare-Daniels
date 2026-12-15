@@ -9,6 +9,7 @@ use App\Service\Persistence\OrmStore;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
@@ -123,6 +124,28 @@ final class LoginTest extends WebTestCase
         self::assertResponseRedirects('/connexion');
     }
 
+    public function testLoginAndLogoutLeaveOtherApplicationsCookiesUntouched(): void
+    {
+        $email = $this->createUser('ROLE_ENSEIGNANT');
+        $options = self::getContainer()->getParameter('session.storage.options');
+        self::assertSame('UNISHARESESSID', $options['name']);
+        $jar = $this->browser->getCookieJar();
+        $otherCookies = ['PHPSESSID' => 'other-session', 'REMEMBERME' => 'other-persistent'];
+        foreach ($otherCookies as $name => $value) {
+            $jar->set(new Cookie($name, $value, domain: 'localhost'));
+        }
+
+        $this->signIn($email);
+        self::assertResponseRedirects('/calendrier');
+        $page = $this->browser->followRedirect();
+        self::assertResponseIsSuccessful();
+        $this->browser->submit($page->filter('.logout-form')->first()->form());
+        self::assertResponseRedirects('/connexion');
+        foreach ($otherCookies as $name => $value) {
+            self::assertSame($value, $jar->get($name)?->getValue());
+        }
+    }
+
     public function testRememberMeSurvivesSessionRemovalAndHonoursSuspension(): void
     {
         $email = $this->createUser('ROLE_ENSEIGNANT');
@@ -135,17 +158,16 @@ final class LoginTest extends WebTestCase
             ]),
         );
         self::assertResponseRedirects('/calendrier');
-        $cookies = $this->browser->getCookieJar()->all();
-        self::assertNotEmpty(array_filter($cookies, static fn($cookie) => $cookie->getName() === 'REMEMBERME'));
-        foreach ($cookies as $cookie) {
-            if ($cookie->getName() !== 'REMEMBERME') {
-                $this->browser->getCookieJar()->expire($cookie->getName());
-            }
-        }
+        $jar = $this->browser->getCookieJar();
+        $session = self::getContainer()->get('session.factory')->createSession()->getName();
+        self::assertNotNull($jar->get('UNISHARE_REMEMBERME'));
+        $jar->expire($session);
         $this->browser->request('GET', '/compte');
         self::assertResponseIsSuccessful();
 
         $this->database->update('utilisateur', ['suspendu_le' => gmdate('Y-m-d H:i:s')], ['email' => $email]);
+        $jar->expire($session);
+        self::assertNotNull($jar->get('UNISHARE_REMEMBERME'));
         $this->browser->request('GET', '/compte');
         self::assertResponseRedirects('/connexion');
     }
