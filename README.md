@@ -235,6 +235,7 @@ Le jeu de démonstration (trajets à venir et passés, réservations, notificati
 ### Exemples
 
 - `/calendrier?vue=semaine&date=2026-11-19` sélectionne un jour dans sa semaine.
+- `/calendrier?vue=planning&date=2026-11-19` compare les covoiturages du lundi au dimanche. Dans le menu, **Planning** affiche les horaires, places et compatibilités par sens. Une date ou une carte ouvre **Jour**. Le bouton **+** ouvre la création à cette date, même sans cours ADE. **Semaine** reste la vue par défaut.
 - `/calendrier?vue=mois&date=2026-11-19` affiche les dates du mois.
 - `/calendrier?vue=personnalise&du=2026-11-19&au=2026-11-25` affiche une période de sept jours.
 

@@ -38,10 +38,28 @@ final class RideController
         $selected = self::parseDate($date) ?? $now->setTime(0, 0);
         $id = $this->user()->getId();
         $mode = $request->query->getString('vue', 'semaine');
-        $mode = in_array($mode, ['jour', 'personnalise', 'semaine', 'mois'], true) ? $mode : 'semaine';
+        $mode = in_array($mode, ['jour', 'personnalise', 'semaine', 'planning', 'mois'], true) ? $mode : 'semaine';
         $calendar = self::calendarPeriod($selected, $mode, $request);
         $selected = $calendar['selected'];
         $date = $selected->format('Y-m-d');
+        if ($mode === 'planning') {
+            $week = $this->rides->week($calendar['weekStart'], $calendar['weekEnd'], $id, $now);
+            foreach ($calendar['calendarDays'] as $index => $day) {
+                $key = $day['date'];
+                $calendar['calendarDays'][$index] += [
+                    'groups' => $this->groupOffers($week['offers'][$key] ?? []),
+                    'canPropose' =>
+                        $this->rides->isUpcoming($key, '23:59', $now) && count($week['engaged'][$key] ?? []) < 2,
+                ];
+            }
+
+            return $this->view->render($request, 'calendar/index', [
+                ...$calendar,
+                'date' => $date,
+                'today' => $now->format('Y-m-d'),
+            ]);
+        }
+
         $minimum = $suggestedDeparture = $suggestedReturn = null;
         if ($date === $now->format('Y-m-d') && $selected->getOffset() === $selected->setTime(23, 59)->getOffset()) {
             $nextMinute = $now->modify('+1 minute');
@@ -68,12 +86,12 @@ final class RideController
     {
         $start = match ($mode) {
             'mois' => $selected->modify('first day of this month'),
-            'semaine' => $selected->modify('monday this week'),
+            'semaine', 'planning' => $selected->modify('monday this week'),
             default => $selected,
         };
         $end = match ($mode) {
             'mois' => $start->modify('last day of this month'),
-            'semaine', 'personnalise' => $start->modify('+6 days'),
+            'semaine', 'planning', 'personnalise' => $start->modify('+6 days'),
             default => $start,
         };
         if ($mode === 'personnalise') {

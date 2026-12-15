@@ -1,0 +1,51 @@
+{% from 'partials/_person.html.twig' import person %}
+<div class="ride-week" role="region" aria-label="Covoiturages de la semaine" tabindex="0">
+    {% for day in calendarDays %}
+        {% set detail = {date: day.date, vue: 'jour'} %}
+        <section class="week-column weekday-{{ day.weekday }}">
+            <div class="week-heading">
+                <h2>
+                    <a
+                        href="{{ path('unishare_calendar', detail) }}"
+                        aria-label="{{ day.label }}"
+                        {% if day.date == today %}
+                            aria-current="date"
+                        {% endif %}
+                    >
+                        <time datetime="{{ day.date }}">{{ day.short }}</time>
+                    </a>
+                </h2>
+                {% if day.canPropose %}
+                    <a
+                        class="week-create"
+                        href="{{ path('unishare_calendar', detail|merge({creer: 1})) }}"
+                        aria-label="Créer un covoiturage le {{ day.label }}"
+                    >
+                        <span class="interface-icon" aria-hidden="true"><span class="us us-plus"></span></span>
+                    </a>
+                {% endif %}
+            </div>
+            {% for group in day.groups %}
+                {% set driver = group|first %}
+                <a class="week-offer" href="{{ path('unishare_calendar', detail) }}">
+                    {{ person(driver.conducteur_id, driver.driver, driver.has_avatar) }}
+                    {% for ride in group %}
+                        <span class="week-leg">
+                            <strong>{{ ride.sens | capitalize }} · {{ ride.heure_depart|slice(0, 5) }}</strong>
+                            <span>
+                                {{- ride.available > 0 ? ride.available ~ (ride.available == 1 ? ' place' : ' places') : 'Complet' -}}
+                            </span>
+                            {% if ride.score is null %}
+                                <span>Compatibilité indisponible</span>
+                            {% else %}
+                                <span><span class="visually-hidden">Compatibilité </span>{{ ride.score }} %</span>
+                            {% endif %}
+                        </span>
+                    {% endfor %}
+                </a>
+            {% else %}
+                <p>Aucun covoiturage</p>
+            {% endfor %}
+        </section>
+    {% endfor %}
+</div>
