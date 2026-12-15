@@ -6,7 +6,7 @@ import { JSDOM } from 'jsdom';
 
 registerHooks({
     load(url, context, next) {
-        if (url.endsWith('/assets/js/features/calendar.js'))
+        if (url.endsWith('/assets/js/features/calendar.js') || url.endsWith('/assets/js/features/disclosures.js'))
             return { format: 'module', source: readFileSync(new URL(url), 'utf8'), shortCircuit: true };
         return next(url, context);
     },
@@ -173,6 +173,9 @@ test('passenger selects an available driver and Turbo resets the role', () => {
     document.querySelector('dialog').close = () => {};
     const form = document.getElementById('form');
     const { direction, role, capacity } = form.elements;
+    const note = form.elements.note;
+    assert.equal(note.maxLength, 300);
+    note.value = 'Parking';
     const invitations = form.querySelector('#proposal-invitees');
     invitations.innerHTML = [5, 6]
         .map(
@@ -205,7 +208,15 @@ test('passenger selects an available driver and Turbo resets the role', () => {
     assert.equal(same.disabled, true);
     assert.equal(capacity.validity.customError, false);
     assert.deepEqual(new dom.window.FormData(form).getAll('invitees[]'), ['6']);
+    const recipient = form.elements.recipient;
+    assert.deepEqual(
+        [...recipient.options].map((option) => option.value),
+        ['all', '5', '6'],
+    );
+    recipient.value = '5';
     role[0].click();
+    assert.equal(recipient.value, '');
+    assert.equal(recipient.validity.valueMissing, true);
     assert.equal(section.hidden || section.disabled, false);
     assert.equal(same.disabled, false);
     assert.equal(other.checked, true);
@@ -219,5 +230,61 @@ test('passenger selects an available driver and Turbo resets the role', () => {
     document.dispatchEvent(new Event('turbo:before-cache'));
     assert.equal(field.disabled, true);
     assert.equal(role.value, '');
+    assert.equal(note.value, '');
+    dom.window.close();
+});
+
+test('contact resets the recipient and private draft on closing and before Turbo caching', async () => {
+    const { initDisclosures } = await import('../../assets/js/features/disclosures.js');
+    const card = readFileSync(new URL('../../templates/trips/_card.html.twig', import.meta.url), 'utf8');
+    const partial = readFileSync(
+        new URL('../../templates/partials/_ride_recipient.html.twig', import.meta.url),
+        'utf8',
+    );
+    const dom = new JSDOM(
+        card
+            .slice(card.indexOf('<details class="trip-card-contact"'))
+            .replace(/{% include .*ride_recipient.*%}/, partial),
+    );
+    for (const name of ['document', 'Event', 'AbortController']) globalThis[name] = dom.window[name];
+    globalThis.matchMedia = () => ({ matches: true, addEventListener() {} });
+    const controller = new AbortController();
+    initDisclosures(controller.signal);
+    const contact = document.querySelector('details');
+    const recipient = contact.querySelector('select');
+    for (const event of ['toggle', 'turbo:before-cache']) {
+        contact.open = true;
+        recipient.selectedIndex = 1;
+        contact.querySelector('textarea').value = 'Privé';
+        if (event === 'toggle') contact.open = false;
+        (event === 'toggle' ? contact : document).dispatchEvent(new Event(event));
+        contact.open = true;
+        assert.equal(recipient.value, 'all');
+        assert.equal(contact.querySelector('textarea').value, '');
+    }
+    controller.abort();
+    dom.window.close();
+});
+
+test('grouped bookings restrict individual choices to the selected legs and reset on reopening', () => {
+    const dom = new JSDOM(
+        '<form><select name="join_direction"><option>aller_retour</option><option>aller</option></select><select name="recipient" required><option value="all">Tout le monde</option><option value="1">Conducteur</option><option value="2" data-directions="aller">Passager</option></select></form>',
+    );
+    for (const name of ['document', 'Event', 'AbortController']) globalThis[name] = dom.window[name];
+    initCalendar(new AbortController().signal);
+    const form = document.querySelector('form');
+    const { join_direction: direction, recipient } = form.elements;
+    assert.equal(recipient.querySelectorAll('option:not(:disabled)').length, 2);
+    direction.value = 'aller';
+    direction.dispatchEvent(new Event('change'));
+    recipient.value = '2';
+    assert.equal(recipient.value, '2');
+    direction.value = 'aller_retour';
+    direction.dispatchEvent(new Event('change'));
+    assert.equal(recipient.validity.valueMissing, true);
+    form.reset();
+    assert.equal(recipient.value, 'all');
+    document.dispatchEvent(new Event('turbo:before-cache'));
+    assert.equal(recipient.options.length, 3);
     dom.window.close();
 });

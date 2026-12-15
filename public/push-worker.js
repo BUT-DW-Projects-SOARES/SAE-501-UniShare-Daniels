@@ -12,6 +12,7 @@ self.addEventListener('push', (event) => {
         /* Un message malformé garde un texte de secours. */
     }
     const id = Number.isSafeInteger(payload.id) && payload.id > 0 ? payload.id : 0;
+    const detail = id && typeof payload.url === 'string' && payload.url.endsWith('/notifications?message=' + id);
     event.waitUntil(
         self.registration.showNotification(
             typeof payload.title === 'string' ? payload.title.slice(0, 100) : 'UniShare',
@@ -23,7 +24,7 @@ self.addEventListener('push', (event) => {
                         : 'Une nouvelle notification est disponible dans votre compte.',
                 tag: `unishare-notification-${id}`,
                 renotify: true,
-                data: { url: notificationsUrl },
+                data: { url: detail ? notificationsUrl + '?message=' + id : notificationsUrl },
             },
         ),
     );

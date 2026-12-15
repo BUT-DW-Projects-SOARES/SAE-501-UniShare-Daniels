@@ -75,7 +75,10 @@
 .trip-card-actions > details form {
     margin-block-start: 8px;
 }
+.trip-card-contact select,
 .trip-card-contact textarea {
+    min-width: 0;
+    margin-top: 6px;
     display: block;
     width: 100%;
 }
@@ -88,4 +91,8 @@
     .trips-layout {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+}
+
+.ride-note {
+    overflow-wrap: anywhere;
 }

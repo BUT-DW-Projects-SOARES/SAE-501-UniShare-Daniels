@@ -24,9 +24,19 @@ final class NotificationTest extends TestCase
             $otherUser = $this->insertTeacher($database, $otherEmail);
             $ownId = $this->insertNotification($database, $user, 'Un covoiturage a été annulé.');
             $otherId = $this->insertNotification($database, $otherUser, 'Notification privée du second compte.');
+            $hidden = $this->insertNotification($database, $user, '<b>Message push</b>');
+            $database->update(
+                'notification',
+                ['masquee_le' => gmdate('Y-m-d H:i:s'), 'type' => 'trajet_message'],
+                ['id' => $hidden],
+            );
+            $database->update('notification', ['type' => 'trajet_message'], ['id' => $otherId]);
+            $database->update('notification', ['type' => 'trajet_message'], ['id' => $ownId]);
             $kernel->shutdown();
 
             $browser = new KernelBrowser($kernel);
+            $browser->request('GET', '/notifications?message=' . $hidden);
+            self::assertTrue($browser->getResponse()->isRedirect());
             $login = $browser->request('GET', '/connexion');
             $browser->submit(
                 $login->filterXPath('//form[@id="login-form"]')->form([
@@ -36,7 +46,12 @@ final class NotificationTest extends TestCase
             );
             self::assertSame(302, $browser->getResponse()->getStatusCode());
 
+            $browser->followRedirect();
+            self::assertStringContainsString('&lt;b&gt;Message push&lt;/b&gt;', $browser->getResponse()->getContent());
+            $browser->request('GET', '/notifications?message=' . $otherId);
+            self::assertStringNotContainsString('Notification privée', $browser->getResponse()->getContent());
             $list = $browser->request('GET', '/notifications');
+            self::assertStringNotContainsString('Message push', $browser->getResponse()->getContent());
             self::assertSame(200, $browser->getResponse()->getStatusCode());
             self::assertCount(
                 3,
@@ -84,6 +99,18 @@ final class NotificationTest extends TestCase
             self::assertCount(0, $list->filter('.notification-list'));
             self::assertCount(0, $list->selectButton('Vider l’historique'));
             self::assertSame('Votre historique de notifications a été vidé.', $list->filter('.toast-message')->text());
+            foreach ([$hidden, $ownId] as $id) {
+                $detail = $browser->request('GET', '/notifications?message=' . $id);
+                self::assertCount(0, $detail->filter('.notifications-page article'));
+            }
+            $newId = $this->insertNotification($database, $user, 'Nouveau message push');
+            $database->update(
+                'notification',
+                ['masquee_le' => gmdate('Y-m-d H:i:s'), 'type' => 'trajet_message'],
+                ['id' => $newId],
+            );
+            $browser->request('GET', '/notifications?message=' . $newId);
+            self::assertStringContainsString('Nouveau message push', $browser->getResponse()->getContent());
         } finally {
             $database->executeStatement('DELETE FROM utilisateur WHERE email IN (?, ?)', [$email, $otherEmail]);
             $kernel->shutdown();

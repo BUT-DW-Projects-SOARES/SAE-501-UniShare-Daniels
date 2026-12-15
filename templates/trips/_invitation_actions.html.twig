@@ -6,6 +6,16 @@
             data-turbo-confirm="{{ action == 'accepter' ? 'Accepter l’invitation et confirmer votre place ?' : 'Refuser l’invitation et libérer la place ?' }}"
         >
             <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_' ~ action ~ '_' ~ ride.id) }}">
+            {% if action == 'accepter' %}
+                <details class="ride-join-comment">
+                    <summary class="disclosure-button">Ajouter un commentaire</summary>
+                    {% include 'partials/_ride_recipient.html.twig' with {legs: [ride]} only %}
+                    <label>
+                        Commentaire (facultatif)
+                        <textarea name="comment" maxlength="300" rows="2"></textarea>
+                    </label>
+                </details>
+            {% endif %}
             <button class="{{ action == 'accepter' ? 'primary' : 'outline' }}" type="submit">{{ label }}</button>
         </form>
     {% endfor %}

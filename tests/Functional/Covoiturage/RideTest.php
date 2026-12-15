@@ -6,8 +6,10 @@ use App\Command\SendRideMailsCommand;
 use App\Kernel;
 use App\Security\User;
 use App\Service\Ade\CalendarImport;
+use App\Service\Admin\AdminNotificationService;
 use App\Service\Covoiturage\RideService;
 use App\Service\Notification\NotificationService;
+use App\Service\Notification\PushConfiguration;
 use App\Service\Notification\RideMailQueue;
 use App\Service\Notification\UniShareMailer;
 use App\Service\Persistence\OrmStore;
@@ -816,7 +818,13 @@ final class RideTest extends TestCase
         $form = $page
             ->selectButton('Enregistrer le covoiturage')
             ->form(['role' => 'passenger', 'direction' => 'aller_retour']);
-        $data = ['driver_id' => $driver] + $form->getPhpValues();
+        $data = ['driver_id' => $driver, 'note' => ' Près du quai '] + $form->getPhpValues();
+        $legacy = $data;
+        unset($legacy['recipient']);
+        $browser->request('POST', $form->getUri(), $legacy);
+        self::assertSame([], $this->rides->myRides($driver));
+        $browser->request('POST', $form->getUri(), ['note' => str_repeat('é', 301)] + $data);
+        self::assertSame([], $this->rides->myRides($driver));
         foreach ([[1, $guest], [9, $guest], [2, $driver], [2, $passenger]] as [$capacity, $invalid]) {
             $browser->request('POST', $form->getUri(), ['capacity' => $capacity, 'invitees' => [$invalid]] + $data);
             self::assertSame(303, $browser->getResponse()->getStatusCode());
@@ -826,6 +834,8 @@ final class RideTest extends TestCase
         self::assertSame(303, $browser->getResponse()->getStatusCode());
         self::assertCount(2, $this->rides->myRides($passenger));
         foreach ($this->rides->myRides($driver) as $trip) {
+            self::assertSame('Près du quai', $trip['note']);
+            self::assertSame($passenger, (int) $trip['auteur_note_id']);
             self::assertSame(0, (int) $trip['available']);
             self::assertCount(1, $trip['passengers']);
             self::assertCount(1, $trip['invitees']);
@@ -1349,7 +1359,285 @@ final class RideTest extends TestCase
         self::assertCount(0, $page->selectButton('Confirmer mon départ'));
     }
 
-    public function testPassengerCanContactOnlyTheDriverOfAnActiveReservation(): void
+    public function testNoteAccessIsIndependentForEachLeg(): void
+    {
+        $driver = $this->teacher();
+        $guest = $this->teacher();
+        $other = $this->teacher();
+        $note = '<b>Quai 2</b>';
+        $pair = $this->rides->proposeRoundTrip($driver, $this->date, '07:15', '17:15', 2, [$guest], $note);
+        $notes = fn(int $viewer, ?\DateTimeImmutable $now = null) => array_column(
+            $this->rides->offers($this->date, $viewer, [], $now),
+            'note',
+            'sens',
+        );
+        self::assertSame(['aller' => null, 'retour' => null], $notes($other));
+        self::assertSame([$note, $note], array_column($this->rides->myRides($guest), 'note'));
+        self::assertSame(
+            ['aller' => null, 'retour' => $note],
+            $notes($guest, new \DateTimeImmutable($this->date . ' 12:00 Europe/Paris')),
+        );
+        $this->rides->changeReservation($guest, $pair['aller'], false, invitation: true);
+        $this->rides->changeReservation($guest, $pair['retour'], true, invitation: true);
+        self::assertSame(['aller' => null, 'retour' => $note], $notes($guest));
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($guest));
+        foreach (['/trajets', '/calendrier?date=' . $this->date] as $path) {
+            $page = $browser->request('GET', $path);
+            self::assertCount(1, $page->filter('.ride-note'));
+            self::assertStringContainsString('&lt;b&gt;', $page->filter('.ride-note')->html());
+        }
+        $this->rides->changeReservation($guest, $pair['retour'], false);
+        self::assertSame([null], array_column($this->rides->myRides($guest), 'note'));
+        self::assertSame(['aller' => null, 'retour' => null], $notes($guest));
+    }
+
+    public function testContactRechecksConfirmedRecipientsAndTheirPreferences(): void
+    {
+        $driver = $this->teacher();
+        $first = $this->teacher();
+        $second = $this->teacher();
+        $guest = $this->teacher();
+        $trip = $this->rides->propose($driver, $this->date, 'aller', '07:15', 3, [$guest]);
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($driver));
+        $page = $browser->request('GET', '/trajets');
+        self::assertCount(0, $page->filter('.ride-note, .trip-card-contact'));
+        $this->rides->changeReservation($first, $trip, true, 'Privé');
+        $this->rides->changeReservation($second, $trip, true);
+        self::assertEquals(
+            [$driver],
+            $this->database->fetchFirstColumn(
+                "SELECT utilisateur_id FROM notification WHERE acteur_id = ? AND contenu LIKE '%Privé%'",
+                [$first],
+            ),
+        );
+        $this->database->update(
+            'utilisateur',
+            ['notifications_site' => 0, 'notifications_email' => 1, 'notifications_push' => 1],
+            ['id' => $first],
+        );
+        $endpoint = 'https://push.example.invalid/' . $first;
+        $this->database->insert('push_subscription', [
+            'utilisateur_id' => $first,
+            'endpoint' => $endpoint,
+            'endpoint_hash' => hash('sha256', $endpoint),
+            'p256dh' => str_repeat('a', 87),
+            'auth' => str_repeat('b', 22),
+            'cree_le' => gmdate('Y-m-d H:i:s'),
+        ]);
+        $page = $browser->request('GET', '/trajets');
+        $form = $page->selectButton('Envoyer le message')->form(['recipient' => 'all', 'comment' => 'Départ quai 2']);
+        $browser->request('POST', $form->getUri(), ['_csrf_token' => 'invalid'] + $form->getPhpValues());
+        self::assertSame(403, $browser->getResponse()->getStatusCode());
+        $browser->submit($form);
+        $browser->submit($form, ['recipient' => (string) $second]);
+        $messages = fn() => $this->database->fetchAllNumeric(
+            "SELECT n.utilisateur_id, n.masquee_le IS NULL, m.notification_id IS NOT NULL, p.notification_id IS NOT NULL
+             FROM notification n LEFT JOIN ride_mail_outbox m ON m.notification_id = n.id
+             LEFT JOIN push_outbox p ON p.notification_id = n.id WHERE n.acteur_id = ? AND n.type = 'trajet_message' ORDER BY n.id",
+            [$driver],
+        );
+        self::assertEquals([[$first, 0, 1, 1], [$second, 1, 0, 0], [$second, 1, 0, 0]], $messages());
+        $this->rides->changeReservation($second, $trip, false);
+        $reject = function (int $actor, string $target, string $text = 'Message') use ($trip): void {
+            try {
+                $this->rides->contact($actor, $trip, $text, $target);
+                self::fail('Envoi non autorisé.');
+            } catch (\DomainException $error) {
+                self::assertNotEmpty($error->getMessage());
+            }
+        };
+        foreach (['', (string) $guest, (string) $second, '999999', "$first,$second"] as $target) {
+            $reject($driver, $target);
+        }
+        $admin = new AdminNotificationService(new OrmStore($this->kernel->getContainer()->get('doctrine')));
+        $rows = $admin->notifications('trajet_message', '', 1)['rows'];
+        self::assertNotEmpty($rows);
+        foreach ($rows as $row) {
+            self::assertStringNotContainsString('Départ quai 2', $row['contenu']);
+        }
+        $reject($first, (string) $first);
+        $reject($second, 'all');
+        $reject($guest, 'all');
+        $reject($driver, 'all', '  ');
+        $reject($driver, 'all', str_repeat('é', 301));
+        $this->database->update('trajet', ['date_locale' => '2020-01-01'], ['id' => $trip]);
+        $reject($driver, 'all');
+        $this->database->update('trajet', ['date_locale' => $this->date, 'statut' => 'annule'], ['id' => $trip]);
+        $reject($first, '');
+        self::assertCount(3, $messages());
+    }
+
+    public function testPrivateMessagesStayOutOfPushPreviews(): void
+    {
+        $config = $this->kernel->getContainer()->get('test.service_container')->get(PushConfiguration::class);
+        foreach (
+            ['reservation', 'trajet_invitation_acceptee', 'trajet_invitation', 'trajet_conducteur', 'trajet_message']
+            as $type
+        ) {
+            $body = $type === 'trajet_message' ? 'Message : secret' : 'Trajet. Commentaire : secret';
+            $payload = $config->payload(['type' => $type, 'contenu' => $body, 'notification_id' => 42]);
+            self::assertStringNotContainsString('secret', $payload);
+            self::assertStringEndsWith('/notifications?message=42', json_decode($payload, true)['url']);
+        }
+    }
+
+    public function testGroupedBookingRejectsMissingRecipientAndReplacedLeg(): void
+    {
+        $driver = $this->teacher();
+        $passenger = $this->teacher();
+        $pair = $this->rides->proposeRoundTrip($driver, $this->date, '07:15', '17:15', 2);
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($passenger));
+        $page = $browser->request('GET', '/calendrier?date=' . $this->date);
+        $form = $page->selectButton('Confirmer la réservation')->form(['comment' => 'Ancienne sélection']);
+        $legacy = $form->getPhpValues();
+        unset($legacy['recipient']);
+        $browser->request('POST', $form->getUri(), $legacy);
+        self::assertSame([], $this->rides->myRides($passenger));
+        $this->rides->cancel($driver, $pair['retour']);
+        $this->rides->propose($driver, $this->date, 'retour', '18:15', 2);
+        $browser->submit($form);
+        self::assertSame([], $this->rides->myRides($passenger));
+        self::assertSame(
+            0,
+            (int) $this->database->fetchOne('SELECT COUNT(*) FROM notification WHERE acteur_id = ?', [$passenger]),
+        );
+        $legacy['comment'] = '';
+        $legacy['join_direction'] = 'aller';
+        $browser->request('POST', $form->getUri(), $legacy);
+        self::assertEquals([$pair['aller']], array_column($this->rides->myRides($passenger), 'id'));
+    }
+
+    public function testPrivateProposalAndBookingNeverFallBackToTheGroup(): void
+    {
+        $driver = $this->teacher();
+        $first = $this->teacher();
+        $guest = $this->teacher();
+        $actor = $this->teacher();
+        $recipients = fn(string $text) => $this->database->fetchFirstColumn(
+            'SELECT utilisateur_id FROM notification WHERE contenu LIKE ? ORDER BY utilisateur_id',
+            ['%' . $text . '%'],
+        );
+        try {
+            $this->rides->proposeRoundTrip(
+                $driver,
+                $this->date,
+                '07:15',
+                '17:15',
+                4,
+                [$guest],
+                'Choix invalide',
+                (string) $first,
+            );
+            self::fail('Un tiers ne peut pas lire la note.');
+        } catch (\DomainException) {
+            self::assertSame([], $this->rides->myRides($driver));
+        }
+        $pair = $this->rides->proposeRoundTrip(
+            $driver,
+            $this->date,
+            '07:15',
+            '17:15',
+            4,
+            [$guest],
+            'Invitation privée',
+            (string) $guest,
+        );
+        self::assertSame([null, null], array_column($this->rides->myRides($driver), 'note'));
+        self::assertEquals([$guest, $guest], $recipients('Invitation privée'));
+        $this->rides->changeReservation($first, $pair['aller'], true);
+        try {
+            $this->rides->joinProposal($actor, $pair['aller'], 'aller_retour', 'Pas de fuite', (string) $first);
+            self::fail('La personne ne participe pas au retour.');
+        } catch (\DomainException) {
+            self::assertSame([], $recipients('Pas de fuite'));
+            self::assertSame([], $this->rides->myRides($actor));
+        }
+        $this->rides->joinProposal($actor, $pair['aller'], 'aller', 'Seul passager', (string) $first);
+        self::assertEquals([$first], $recipients('Seul passager'));
+        $this->rides->changeReservation($guest, $pair['aller'], true, 'Accord privé', true, (string) $actor);
+        self::assertEquals([$actor], $recipients('Accord privé'));
+        self::assertSame(
+            1,
+            (int) $this->database->fetchOne(
+                "SELECT COUNT(*) FROM notification WHERE utilisateur_id = ? AND acteur_id = ? AND type = 'trajet_invitation_acceptee'",
+                [$driver, $guest],
+            ),
+        );
+    }
+
+    public function testPrivateDesignationPreservesLongMessageAndTripDetails(): void
+    {
+        $driver = $this->teacher();
+        $passenger = $this->teacher();
+        $guest = $this->teacher();
+        $this->database->update(
+            'utilisateur',
+            ['prenom' => str_repeat('A', 100), 'nom' => str_repeat('B', 100)],
+            ['id' => $passenger],
+        );
+        $this->rides->proposeAsPassenger(
+            $passenger,
+            $driver,
+            $this->date,
+            'retour',
+            '17:15',
+            '',
+            2,
+            [$guest],
+            str_repeat('é', 300),
+            (string) $driver,
+        );
+        self::assertSame([null], array_column($this->rides->myRides($guest), 'note'));
+        $rows = $this->database->fetchAllKeyValue(
+            'SELECT utilisateur_id, contenu FROM notification WHERE acteur_id = ?',
+            [$passenger],
+        );
+        self::assertStringNotContainsString('Commentaire', $rows[$guest]);
+        self::assertStringContainsString('retour du ', $rows[$driver]);
+        self::assertStringEndsWith(str_repeat('é', 300), $rows[$driver]);
+    }
+
+    public function testCommentsAndContactsTargetOnlyConfirmedMembersOfEachLeg(): void
+    {
+        $driver = $this->teacher();
+        $first = $this->teacher();
+        $other = $this->teacher();
+        $actor = $this->teacher();
+        $guest = $this->teacher();
+        $this->database->update(
+            'utilisateur',
+            ['prenom' => str_repeat('A', 100), 'nom' => str_repeat('B', 100)],
+            ['id' => $actor],
+        );
+        $pair = $this->rides->proposeRoundTrip($driver, $this->date, '07:15', '17:15', 4, [$guest]);
+        $this->rides->changeReservation($first, $pair['aller'], true);
+        $this->rides->changeReservation($other, $pair['retour'], true);
+        $this->rides->joinProposal($actor, $pair['aller'], 'aller', str_repeat('é', 300));
+        $recipients = fn(string $text) => $this->database->fetchFirstColumn(
+            'SELECT utilisateur_id FROM notification WHERE contenu LIKE ? ORDER BY utilisateur_id',
+            ['%' . $text . '%'],
+        );
+        self::assertEquals(
+            [$driver, $first],
+            $recipients('aller du ' . $this->date . ' à 07:15. Commentaire : ' . str_repeat('é', 300)),
+        );
+        $this->rides->contact($actor, $pair['aller'], 'Message collectif');
+        self::assertEquals([$driver, $first], $recipients('Message collectif'));
+        $this->rides->contact($actor, $pair['aller'], 'Entre passagers', (string) $first);
+        self::assertEquals([$first], $recipients('Entre passagers'));
+        $this->rides->changeReservation($guest, $pair['retour'], true, 'Retour uniquement', invitation: true);
+        self::assertEquals([$driver, $other], $recipients('Retour uniquement'));
+        $this->rides->changeReservation($guest, $pair['aller'], false, 'Refus privé', invitation: true);
+        self::assertSame([], $recipients('Refus privé'));
+    }
+
+    public function testPassengerCanContactTheGroupOfAnActiveReservation(): void
     {
         $driver = $this->teacher();
         $passenger = $this->teacher();
@@ -1365,7 +1653,7 @@ final class RideTest extends TestCase
         $browser->submit($form);
         self::assertSame(303, $browser->getResponse()->getStatusCode());
         self::assertSame(
-            'Votre message a été envoyé au conducteur.',
+            'Votre message a été envoyé à tous les autres participants confirmés.',
             $browser->followRedirect()->filter('.toast-message')->text(),
         );
         $messages = $this->database->fetchAllAssociative(
@@ -1439,7 +1727,13 @@ final class RideTest extends TestCase
         $page = $browser->request('GET', '/trajets');
         $browser->request('POST', "/trajets/$tripId/accepter", ['_csrf_token' => 'invalid']);
         self::assertSame(403, $browser->getResponse()->getStatusCode());
-        $browser->submit($page->filter('#invitations')->selectButton('Accepter')->form());
+        $browser->submit(
+            $page
+                ->filter('#invitations')
+                ->selectButton('Accepter')
+                ->form(['comment' => 'Sac bleu']),
+        );
+        self::assertStringContainsString('Sac bleu', $notifications->listForUser($driver)[0]['contenu']);
         self::assertSame(303, $browser->getResponse()->getStatusCode());
         self::assertFalse($this->rides->changeReservation($accepts, $tripId, true, invitation: true));
         self::assertSame(

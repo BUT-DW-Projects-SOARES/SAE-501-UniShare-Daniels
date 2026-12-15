@@ -390,6 +390,14 @@ test('service worker shows distinct detailed messages and restricts clicks to it
         });
         await pending;
         assert.notEqual(shown[0][0], shown[1][0]);
+        listeners.push({
+            data: { json: () => ({ id: 53, url: 'https://example.invalid/notifications?message=53' }) },
+            waitUntil: (value) => {
+                pending = value;
+            },
+        });
+        await pending;
+        assert.equal(shown[2][1].data.url, `https://example.invalid${prefix}notifications?message=53`);
         assert.notEqual(shown[0][1].tag, shown[1][1].tag);
         assert.match(shown[1][1].body, /Alex.*retour.*17:15/);
         assert.equal(shown[1][1].renotify, true);

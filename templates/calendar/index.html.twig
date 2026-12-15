@@ -305,6 +305,21 @@
                 <label
                     >Places disponibles<input name="capacity" type="number" min="1" max="8" value="2" required
                 ></label>
+                <label>
+                    Destinataire
+                    <select name="recipient" required>
+                        <option value="all">Tout le monde</option>
+                    </select>
+                </label>
+                <label>
+                    Note de trajet (facultatif)
+                    <textarea name="note" maxlength="300" rows="2" aria-describedby="proposal-note-help"></textarea>
+                </label>
+                <p id="proposal-note-help">
+                    « Tout le monde » partage la note avec le conducteur, les passagers confirmés et les invités en
+                    attente. Pour un message privé, sélectionnez d’abord un conducteur ou des invités ci-dessous, puis
+                    choisissez une personne.
+                </p>
                 <fieldset class="proposal-role" aria-label="Votre rôle">
                     <label><input type="radio" name="role" value="driver" required> J’ai une voiture</label>
                     <label><input type="radio" name="role" value="passenger" required> Je n’ai pas de voiture</label>
@@ -329,7 +344,13 @@
                                     data-score-{{ direction }}="{{ score }}"
                                 {% endfor %}
                             >
-                                <input type="radio" name="driver_id" value="{{ candidate.id }}" required>
+                                <input
+                                    type="radio"
+                                    name="driver_id"
+                                    value="{{ candidate.id }}"
+                                    data-name="{{ candidate.name }}"
+                                    required
+                                >
                                 <span>
                                     {{ person(candidate.id, candidate.name, candidate.has_avatar) }}
                                     <span class="muted" data-invite-score></span>
@@ -352,7 +373,12 @@
                                     data-score-{{ direction }}="{{ score }}"
                                 {% endfor %}
                             >
-                                <input type="checkbox" name="invitees[]" value="{{ candidate.id }}">
+                                <input
+                                    type="checkbox"
+                                    name="invitees[]"
+                                    value="{{ candidate.id }}"
+                                    data-name="{{ candidate.name }}"
+                                >
                                 <span>
                                     {{ person(candidate.id, candidate.name, candidate.has_avatar) }}
                                     <span class="muted" data-invite-score></span

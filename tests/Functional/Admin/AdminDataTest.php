@@ -28,7 +28,16 @@ final class AdminDataTest extends TestCase
         $notifications->publish($recipient, 'reservation', 'Ancien Nom a rejoint le trajet aller.', $actor);
         $notifications->publish($recipient, 'reservation', 'Ancien Nom a rejoint le trajet retour.', $otherActor);
         $this->connection->update('utilisateur', ['prenom' => 'Nouveau', 'nom' => 'Nom'], ['id' => $actor]);
+        $rides = $this->kernel->getContainer()->get('test.service_container')->get(RideService::class);
+        $date = date('Y-m-d', strtotime('+2 days'));
+        $id = $rides->propose($actor, $date, 'aller', '07:15', 2, note: 'À supprimer');
+        $otherId = $rides->propose($otherActor, $date, 'aller', '07:15', 2, note: 'À garder');
         $this->admin->changeUser($admin, $actor, 'anonymiser');
+        self::assertSame(
+            [null, null],
+            $this->connection->fetchNumeric('SELECT note, auteur_note_id FROM trajet WHERE id = ?', [$id]),
+        );
+        self::assertSame('À garder', $this->connection->fetchOne('SELECT note FROM trajet WHERE id = ?', [$otherId]));
         $rows = $this->connection->fetchAllAssociative(
             'SELECT contenu, acteur_id FROM notification WHERE utilisateur_id = ? ORDER BY id',
             [$recipient],

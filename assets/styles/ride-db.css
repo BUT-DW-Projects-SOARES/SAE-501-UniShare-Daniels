@@ -176,6 +176,9 @@
     background: var(--pale);
     color: var(--blue);
 }
+.ride-join-comment select,
+.trip-card-contact select,
+.ride-booking select,
 #dialog select,
 .ride-edit select {
     width: 100%;
@@ -187,6 +190,11 @@
     font: inherit;
 }
 
+.ride-join-comment select,
+.ride-booking select {
+    margin: 0;
+    min-width: 0;
+}
 .presence-baseline {
     fill: var(--blue-line);
 }

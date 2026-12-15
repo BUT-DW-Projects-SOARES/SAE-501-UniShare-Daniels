@@ -10,6 +10,7 @@ use App\Repository\TrajetRepository;
 #[ORM\Index(name: 'ix_trajet_groupe_aller_retour', columns: ['groupe_aller_retour'])]
 #[ORM\Index(name: 'fk_trajet_conducteur_id', columns: ['conducteur_id'])]
 #[ORM\Index(name: 'ix_trajet_date_sens_statut', columns: ['date_locale', 'sens', 'statut'])]
+#[ORM\Index(name: 'fk_trajet_auteur_note', columns: ['auteur_note_id'])]
 class Trajet
 {
     #[ORM\Id]
@@ -38,6 +39,25 @@ class Trajet
 
     #[ORM\Column(name: 'groupe_aller_retour', type: 'string', length: 32, nullable: true)]
     private ?string $groupeAllerRetour = null;
+
+    #[ORM\Column(name: 'note', type: 'string', length: 300, nullable: true)]
+    private ?string $note = null;
+
+    #[ORM\ManyToOne(targetEntity: Utilisateur::class)]
+    #[ORM\JoinColumn(name: 'auteur_note_id', referencedColumnName: 'id', nullable: true)]
+    private ?Utilisateur $auteurNote = null;
+
+    public function getNote(): ?string
+    {
+        return $this->note;
+    }
+
+    public function setNote(?string $note): self
+    {
+        $this->note = $note;
+
+        return $this;
+    }
 
     public function getGroupeAllerRetour(): ?string
     {

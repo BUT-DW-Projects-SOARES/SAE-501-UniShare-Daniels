@@ -44,6 +44,9 @@
     {% if ride.booked and not history %}
         <p class="booking-note">Votre place est réservée.</p>
     {% endif %}
+    {% if ride.note is not null %}
+        <p class="ride-note"><strong>Note de trajet</strong> {{ ride.note }}</p>
+    {% endif %}
     <details class="calendar-ride-details">
         <summary class="disclosure-button">
             {{ grouped ? (ride.sens == 'aller' ? 'Détails de l’aller' : 'Détails du retour') : 'Détails' }}
@@ -107,7 +110,8 @@
             >
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_rejoindre_' ~ ride.id) }}">
                 <details class="ride-join-comment">
-                    <summary class="disclosure-button">Ajouter un commentaire au conducteur</summary>
+                    <summary class="disclosure-button">Ajouter un commentaire</summary>
+                    {% include 'partials/_ride_recipient.html.twig' with {legs: [ride]} only %}
                     <label>
                         Commentaire (facultatif)
                         <textarea name="comment" maxlength="300" rows="2"></textarea>

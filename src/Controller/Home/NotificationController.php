@@ -31,8 +31,10 @@ final class NotificationController
     #[Route('', name: 'unishare_notifications', methods: ['GET'])]
     public function index(Request $request): Response
     {
+        $id = $request->query->getInt('message');
         $response = $this->view->render($request, 'notifications/index', [
             'notifications' => $this->notifications->listForUser($this->userId()),
+            'pushDetail' => $id > 0 ? $this->notifications->pushDetail($this->userId(), $id) : null,
         ]);
         $response->setPrivate();
         $response->headers->addCacheControlDirective('no-store');

@@ -17,6 +17,19 @@ final class NotificationService
         $this->connection = $orm->connection();
     }
 
+    public static function preview(string $type, string $body): string
+    {
+        return match ($type) {
+            'trajet_message' => 'Message privé de covoiturage.',
+            'reservation', 'trajet_invitation_acceptee', 'trajet_invitation', 'trajet_conducteur' => explode(
+                ' Commentaire : ',
+                $body,
+                2,
+            )[0],
+            default => $body,
+        };
+    }
+
     public function publish(
         int $userId,
         string $type,
@@ -132,6 +145,18 @@ final class NotificationService
         );
     }
 
+    public function pushDetail(int $userId, int $id): ?string
+    {
+        $body = $this->connection->fetchOne(
+            "SELECT contenu FROM notification WHERE utilisateur_id = ? AND id = ?
+             AND (masquee_le IS NULL OR lue_le IS NULL)
+             AND type IN ('trajet_message', 'reservation', 'trajet_invitation_acceptee', 'trajet_invitation', 'trajet_conducteur')",
+            [$userId, $id],
+        );
+
+        return $body === false ? null : $body;
+    }
+
     public function countUnread(int $userId): int
     {
         return (int) $this->connection->fetchOne(
@@ -163,7 +188,9 @@ final class NotificationService
     public function clearHistory(int $userId): void
     {
         $this->connection->executeStatement(
-            'UPDATE notification SET masquee_le = UTC_TIMESTAMP() WHERE utilisateur_id = ? AND masquee_le IS NULL',
+            'UPDATE notification SET masquee_le = COALESCE(masquee_le, UTC_TIMESTAMP()),
+             lue_le = COALESCE(lue_le, UTC_TIMESTAMP())
+             WHERE utilisateur_id = ? AND (masquee_le IS NULL OR lue_le IS NULL)',
             [$userId],
         );
         $this->orm->manager()->clear();
