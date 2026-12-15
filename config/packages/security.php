@@ -23,7 +23,12 @@ return static function (ContainerConfigurator $container): void {
                     'password_parameter' => 'password',
                     'enable_csrf' => true,
                 ],
-                'remember_me' => ['secret' => '%kernel.secret%', 'lifetime' => 31536000, 'samesite' => 'lax'],
+                'remember_me' => [
+                    'name' => 'UNISHARE_REMEMBERME',
+                    'secret' => '%kernel.secret%',
+                    'lifetime' => 31536000,
+                    'samesite' => 'lax',
+                ],
                 'logout' => [
                     'path' => 'unishare_logout',
                     'target' => 'unishare_login',

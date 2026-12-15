@@ -285,8 +285,12 @@ try {
         );
         $cookies = file($dir . '/owner.cookies');
         check(
+            'Cookie de session UniShare émis',
+            (bool) array_filter($cookies, static fn($line) => str_contains($line, "\tUNISHARESESSID\t")),
+        );
+        check(
             'Cookie Se souvenir de moi émis',
-            (bool) array_filter($cookies, static fn($line) => str_contains($line, "\tREMEMBERME\t")),
+            (bool) array_filter($cookies, static fn($line) => str_contains($line, "\tUNISHARE_REMEMBERME\t")),
         );
         $persistent = array_filter($cookies, static function ($line): bool {
             $parts = explode("\t", trim($line));
