@@ -97,7 +97,7 @@
                         <div class="ride-propose">
                             <button class="primary" data-propose="{{ day.date }}" type="button">
                                 <span class="interface-icon" aria-hidden="true"><span class="us us-plus"></span></span>
-                                Proposer un covoiturage
+                                Créer un covoiturage
                             </button>
                         </div>
                     {% endif %}
@@ -260,7 +260,7 @@
             >
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_propose') }}">
                 <input type="hidden" name="date" value="{{ date }}">
-                <h2 id="dialog-title">Proposer un covoiturage</h2>
+                <h2 id="dialog-title">Créer un covoiturage</h2>
                 <p id="propose-date">{{ date|date('d/m/Y') }}</p>
                 <label
                     >Sens<select name="direction">
