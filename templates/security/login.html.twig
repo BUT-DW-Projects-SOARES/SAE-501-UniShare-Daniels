@@ -31,7 +31,21 @@
                     required
                 >
                 <label for="login-password">Mot de passe</label>
-                <input id="login-password" type="password" name="password" autocomplete="current-password" required>
+                <div
+                    class="password-field"
+                    data-controller="password-visibility"
+                    data-action="turbo:before-cache@document->password-visibility#hide"
+                >
+                    <input
+                        id="login-password"
+                        type="password"
+                        data-password-visibility-target="input"
+                        name="password"
+                        autocomplete="current-password"
+                        required
+                    >
+                    {% include 'security/_password_toggle.html.twig' with {inputId: 'login-password'} only %}
+                </div>
                 <label class="check"><input type="checkbox" name="_remember_me" value="1"> Se souvenir de moi</label>
                 <button class="primary login-button" type="submit">
                     <span class="interface-icon" aria-hidden="true">
@@ -40,10 +54,16 @@
                     <span>Se connecter</span>
                 </button>
             </form>
-            <p class="auth-links"><a href="{{ path('unishare_password_forgotten') }}">Mot de passe oublié</a></p>
-            <p class="auth-links"><a href="{{ path('unishare_register') }}">Créer un compte</a></p>
             <p class="auth-links">
-                <a href="{{ path('unishare_registration_pending') }}">Renvoyer le lien de confirmation</a>
+                <a class="link-button outline" href="{{ path('unishare_password_forgotten') }}">Mot de passe oublié</a>
+            </p>
+            <p class="auth-links">
+                <a class="link-button outline" href="{{ path('unishare_register') }}">Créer un compte</a>
+            </p>
+            <p class="auth-links">
+                <a class="link-button outline" href="{{ path('unishare_registration_pending') }}"
+                    >Renvoyer le lien de confirmation</a
+                >
             </p>
         </div>
     </section>

@@ -15,6 +15,18 @@ final class RegistrationTest extends WebTestCase
     public function testRegistrationLinksToTheOpenAdeGuide(): void
     {
         $client = self::createClient();
+        $login = $client->request('GET', '/connexion');
+        self::assertResponseIsSuccessful();
+        $links = $login->filter('.auth-links a.link-button.outline');
+        self::assertSame(
+            ['/mot-de-passe-oublie', '/inscription', '/attente-validation'],
+            $links->each(static fn($link): string => $link->attr('href')),
+        );
+        foreach ($links as $link) {
+            $client->request('GET', $link->getAttribute('href'));
+            self::assertResponseIsSuccessful();
+        }
+
         $page = $client->request('GET', '/inscription');
         self::assertResponseIsSuccessful();
         $link = $page->filter('.registration-ade-heading a');
@@ -58,9 +70,9 @@ final class RegistrationTest extends WebTestCase
             'last_name' => 'Test',
             'email' => $this->email,
             'ade_identifier' => 'HAG-4321',
-            'password' => 'inscription-valide-123',
         ];
         $page = $client->request('GET', '/inscription');
+        self::assertSelectorNotExists('input[type="password"]');
         $client->submit($page->selectButton('Créer mon compte')->form($fields));
         self::assertResponseRedirects('/attente-validation', 303);
         self::assertCount(1, $messages);
@@ -95,14 +107,12 @@ final class RegistrationTest extends WebTestCase
         self::assertCount(2, $messages);
 
         $page = $client->request('GET', $match[0]);
+        self::assertCount(1, $page->filter('input[type="password"]'));
+        self::assertSelectorExists('button[aria-controls="verification-password"]');
         self::assertNull(
             $database->fetchOne('SELECT email_verifie_le FROM utilisateur WHERE id = ?', [$tokenRow['id']]),
         );
-        $client->submit(
-            $page
-                ->selectButton('Confirmer mon adresse e-mail')
-                ->form(['password' => 'incorrect', 'password_confirmation' => 'mismatch']),
-        );
+        $client->submit($page->selectButton('Confirmer mon adresse e-mail')->form(['password' => 'court']));
         self::assertNull(
             $database->fetchOne('SELECT email_verifie_le FROM utilisateur WHERE id = ?', [$tokenRow['id']]),
         );
@@ -111,7 +121,6 @@ final class RegistrationTest extends WebTestCase
         $client->submit(
             $page->selectButton('Confirmer mon adresse e-mail')->form([
                 'password' => 'nouveau-mot-de-passe-456',
-                'password_confirmation' => 'nouveau-mot-de-passe-456',
             ]),
         );
         self::assertResponseIsSuccessful();
@@ -127,7 +136,6 @@ final class RegistrationTest extends WebTestCase
         $client->submit(
             $page->selectButton('Confirmer mon adresse e-mail')->form([
                 'password' => 'nouveau-mot-de-passe-456',
-                'password_confirmation' => 'nouveau-mot-de-passe-456',
             ]),
         );
         self::assertSelectorTextContains('[role="alert"]', 'La confirmation a échoué');
