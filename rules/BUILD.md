@@ -1,19 +1,27 @@
 # Installation, tests et livraison
 
-Version 1.0.0 | Mise à jour le 15 décembre 2026
+Version 1.1.0 | Mise à jour le 15 décembre 2026
 
 ## Git
 
-1. Depuis le dépôt Daniels, vérifier `git status -sb`, `git branch -vv` et les distants. Ici, `groupe` désigne le dépôt Main et `origin` le fork Daniels.
-2. Avant tout changement, exécuter `git fetch groupe main` puis comparer avec `git rev-list --left-right --count groupe/main...HEAD`. Partir de `groupe/main` pour une nouvelle branche. Sur une branche existante, intégrer les nouveautés du Main en préservant les commits et les fichiers locaux.
-3. Vérifier l'identité locale « SOARES DANIELS » et le courriel du commit de référence `05b4fc2`. Configurer Git au niveau du dépôt. Relire le diff et l'index, exécuter `git diff --cached --check`, committer les seuls changements de la tâche et pousser sur la branche autorisée du fork.
-4. Ouvrir ou actualiser la merge request vers le `main` du groupe. Ne pas pousser directement sur le Main ni réécrire l'historique partagé.
+1. **Identifier les dépôts.** À la racine Git de la copie active, examiner `git status -sb`, `git branch -vv` et `git remote -v`. Vérifier les destinations de lecture et d'écriture sans exposer de secrets. Identifier le dépôt de référence du groupe et le fork autorisé à partir de leurs URL et de la relation de fork sur GitLab. En cas d'ambiguïté, clarifier la destination avant toute publication.
+2. **Synchroniser la branche.** Avant modification, récupérer la branche principale du groupe et comparer son historique à la branche active. Créer toute nouvelle branche depuis cette référence. Sur une branche existante, intégrer les nouveautés en préservant les commits et les fichiers locaux.
+3. **Vérifier l'auteur et le contenu.** Contrôler l'identité effective avec `git var GIT_AUTHOR_IDENT`. En cas d'identité absente ou incorrecte, utiliser les coordonnées confirmées du contributeur avec `git config --local`. Ne pas déduire l'auteur de l'historique. Relire `git diff` et `git diff --cached`, puis exécuter `git diff --cached --check`. Committer uniquement les fichiers de la tâche avec un message décrivant le changement.
+4. **Publier sur le fork.** Pousser la branche de travail autorisée. Ouvrir ou actualiser la merge request vers la branche principale du groupe et vérifier la source, la cible et le diff. Aucun push direct sur le Main ni réécriture de l'historique partagé.
+
+Dans ces commandes, remplacer les paramètres entre chevrons par les noms vérifiés dans la copie active. Utiliser la branche par défaut du dépôt de référence comme base.
+
+```text
+git fetch <distant-du-groupe> refs/heads/<branche-principale>:refs/remotes/<distant-du-groupe>/<branche-principale>
+git rev-list --left-right --count <distant-du-groupe>/<branche-principale>...HEAD
+git push -u <distant-du-fork> <branche-de-travail>
+```
 
 ## Environnement
 
-Utiliser PHP ≥ 8.2, Composer, Node/npm et MariaDB ou MySQL (XAMPP sous Windows selon le poste). Installer avec `composer install`, `php bin/console importmap:install` puis `npm ci`. Lancer `symfony server:start` (alias `serve`). Le serveur simple `php -S` ne sert pas correctement les ressources AssetMapper en développement.
+Utiliser PHP ≥ 8.2, Composer, Node/npm et MariaDB ou MySQL. Installer avec `composer install`, `php bin/console importmap:install` puis `npm ci`. Lancer `symfony server:start`. Le serveur simple `php -S` ne sert pas correctement les ressources AssetMapper en développement.
 
-Respecter le formatage VS Code à l'enregistrement et les plugins Prettier PHP/Twig versionnés. Pour les sources, exécuter `npm run format`, vérifier le diff puis `npm run format:check`. Les scripts de formatage ne couvrent pas les règles Markdown.
+Respecter les réglages de formatage du dépôt, y compris ceux de VS Code à l'enregistrement et les plugins Prettier PHP/Twig versionnés. Pour les sources, exécuter `npm run format`, vérifier le diff puis `npm run format:check`. Les scripts de formatage ne couvrent pas les règles Markdown.
 
 ## Contrôles selon le changement
 

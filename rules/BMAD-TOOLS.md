@@ -1,8 +1,8 @@
 # Outils et compétences BMAD
 
-Version 1.0.0 | Mise à jour le 15 décembre 2026
+Version 1.1.0 | Mise à jour le 15 décembre 2026
 
-Identifier l'environnement actif à partir de la session. Si le choix de l'outil est indispensable et inconnu, demander lequel utiliser.
+Identifier l'environnement actif à partir de la session. Consulter d'abord les compétences réellement exposées par l'outil et ses répertoires de projet et d'utilisateur. Les chemins ci-dessous sont des emplacements possibles. Leur présence seule ne garantit pas que l'intégration est chargée. Si le choix de l'outil est indispensable et inconnu, demander lequel utiliser.
 
 | Environnement | Emplacement à vérifier à la racine du covoiturage |
 | --- | --- |
@@ -10,6 +10,8 @@ Identifier l'environnement actif à partir de la session. Si le choix de l'outil
 | Claude Code | `.claude/skills/` |
 | OpenCode | `.opencode/commands/` |
 | Autres intégrations | `.agent/skills/` selon la configuration locale |
+
+Les profils de modèles et capacités restent propres à chaque environnement. Lors d'un changement d'outil, transmettre le plan, les artefacts, les vérifications effectuées et les décisions en attente. Conserver les mêmes exigences de validation.
 
 ## Choisir une compétence
 

@@ -1,10 +1,10 @@
 # UniShare - Covoiturage des enseignants
 
-Version 1.0.0 | Mise à jour le 15 décembre 2026
+Version 1.1.0 | Mise à jour le 15 décembre 2026
 
 ## Démarrage obligatoire
 
-1. Lire intégralement ce fichier, les sept fichiers ci-dessous et les consignes des dossiers concernés avant toute tâche. Respecter également les instructions parentes applicables.
+1. Lire intégralement ce fichier, tous les fichiers `rules/*.md` et les consignes des dossiers concernés avant toute tâche. Respecter également les instructions parentes applicables.
 2. Identifier la demande, le périmètre et les contraintes critiques. Répondre dans la langue de l'utilisateur. Suivre le parcours adapté dans WORKFLOW.
 3. Vérifier la branche, les modifications locales et le Main du groupe avant de changer des fichiers. Préserver le travail en cours.
 
@@ -20,13 +20,19 @@ Version 1.0.0 | Mise à jour le 15 décembre 2026
 
 ## Référence technique obligatoire
 
-Avant de créer ou modifier une fonctionnalité, examiner son équivalent dans Gestion de projets collaboratifs, sous `../docs/application-de-gestion-de-projets-collaboratifs-main/` dans le workspace. Lire ses consignes. Reprendre la logique métier, les dossiers, les principes d'implémentation, l'authentification, les actions d'administration, les notifications, les tests, la CI/CD, le déploiement et le README quand ils s'appliquent. Adapter au cahier des charges UniShare et aux demandes explicites du groupe. Si la référence manque, signaler la limite et rechercher la copie disponible.
+Avant de créer ou modifier une fonctionnalité, examiner son équivalent dans Gestion de projets collaboratifs, dans la copie de référence indiquée par l'espace de travail. Lire ses consignes. Reprendre la logique métier, les dossiers, les principes d'implémentation, l'authentification, les actions d'administration, les notifications, les tests, la CI/CD, le déploiement et le README quand ils s'appliquent. Adapter au cahier des charges UniShare et aux demandes explicites du groupe. Si la référence manque, signaler la limite et rechercher la copie disponible.
 
 ## À préserver
 
 - Conserver la charte de l'IUT de Haguenau et de l'Université de Strasbourg, les trois comptes de démonstration dans chaque environnement et la confidentialité des données.
 - Réserver les vérifications du schéma et les insertions de test à la base dédiée suffixée `_test`. Ne publier aucun secret.
-- Créer les commits avec l'identité Git « SOARES DANIELS ». Passer par le dépôt de travail et une merge request vers le Main du groupe.
+- Utiliser l'identité du contributeur actif. Identifier le fork et le dépôt du groupe selon [BUILD](rules/BUILD.md) avant de publier une branche et d'ouvrir une merge request.
+
+## Décisions et limites
+
+- Pour une fonctionnalité ou une correction, valider le plan avant de coder. Demander un accord avant toute évolution du schéma ou ajout de dépendance qui dépasse la demande.
+- Respecter les étapes de la compétence BMAD sélectionnée et les règles techniques du dépôt. Ne jamais ignorer une validation en changeant d'outil ou en répartissant le travail.
+- Ne pas écraser le travail d'un autre contributeur, forcer un push ou publier directement sur la branche principale du groupe. Présenter les vérifications et leurs résultats.
 
 ## Entretien des règles
 
