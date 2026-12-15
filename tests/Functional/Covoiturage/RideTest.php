@@ -1298,6 +1298,9 @@ final class RideTest extends TestCase
         $before = $count();
         $week = $this->rides->week($this->date, $sunday, $viewer, $this->rides->now());
         self::assertSame(3, $count() - $before);
+        $before = $count();
+        (new RideCalendar($this->rides))->build($viewer, $this->date, 'planning', '', '');
+        self::assertSame(3, $count() - $before);
         self::assertCount(3, $week['offers'][$this->date]);
         self::assertCount(1, $week['offers'][$sunday]);
         self::assertSame($driver, (int) $week['offers'][$sunday][0]['conducteur_id']);
@@ -1331,6 +1334,7 @@ final class RideTest extends TestCase
 
     public function testCalendarSupportsDayWeekMonthAndCustomPeriods(): void
     {
+        $this->date = $this->rides->now()->format('Y-m-d');
         $viewer = $this->teacher();
         $browser = new KernelBrowser($this->kernel);
         $browser->disableReboot();
@@ -1339,6 +1343,12 @@ final class RideTest extends TestCase
         $page = $browser->request('GET', '/calendrier');
         self::assertCount(7, $page->filter('.calendar-week-days button'));
         self::assertCount(1, $page->filter('#presence-title'));
+        $selected = '.calendar-week-days [aria-pressed="true"]';
+        self::assertSame($this->date, $page->filter($selected)->attr('value'));
+        self::assertCount(1, $page->filter('#presence .presence-self'));
+        $week = $browser->request('GET', '/calendrier?vue=semaine&date=' . $this->date);
+        self::assertSame($page->filter($selected)->attr('value'), $week->filter($selected)->attr('value'));
+        self::assertSame($page->filter('#presence')->text(), $week->filter('#presence')->text());
 
         $page = $browser->request('GET', '/calendrier?date=2026-11-19&vue=semaine');
         self::assertSame(
