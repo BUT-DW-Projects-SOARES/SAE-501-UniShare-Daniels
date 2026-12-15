@@ -160,3 +160,36 @@ test('invitation suggestions follow the direction ranking and respect capacity',
     controller.abort();
     dom.window.close();
 });
+
+test('passenger selects an available driver and Turbo resets the role', () => {
+    const dom = new JSDOM(
+        dialogHtml.replace(
+            /<div id="proposal-drivers">[^]*?<\/div>/,
+            '<div id="proposal-drivers"><label data-score-aller=""><input type="radio" name="driver_id" value="5" required><span data-invite-score></span></label></div>',
+        ),
+    );
+    for (const name of ['window', 'document', 'Event', 'AbortController']) globalThis[name] = dom.window[name];
+    document.querySelector('dialog').close = () => {};
+    const form = document.getElementById('form');
+    const { direction, role } = form.elements;
+    const driver = document.querySelector('#proposal-drivers input');
+    const field = document.getElementById('proposal-driver');
+    initCalendar(new AbortController().signal);
+    assert.equal(field.disabled, true);
+    role[1].click();
+    assert.equal(field.disabled, false);
+    assert.equal(form.querySelector('.proposal-invitations').disabled, true);
+    direction.value = 'aller';
+    direction.dispatchEvent(new Event('change'));
+    assert.equal(driver.disabled, false);
+    driver.click();
+    assert.equal(driver.checked, true);
+    direction.value = 'retour';
+    direction.dispatchEvent(new Event('change'));
+    assert.equal(driver.checked, false);
+    assert.equal(driver.disabled, true);
+    document.dispatchEvent(new Event('turbo:before-cache'));
+    assert.equal(field.disabled, true);
+    assert.equal(role.value, 'driver');
+    dom.window.close();
+});

@@ -5,7 +5,7 @@
 <article class="ride-db-card">
     {% if not history %}
         <p class="trip-card-status">
-            {{ invitation ? 'Invitation en attente · Une place gardée' : (driver ? 'Trajet proposé · Conducteur' : 'Réservation confirmée · Passager') }}
+            {{ invitation ? 'Invitation en attente · Une place gardée' : (driver ? (ride.conducteur_externe ? 'Trajet organisé · Passager' : 'Trajet proposé · Conducteur') : 'Réservation confirmée · Passager') }}
         </p>
     {% elseif ride.statut == 'annule' %}
         <p class="trip-card-status">Trajet annulé</p>
@@ -15,8 +15,9 @@
     <div class="ride-overview">
         <div>
             <h3>
-                {{ person(ride.conducteur_id, driver ? 'Vous' : ride.driver, ride.has_avatar) }}
-                {% if driver -%}
+                {% if ride.conducteur_externe %}Conducteur externe · Organisation par {% endif -%}
+                {{- person(ride.conducteur_id, driver ? 'Vous' : ride.driver, ride.has_avatar) }}
+                {% if driver and not ride.conducteur_externe -%}
                     <span>(Conducteur)</span>
                 {%- endif %}
             </h3>
@@ -91,11 +92,11 @@
                     <form
                         action="{{ path('unishare_trip_contact', {id: ride.id}) }}"
                         method="post"
-                        data-turbo-confirm="Envoyer ce message au conducteur ?"
+                        data-turbo-confirm="Envoyer ce message {{ ride.conducteur_externe ? 'à l’organisateur' : 'au conducteur' }} ?"
                     >
                         <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_contacter_' ~ ride.id) }}">
                         <label>
-                            Message au conducteur
+                            Message {{ ride.conducteur_externe ? 'à l’organisateur' : 'au conducteur' }}
                             <textarea name="comment" maxlength="300" rows="3" required></textarea>
                         </label>
                         <button class="primary" type="submit">Envoyer le message</button>

@@ -166,7 +166,7 @@ final class RideController
         $offers = $this->rides->offers($date, $id, $teachers, $now);
         foreach ($offers as $offer) {
             $driverId = (int) $offer['conducteur_id'];
-            if (isset($teachers[$driverId]) && $offer['upcoming']) {
+            if (!$offer['conducteur_externe'] && isset($teachers[$driverId]) && $offer['upcoming']) {
                 if ($offer['booked']) {
                     $teachers[$driverId]['joined_directions'][] = $offer['sens'];
                 }
@@ -178,14 +178,16 @@ final class RideController
 
         $offerGroups = $this->groupOffers($offers);
         foreach ($offerGroups as $group) {
-            if (isset($group['aller'], $group['retour'], $teachers[$group['aller']['conducteur_id']])) {
+            if (
+                isset($group['aller'], $group['retour'], $teachers[$group['aller']['conducteur_id']]) &&
+                !$group['aller']['conducteur_externe']
+            ) {
                 $teachers[$group['aller']['conducteur_id']]['ride_anchor'] = 'covoiturage-' . $group['aller']['id'];
             }
         }
-        $proposalDirections =
-            $own && $this->rides->isUpcoming($date, '23:59', $now)
-                ? array_diff(['aller', 'retour'], $this->rides->engagedDirections($id, $date))
-                : [];
+        $proposalDirections = $this->rides->isUpcoming($date, '23:59', $now)
+            ? array_diff(['aller', 'retour'], $this->rides->engagedDirections($id, $date))
+            : [];
 
         return [
             'date' => $date,
@@ -193,9 +195,7 @@ final class RideController
             'teachers' => $teachers,
             'own' => $teachers[$id] ?? null,
             'offerGroups' => $offerGroups,
-            'invitationCandidates' => $proposalDirections
-                ? $this->rides->invitationCandidates($date, $id, $teachers)
-                : [],
+            ...$proposalDirections ? $this->rides->proposalCandidates($date, $id, $teachers) : [],
             'proposalDirections' => $proposalDirections,
             'axisFirst' => self::axisLabel($axisFirst),
             'axisMiddle' => self::axisLabel(intdiv($axisFirst + $axisLast, 2)),
@@ -209,7 +209,7 @@ final class RideController
         $groups = [];
         foreach ($offers as $offer) {
             $driver = $offer['conducteur_id'];
-            $key = $driver . ':' . $offer['date_locale'];
+            $key = $driver . ':' . $offer['date_locale'] . ':' . $offer['conducteur_externe'];
             $groups[$key][] = $offer;
         }
         $cards = [];
@@ -313,7 +313,25 @@ final class RideController
             $direction = $request->request->getString('direction');
             $time = $request->request->getString('departure');
             $invitees = $request->request->all('invitees');
-            if ($direction === 'aller_retour') {
+            $role = $request->request->getString('role', 'driver');
+            if ($role === 'passenger') {
+                if ($invitees) {
+                    throw new \DomainException('Seul le conducteur peut inviter des collègues.');
+                }
+                $this->rides->proposeAsPassenger(
+                    $this->user()->getId(),
+                    $request->request->getString('driver_id') === 'external'
+                        ? null
+                        : $request->request->getInt('driver_id'),
+                    $date,
+                    $direction,
+                    $time,
+                    $request->request->getString('return_time'),
+                    $request->request->getInt('capacity'),
+                );
+            } elseif ($role !== 'driver') {
+                throw new \DomainException('Choisissez votre rôle.');
+            } elseif ($direction === 'aller_retour') {
                 $this->rides->proposeRoundTrip(
                     $this->user()->getId(),
                     $date,
@@ -459,7 +477,7 @@ final class RideController
         $flash = $request->getSession()->getFlashBag();
         try {
             $this->rides->contactDriver($this->user()->getId(), $id, $request->request->getString('comment'));
-            $flash->add('ride_success', 'Votre message a été envoyé au conducteur.');
+            $flash->add('ride_success', 'Votre message a été envoyé.');
         } catch (\DomainException $error) {
             $flash->add('ride_error', $error->getMessage());
         } catch (RetryableException) {

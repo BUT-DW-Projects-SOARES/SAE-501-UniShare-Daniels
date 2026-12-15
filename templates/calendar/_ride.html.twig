@@ -15,7 +15,7 @@
                 ></span>
                 {{ inCrew ? 'Votre covoiturage' : 'Trajet recommandé' }} ·
                 {{ ride.sens == 'aller' ? 'Aller' : 'Retour' -}}
-                {{- driver ? ' · Vous conduisez' : '' }}
+                {{- driver ? (ride.conducteur_externe ? ' · Vous organisez' : ' · Vous conduisez') : '' }}
             </span>
             {% if score is not null %}
                 <span class="ride-state-score">{{ score }} % compatible</span>
@@ -27,7 +27,10 @@
             {% if grouped %}
                 <h4>{{ ride.sens == 'aller' ? 'Aller' : 'Retour' }}</h4>
             {% else %}
-                <h3>{{ person(ride.conducteur_id, ride.driver, ride.has_avatar) }}</h3>
+                <h3>
+                    {% if ride.conducteur_externe %}Conducteur externe · Organisation par {% endif -%}
+                    {{- person(ride.conducteur_id, ride.driver, ride.has_avatar) }}
+                </h3>
             {% endif %}
             {% if score is not null and not (inCrew or recommended) %}
                 <p class="ride-score">
@@ -107,7 +110,9 @@
             >
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_rejoindre_' ~ ride.id) }}">
                 <details class="ride-join-comment">
-                    <summary class="disclosure-button">Ajouter un commentaire au conducteur</summary>
+                    <summary class="disclosure-button">
+                        Ajouter un commentaire {{ ride.conducteur_externe ? 'à l’organisateur' : 'au conducteur' }}
+                    </summary>
                     <label>
                         Commentaire (facultatif)
                         <textarea name="comment" maxlength="300" rows="2"></textarea>

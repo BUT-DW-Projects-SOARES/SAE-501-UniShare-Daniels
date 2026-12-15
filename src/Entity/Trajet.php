@@ -21,6 +21,9 @@ class Trajet
     #[ORM\JoinColumn(name: 'conducteur_id', referencedColumnName: 'id', nullable: false)]
     private ?Utilisateur $conducteur = null;
 
+    #[ORM\Column(name: 'conducteur_externe', type: 'boolean', options: ['default' => false])]
+    private bool $conducteurExterne = false;
+
     #[ORM\Column(name: 'date_locale', type: 'date_immutable')]
     private \DateTimeImmutable $dateLocale;
 

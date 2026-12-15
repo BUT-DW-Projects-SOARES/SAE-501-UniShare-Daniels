@@ -263,7 +263,7 @@ final class AdminUserService
                     substr($trip['heure_depart'], 0, 5) .
                     ' a été annulé après la ' .
                     $reason .
-                    ' du compte du conducteur.';
+                    ' du compte responsable du trajet.';
             } else {
                 $recipients = [(int) $trip['conducteur_id']];
                 foreach (['active', 'invitee'] as $status) {

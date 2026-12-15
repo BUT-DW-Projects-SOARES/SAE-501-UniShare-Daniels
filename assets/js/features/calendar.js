@@ -15,27 +15,37 @@ export function initCalendar(signal) {
     const invitees = document.getElementById('proposal-invitees');
     const capacity = form.elements.capacity;
     const candidates = invitees ? Array.from(invitees.children) : [];
+    const drivers = document.getElementById('proposal-drivers');
+    const driverField = document.getElementById('proposal-driver');
+    const invitations = invitees?.closest('fieldset');
+    const updateRole = () => {
+        const passenger = form.elements.role.value === 'passenger';
+        driverField.hidden = driverField.disabled = !passenger;
+        if (invitations) invitations.hidden = invitations.disabled = passenger;
+        validateInvitees();
+    };
     const validateInvitees = () => {
         const selected = candidates.filter((row) => !row.hidden && row.querySelector('input').checked).length;
         capacity?.setCustomValidity(
-            selected > Number(capacity.value) ? 'Prévoyez une place par personne invitée.' : '',
+            !invitations?.disabled && selected > Number(capacity.value)
+                ? 'Prévoyez une place par personne invitée.'
+                : '',
         );
     };
-    const updateInvitees = () => {
-        if (!invitees) return;
+    const updateCandidates = (list, emptyId) => {
+        if (!list) return;
         const score = (row) => row.getAttribute('data-score-' + direction.value);
-        const ranked = [...candidates].sort((a, b) => (score(b) ?? -1) - (score(a) ?? -1));
+        const ranked = [...list.children].sort((a, b) => (score(b) || -1) - (score(a) || -1));
         for (const row of ranked) {
             const percent = score(row);
             row.hidden = percent === null;
             const input = row.querySelector('input');
             input.disabled = row.hidden;
             if (row.hidden) input.checked = false;
-            row.querySelector('[data-invite-score]').textContent = row.hidden ? '' : '· ' + percent + ' % compatible';
-            invitees.append(row);
+            row.querySelector('[data-invite-score]').textContent = percent ? '· ' + percent + ' % compatible' : '';
+            list.append(row);
         }
-        document.getElementById('proposal-no-invitees').hidden = ranked.some((row) => !row.hidden);
-        validateInvitees();
+        document.getElementById(emptyId).hidden = ranked.some((row) => !row.hidden);
     };
     const validateTimes = () => {
         const invalidOrder =
@@ -59,7 +69,9 @@ export function initCalendar(signal) {
             ? 'Heure de départ de l’aller'
             : 'Heure de départ';
         validateTimes();
-        updateInvitees();
+        updateCandidates(invitees, 'proposal-no-invitees');
+        updateCandidates(drivers, 'proposal-no-drivers');
+        updateRole();
     };
     const cleanup = () => {
         dialog.close();
@@ -74,6 +86,7 @@ export function initCalendar(signal) {
         },
         { signal },
     );
+    for (const radio of form.elements.role) radio.addEventListener('change', updateRole, { signal });
     direction.addEventListener('change', updateDirection, { signal });
     invitees?.addEventListener('change', validateInvitees, { signal });
     capacity?.addEventListener('input', validateInvitees, { signal });
