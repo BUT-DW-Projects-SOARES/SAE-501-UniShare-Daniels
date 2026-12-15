@@ -37,7 +37,7 @@
                     open
                 {% endif %}
             >
-                <summary>Comment trouver son numéro ADE et ajouter son planning ?</summary>
+                <summary>Comment trouver son ID utilisateur ADE et ajouter son planning ?</summary>
                 <ol>
                     <li>
                         Ouvrez <a href="https://adecons.unistra.fr/">ADE de l’Université de Strasbourg</a> et affichez
@@ -50,17 +50,17 @@
                     <li>
                         Dans le lien généré, repérez le nombre après <code>resources=</code>. Il se termine au prochain
                         <code>&amp;</code> ou à la fin du lien. Dans l’exemple
-                        <code>resources=12345&amp;projectId=7</code>, votre numéro ADE est <strong>12345</strong>.
-                        <code>projectId</code> identifie le projet ADE.
+                        <code>resources=12345&amp;projectId=7</code>, votre ID utilisateur ADE est
+                        <strong>12345</strong>. <code>projectId</code> identifie le projet ADE.
                     </li>
                     <li>
-                        Indiquez ce numéro à l’inscription. Dans
+                        Indiquez cet ID à l’inscription. Dans
                         <a href="{{ path('unishare_account') }}">Mon compte</a>, renseignez-le sous
                         <strong>Planning ADE</strong>, puis cliquez sur « Enregistrer et synchroniser le calendrier ».
                     </li>
                 </ol>
                 <p>
-                    Si le lien affiche plusieurs numéros, refaites l’export avec votre nom seul. Le planning est
+                    Si le lien affiche plusieurs ID utilisateur, refaites l’export avec votre nom seul. Le planning est
                     actualisé environ toutes les 24 heures. Vous pouvez aussi le resynchroniser depuis Mon compte.
                     L’import inclut les cours de votre export ADE, même sans salle ou sur un autre campus.
                 </p>
@@ -78,7 +78,7 @@
                 <p>
                     Elle indique à quel point vos heures de début et de fin de cours s’accordent. Un écart peut se
                     traduire par du temps sur site avant le premier cours ou après le dernier. Dans Mon compte, réglez
-                    séparément l’attente maximale conseillée à l’aller et au retour, de 15 à 240 minutes (120 par
+                    séparément l’attente maximale conseillée à l’aller et au retour, de 15 à 240 minutes (4 h par
                     défaut). À 0 %, 12,5 %, 25 %, 50 %, 75 % et 100 % de cette attente, les scores sont de 100, 95, 85,
                     65, 35 et 0 %, avec interpolation entre ces points. Ces conseils ne bloquent jamais une réservation,
                     même avec un score nul.

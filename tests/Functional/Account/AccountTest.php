@@ -1018,7 +1018,7 @@ final class AccountTest extends WebTestCase
         );
         self::assertResponseRedirects('/compte', 303);
         $client->followRedirect();
-        self::assertSelectorTextContains('[role="alert"]', 'Saisissez le numéro ADE');
+        self::assertSelectorTextContains('[role="alert"]', 'Saisissez l’ID utilisateur ADE');
     }
 
     public function testRemovingPlanningDeletesOnlyItsOwnersImportedData(): void
@@ -1094,8 +1094,8 @@ final class AccountTest extends WebTestCase
             ),
         );
         $initial = $read($owner->getId());
-        self::assertSame(120, $initial['attente_max_aller']);
-        self::assertSame(120, $initial['attente_max_retour']);
+        self::assertSame(240, $initial['attente_max_aller']);
+        self::assertSame(240, $initial['attente_max_retour']);
         $client->request('POST', '/compte/compatibilite', [
             '_csrf_token' => 'invalid',
             'attente_max_aller' => '30',
@@ -1145,8 +1145,8 @@ final class AccountTest extends WebTestCase
         self::assertSame($initial, $read($other->getId()));
         $client->loginUser($other);
         $page = $client->request('GET', '/compte');
-        self::assertSame('120', $page->filter('#compatibility-morning')->attr('value'));
-        self::assertSame('120', $page->filter('#compatibility-evening')->attr('value'));
+        self::assertSame('240', $page->filter('#compatibility-morning')->attr('value'));
+        self::assertSame('240', $page->filter('#compatibility-evening')->attr('value'));
     }
 
     public function testDatabaseRejectsOutOfRangeCompatibilityPreferences(): void
@@ -1159,7 +1159,7 @@ final class AccountTest extends WebTestCase
                 self::fail('Database constraint must reject invalid tolerance.');
             } catch (\Doctrine\DBAL\Exception\DriverException) {
                 self::assertSame(
-                    120,
+                    240,
                     (int) $this->database->fetchOne('SELECT ' . $column . ' FROM utilisateur WHERE id = ?', [
                         $owner->getId(),
                     ]),

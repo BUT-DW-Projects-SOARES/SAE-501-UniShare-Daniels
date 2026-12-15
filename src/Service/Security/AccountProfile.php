@@ -57,7 +57,7 @@ final class AccountProfile
         foreach ($ade === null ? [$first, $last] : [$first, $last, $ade] as $value) {
             if ($value === '' || mb_strlen($value) > 100 || preg_match('/[\p{Cc}\p{Cf}]/u', $value) !== 0) {
                 throw new \DomainException(
-                    'Vérifiez le prénom, le nom et, si fourni, l’identifiant ADE. Chaque champ accepte jusqu’à 100 caractères.',
+                    'Vérifiez le prénom, le nom et, si fourni, l’ID utilisateur ADE. Chaque champ accepte jusqu’à 100 caractères.',
                 );
             }
         }

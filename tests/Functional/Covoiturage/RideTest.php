@@ -596,7 +596,7 @@ final class RideTest extends TestCase
         $return = $this->rides->propose($other, $this->date, 'retour', '17:00', 2);
         $offers = $this->rides->offers($this->date, $viewer);
         self::assertSame([$mostCompatible, $return, $lessCompatible], array_map('intval', array_column($offers, 'id')));
-        self::assertSame([100, 100, 65], array_column($offers, 'score'));
+        self::assertSame([100, 100, 85], array_column($offers, 'score'));
         self::assertSame([true, true, false], array_column($offers, 'recommended'));
         $this->rides->changeReservation($viewer, $mostCompatible, true);
         $offers = $this->rides->offers($this->date, $viewer);
@@ -1004,8 +1004,8 @@ final class RideTest extends TestCase
         self::assertSame([$morningOffer, $eveningOffer], array_map('intval', array_column($offers, 'id')));
         self::assertSame([85, 0], array_column($offers, 'score'));
         self::assertSame([true, false], array_column($offers, 'recommended'));
-        self::assertSame(85, $this->rides->presence($this->date, $morningPeer)[$viewer]['comparison']['morning_score']);
-        self::assertSame(85, $this->rides->presence($this->date, $eveningPeer)[$viewer]['comparison']['evening_score']);
+        self::assertSame(95, $this->rides->presence($this->date, $morningPeer)[$viewer]['comparison']['morning_score']);
+        self::assertSame(95, $this->rides->presence($this->date, $eveningPeer)[$viewer]['comparison']['evening_score']);
         self::assertTrue($this->rides->changeReservation($viewer, $eveningOffer, true));
         self::assertSame(
             1,
@@ -1032,7 +1032,7 @@ final class RideTest extends TestCase
         self::assertSame([$viewer, $first, $second], array_keys($this->rides->presence($this->date, $viewer)));
         $offers = $this->rides->offers($this->date, $viewer);
         self::assertSame([$secondTrip, $firstTrip], array_map('intval', array_column($offers, 'id')));
-        self::assertSame([95, 95], array_column($offers, 'score'));
+        self::assertSame([98, 98], array_column($offers, 'score'));
         self::assertSame([true, false], array_column($offers, 'recommended'));
         self::assertSame($offers, $this->rides->offers($this->date, $viewer));
     }
