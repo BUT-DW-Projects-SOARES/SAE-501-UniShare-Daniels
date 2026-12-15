@@ -1,6 +1,6 @@
 # UniShare - Covoiturage des enseignants
 
-Version 1.1.0 | Mise à jour le 15 décembre 2026
+Version 1.2.0 | Mise à jour le 15 décembre 2026
 
 ## Démarrage obligatoire
 
@@ -33,6 +33,12 @@ Avant de créer ou modifier une fonctionnalité, examiner son équivalent dans G
 - Pour une fonctionnalité ou une correction, valider le plan avant de coder. Demander un accord avant toute évolution du schéma ou ajout de dépendance qui dépasse la demande.
 - Respecter les étapes de la compétence BMAD sélectionnée et les règles techniques du dépôt. Ne jamais ignorer une validation en changeant d'outil ou en répartissant le travail.
 - Ne pas écraser le travail d'un autre contributeur, forcer un push ou publier directement sur la branche principale du groupe. Présenter les vérifications et leurs résultats.
+
+## Travail partagé et outils
+
+Lire les consignes parentes applicables. [OpenCode](opencode.json) charge ce guide et les règles locales. Retrouver la racine BMAD selon [BMAD](rules/BMAD.md). Conserver les préférences personnelles et les documents générés hors du dépôt.
+
+Si des sous-agents interviennent, leur transmettre le périmètre, les décisions et les contrôles requis. Séparer les fichiers et les bases de test. L'agent principal vérifie le résultat et garde la responsabilité des validations. Suivre [WORKFLOW](rules/WORKFLOW.md) pour le plan, la revue et la livraison.
 
 ## Entretien des règles
 

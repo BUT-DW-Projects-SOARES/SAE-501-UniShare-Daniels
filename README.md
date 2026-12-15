@@ -84,12 +84,16 @@ Une plateforme permettant aux enseignants de comparer leurs présences ADE et de
 
 ### 1. Cloner le dépôt
 
+Dans GitLab, ouvrir le dépôt de travail autorisé et copier son URL HTTPS depuis le menu **Code**. Remplacer `<URL_DU_DEPOT>` par cette URL.
+
 ```bash
-git clone https://git.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1/plateforme-de-covoiturage-des-enseignants-daniels.git
-cd plateforme-de-covoiturage-des-enseignants-daniels
+git clone "<URL_DU_DEPOT>" unishare
+cd unishare
 ```
 
-Le code de référence est le `main` du groupe. Partir de ce `main`, pousser le changement sur le fork de travail et ouvrir une merge request. La CI valide les tests et déploie depuis le `main` du groupe après fusion.
+Partir du `main` du groupe, travailler sur une branche du fork et ouvrir une merge request vers le Main. Vérifier les jobs PHP et JavaScript avant intégration.
+
+Pour travailler dans le [workspace SAE 501](https://gitlab.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1/sae-501-workspace), suivre son organisation de dossiers. En ouverture autonome, [OpenCode](opencode.json) charge [AGENTS.md](AGENTS.md) et les [règles du dépôt](rules/). Voir aussi le [guide de contribution](CONTRIBUTING.md) et les [consignes de sécurité](SECURITY.md).
 
 ### 2. Installer les dépendances PHP
 
