@@ -78,7 +78,9 @@ final class CalendarImport
     public function syncResource(int $userId, string $resource): int
     {
         if (preg_match('/^[1-9][0-9]{0,19}$/D', $resource) !== 1) {
-            throw new \DomainException('Saisissez le numéro ADE indiqué après « resources= » dans votre export.');
+            throw new \DomainException(
+                'Saisissez l’ID utilisateur ADE indiqué après « resources= » dans votre export.',
+            );
         }
         $project = $this->projectId();
         if ($project === null && AdeProjectApi::academicYear(new DateTimeImmutable()) === '2026-2027') {

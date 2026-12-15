@@ -98,6 +98,7 @@ final class PushConfiguration
                     'trajet_annule' => 'Covoiturage annulé',
                     'trajet_modifie' => 'Covoiturage modifié',
                     'trajet_message' => 'Message de covoiturage',
+                    'trajet_conducteur' => 'Vous êtes conducteur',
                     'trajet_invitation' => 'Invitation à covoiturer',
                     'trajet_invitation_acceptee' => 'Invitation acceptée',
                     'trajet_invitation_refusee' => 'Invitation refusée',

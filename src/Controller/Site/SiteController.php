@@ -78,7 +78,7 @@ final class SiteController
                 [
                     'route' => 'unishare_account',
                     'title' => 'Mon compte',
-                    'description' => 'Profil enseignant, import du planning par numéro ADE et notifications.',
+                    'description' => 'Profil enseignant, import du planning par ID utilisateur ADE et notifications.',
                 ],
             );
         } else {

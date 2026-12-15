@@ -61,8 +61,8 @@ final class CompatibilityScorerTest extends TestCase
     public function testEntityDefaultsAndValidation(): void
     {
         $user = new Utilisateur();
-        self::assertSame(120, $user->getAttenteMaxAller());
-        self::assertSame(120, $user->getAttenteMaxRetour());
+        self::assertSame(240, $user->getAttenteMaxAller());
+        self::assertSame(240, $user->getAttenteMaxRetour());
         $user->setAttenteMaxAller(15)->setAttenteMaxRetour(240);
         self::assertSame(15, $user->getAttenteMaxAller());
         self::assertSame(240, $user->getAttenteMaxRetour());

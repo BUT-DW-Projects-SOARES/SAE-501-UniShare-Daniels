@@ -61,7 +61,7 @@ final class SecurityController
             if (!$this->isValidName($firstName) || !$this->isValidName($lastName)) {
                 $error = 'Saisissez un prénom et un nom de 100 caractères maximum.';
             } elseif (!$this->isValidName($adeIdentifier)) {
-                $error = 'Saisissez votre identifiant ADE (100 caractères maximum).';
+                $error = 'Saisissez votre ID utilisateur ADE (100 caractères maximum).';
             } elseif (!$this->isValidEmail($email)) {
                 $error = 'Saisissez une adresse e-mail valide.';
             } else {

@@ -37,6 +37,7 @@ final class AdminSettingsTest extends TestCase
 
     public function testSettingsArePersistedAndSmtpPasswordIsWriteOnly(): void
     {
+        self::assertStringContainsString('STARTTLS facultatif', $this->settings->values()['smtp_security']);
         $this->settings->save([
             'platform_name' => 'UniShare IUT',
             'mail_host' => 'smtp.example.invalid',
@@ -52,6 +53,7 @@ final class AdminSettingsTest extends TestCase
         self::assertSame('sombre', $values['theme']);
         self::assertSame('', $values['mail_password']);
         self::assertTrue($values['smtp_configured']);
+        self::assertSame('TLS implicite (SMTPS)', $values['smtp_security']);
         $encrypted = $this->database->fetchOne("SELECT valeur FROM parametre WHERE cle = 'mail_password_encrypted'");
         self::assertStringNotContainsString('smtp-p@ss%', $encrypted);
         self::assertSame(
@@ -138,6 +140,8 @@ final class AdminSettingsTest extends TestCase
             'unit-test-application-secret',
         );
         self::assertSame($defaultDsn, $settings->mailerDsn());
+        self::assertStringContainsString('Aucun chiffrement', $settings->values()['smtp_security']);
+        self::assertStringContainsString('certificat désactivée', $settings->values()['smtp_security']);
         $settings->save([
             'mail_host' => 'smtp.example.invalid',
             'mail_port' => '587',
@@ -158,6 +162,7 @@ final class AdminSettingsTest extends TestCase
             $changed = \Symfony\Component\Mailer\Transport\Dsn::fromString($settings->mailerDsn());
             self::assertTrue($changed->getBooleanOption('auto_tls'));
             self::assertTrue($changed->getBooleanOption('require_tls'));
+            self::assertSame('STARTTLS obligatoire', $settings->values()['smtp_security']);
             self::assertNull($changed->getOption('peer_fingerprint'));
             self::assertTrue($changed->getBooleanOption('verify_peer', true));
             self::assertSame('iut.example.invalid', $changed->getOption('local_domain'));

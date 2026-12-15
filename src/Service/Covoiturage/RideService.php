@@ -264,8 +264,7 @@ final class RideService
         return $rides;
     }
 
-    /** @return list<array{id: int, name: string, has_avatar: mixed, scores: array<string, int>}> */
-    public function invitationCandidates(string $date, int $driver, array $presence): array
+    private function busyDirections(string $date): array
     {
         $busy = [];
         $now = $this->now();
@@ -283,32 +282,40 @@ final class RideService
                 $busy[$row['user_id']][$row['sens']] = true;
             }
         }
+
+        return $busy;
+    }
+
+    public function proposalCandidates(string $date, int $driver, array $presence): array
+    {
+        $busy = $this->busyDirections($date);
+        $drivers = [];
         $candidates = [];
-        foreach ($presence as $teacher) {
-            if ($teacher['id'] === $driver || !$teacher['comparison']) {
-                continue;
-            }
+        $members = $this->database->fetchAllAssociative(
+            "SELECT id, CONCAT(prenom, ' ', nom) AS name, (avatar IS NOT NULL) AS has_avatar
+             FROM utilisateur WHERE id <> ? AND email_verifie_le IS NOT NULL AND approuve_le IS NOT NULL
+             AND suspendu_le IS NULL AND anonymise_le IS NULL ORDER BY prenom, nom, id",
+            [$driver],
+        );
+        foreach ($members as $member) {
+            $comparison = $presence[$member['id']]['comparison'] ?? null;
             $scores = array_diff_key(
-                [
-                    'aller' => $teacher['comparison']['morning_score'],
-                    'retour' => $teacher['comparison']['evening_score'],
-                ],
-                $busy[$teacher['id']] ?? [],
+                ['aller' => $comparison['morning_score'] ?? null, 'retour' => $comparison['evening_score'] ?? null],
+                $busy[$member['id']] ?? [],
             );
             if (count($scores) === 2) {
-                $scores['aller_retour'] = (int) round(array_sum($scores) / 2);
+                $scores['aller_retour'] = $comparison ? (int) round(array_sum($scores) / 2) : null;
             }
             if ($scores !== []) {
-                $candidates[] = [
-                    'id' => $teacher['id'],
-                    'name' => $teacher['name'],
-                    'has_avatar' => $teacher['has_avatar'],
-                    'scores' => $scores,
-                ];
+                $member['scores'] = $scores;
+                $drivers[] = $member;
+                if ($comparison) {
+                    $candidates[] = $member;
+                }
             }
         }
 
-        return $candidates;
+        return ['invitationCandidates' => $candidates, 'drivers' => $drivers];
     }
 
     /** @param list<mixed> $invitees
@@ -385,6 +392,64 @@ final class RideService
         }
     }
 
+    public function proposeAsPassenger(
+        int $passenger,
+        int $driver,
+        string $date,
+        string $direction,
+        string $time,
+        string $returnTime,
+        int $capacity,
+    ): void {
+        if ($driver <= 0 || $driver === $passenger) {
+            throw new \DomainException('Choisissez un autre membre comme conducteur.');
+        }
+        $this->transactional(function () use (
+            $passenger,
+            $driver,
+            $date,
+            $direction,
+            $time,
+            $returnTime,
+            $capacity,
+        ): void {
+            $this->lockUser(min($driver, $passenger));
+            $this->lockUser(max($driver, $passenger));
+            $legs = $direction === 'aller_retour' ? ['aller' => $time, 'retour' => $returnTime] : [$direction => $time];
+            foreach ($legs as $sense => $departure) {
+                $this->requireNoConflict($passenger, $date, (string) $sense);
+            }
+            $ids =
+                $direction === 'aller_retour'
+                    ? $this->proposeRoundTrip($driver, $date, $time, $returnTime, $capacity)
+                    : [$direction => $this->propose($driver, $date, $direction, $time, $capacity)];
+            $actor = $this->orm->one('utilisateur', ['id' => $passenger]);
+            foreach ($ids as $sense => $tripId) {
+                $this->orm->insert('reservation', [
+                    'trajet_id' => $tripId,
+                    'passager_id' => $passenger,
+                    'statut' => 'active',
+                    'reserve_le' => gmdate('Y-m-d H:i:s'),
+                ]);
+                $this->notifications->publish(
+                    $driver,
+                    'trajet_conducteur',
+                    sprintf(
+                        '%s %s vous a désigné comme conducteur pour le trajet %s du %s à %s et a réservé une place. Vous pouvez modifier ou annuler ce trajet dans Mes trajets.',
+                        $actor['prenom'],
+                        $actor['nom'],
+                        $sense,
+                        (new DateTimeImmutable($date))->format('d/m/Y'),
+                        $legs[$sense],
+                    ),
+                    $passenger,
+                    sendEmail: true,
+                    rideId: $tripId,
+                );
+            }
+        });
+    }
+
     public function propose(
         int $userId,
         string $date,
@@ -412,7 +477,6 @@ final class RideService
         ): int {
             $invitees = $this->lockProposalUsers($userId, $invitees, $capacity, $date, [$direction]);
             $this->ensureFuture($date, $time);
-            $this->requirePresence($userId, $date);
             $this->requireNoConflict($userId, $date, $direction);
             $this->ensureFuture($date, $time);
             $entity = $this->orm->insert('trajet', [
@@ -459,7 +523,6 @@ final class RideService
         ): array {
             $invitees = $this->lockProposalUsers($userId, $invitees, $capacity, $date, ['aller', 'retour']);
             $this->ensureFuture($date, $time);
-            $this->requirePresence($userId, $date);
             $this->requireNoConflict($userId, $date, 'aller');
             $this->requireNoConflict($userId, $date, 'retour');
             $this->ensureFuture($date, $time);
@@ -1014,13 +1077,6 @@ final class RideService
         }
 
         return $trip;
-    }
-
-    private function requirePresence(int $userId, string $date): void
-    {
-        if (!$this->hasPresence($userId, $date)) {
-            throw new \DomainException('Un créneau ADE est nécessaire pour cette journée.');
-        }
     }
 
     private function hasPresence(int $userId, string $date): bool
