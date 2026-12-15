@@ -1,22 +1,39 @@
 # Déroulement d'une tâche
 
-Version 1.1.0 | Mise à jour le 15 décembre 2026
+Version 1.2.0 | Mise à jour le 15 décembre 2026
 
-## 1. Cadrer
+## 1. Comprendre
 
-Annoncer brièvement le périmètre et les contraintes qui changent la façon de travailler. Vérifier l'état Git selon [BUILD](BUILD.md). Identifier le type de tâche à partir de la demande. Poser une question uniquement si une décision manque. Proposer des choix pour des options réellement fermées et laisser une réponse libre pour une valeur à fournir.
+Lire les consignes applicables, identifier le dépôt, le type de tâche et les critères de réussite. Annoncer les contraintes qui changent la façon de travailler. Répondre dans la langue de la demande. Si une décision manque, proposer des choix uniquement pour des options fermées et laisser une réponse libre pour une valeur à fournir.
 
-## 2. Choisir le parcours
+## 2. Examiner l'existant
 
-- **Documentation et règles seules** - Annoncer les fichiers concernés et modifier directement les documents. Réserver ce parcours aux changements sans effet sur le code, la configuration, le schéma ou la CI. Vérifier le diff, les liens, les chemins, les commandes citées et les consignes préservées. Passer à la livraison sans lancer un cycle de développement BMAD.
-- **Analyse ou revue** - Examiner les sources demandées et présenter les constats avec leurs emplacements. Respecter le périmètre de lecture demandé.
-- **Correction ou fonctionnalité** - Comparer avec Gestion de projets, identifier les critères d'acceptation et proposer `bmad-build` selon [BMAD-TOOLS](BMAD-TOOLS.md). Tenir compte du choix déjà exprimé. Présenter le plan, les fichiers concernés, les risques et les tests prévus. Obtenir la validation du plan avant l'implémentation. Respecter les étapes de la compétence, les choix de parcours et ses instructions de fin. Si l'utilisateur écarte explicitement BMAD, conserver la validation du plan, les tests et la revue.
-- **Conception ou planification** - Choisir la compétence correspondant au livrable et conserver les résultats selon [BMAD](BMAD.md).
+Suivre [BUILD](BUILD.md) pour l'état Git et la synchronisation. Repérer le code concerné, ses tests et ses contraintes d'accès. Comparer avec Gestion de projets avant de modifier une fonctionnalité.
 
-## 3. Réaliser et vérifier
+- Pour une analyse seule, présenter les constats et leurs emplacements sans toucher aux fichiers.
+- Pour la documentation et les règles seules, annoncer les fichiers concernés, corriger directement les textes et contrôler les liens, le diff et les commandes. Vérifier séparément les configurations d'outils dans leur environnement. Tout changement du comportement applicatif suit le parcours complet.
+- Pour la conception ou la planification, sélectionner la compétence du livrable dans [BMAD-TOOLS](BMAD-TOOLS.md).
 
-Limiter les changements au besoin. Pour un travail réparti, séparer les fichiers et éviter les tests simultanés sur une même base. Ajouter les tests du comportement modifié, puis exécuter les contrôles de [BUILD](BUILD.md). Relire le diff pour les régressions, les droits et la confidentialité. Après les vérifications, indiquer ce que la revue interne a couvert. Proposer une revue distincte avec `bmad-code-review` pour les changements de code et respecter le choix de l'utilisateur. Rejouer les contrôles concernés après les corrections.
+## 3. Choisir le parcours de développement
 
-## 4. Livrer
+Pour une correction ou une fonctionnalité, identifier l'outil actif et proposer `bmad-build`. Respecter le choix déjà exprimé. Lire le point d'entrée installé et suivre les étapes, les choix de parcours et les instructions de fin dans leur ordre. Une dispense explicite de BMAD conserve le plan, les tests et la revue.
 
-Présenter le diff, les vérifications réellement exécutées et les limites. Respecter les validations de publication applicables à la tâche. Suivre le cycle commit, push et merge request du projet. Distinguer les résultats locaux, la CI, la fusion et le déploiement.
+## 4. Faire valider le plan
+
+Présenter le périmètre, les fichiers prévus, les risques et les tests. Obtenir l'accord sur le plan avant de coder. Demander une décision pour une extension du périmètre, notamment une nouvelle dépendance ou une évolution du schéma non prévue. Conserver les accords déjà donnés.
+
+## 5. Réaliser et répartir le travail
+
+Si la délégation est autorisée et utile, confier à chaque sous-agent un objectif limité, les consignes et les fichiers dont il est responsable. Séparer les écritures et les bases de test. Transmettre les décisions et les vérifications déjà faites. L'agent principal reste responsable de l'intégration, des arbitrages, du dialogue et du contrôle final. Aucun sous-agent ne peut contourner une validation.
+
+## 6. Vérifier
+
+Ajouter ou adapter les tests du comportement modifié. Exécuter les contrôles ciblés puis les contrôles plus larges de BUILD selon les risques. Relire le diff, vérifier les autorisations, les erreurs et la confidentialité. Pour l'interface, contrôler les parcours sur ordinateur et mobile. En cas d'échec, suivre [RECOVERY](RECOVERY.md).
+
+## 7. Présenter les résultats et décider de la revue
+
+Résumer le diff, les tests réellement exécutés et les limites. Indiquer ce que la revue interne a couvert. Pour le code, proposer une revue distincte avec `bmad-code-review` et respecter la décision de l'utilisateur. Traiter les constats retenus et rejouer les contrôles concernés.
+
+## 8. Livrer
+
+Présenter le message de commit et les modifications retenues. Respecter les validations humaines du parcours, y compris les essais manuels demandés. En cas de mise en attente, préserver les fichiers sans publier. Suivre ensuite le circuit Git du dépôt. Distinguer vérifications locales, publication, CI, fusion et déploiement. Ne jamais déduire d'un test réussi qu'une mise en production a eu lieu.
