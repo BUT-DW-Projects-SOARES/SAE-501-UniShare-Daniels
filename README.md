@@ -4,7 +4,15 @@ Application web de **covoiturage entre enseignants** (SAÉ 501 « Développer po
 
 Une plateforme permettant aux enseignants de comparer leurs présences ADE et de proposer ou réserver des trajets entre **Rotonde P+R et l’IUT de Haguenau**.
 
-> **État actuel** · Calendrier (`/calendrier`), réservations et propositions (`/trajets`), profil ADE (`/compte`), notifications et administration (`/admin`). L’authentification, le code et la CI suivent Gestion de projet. L’interface utilise la charte de l’IUT de Haguenau. Le [tableau Trello](https://trello.com/b/Jjmzj5fy/sae-501-plateforme-de-covoiturage-des-enseignants-groupe-1) suit le travail du groupe.
+[Ouvrir l’application](https://soares.etu.mmi-unistra.fr/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1/) · [Installer](#installation) · [Tester](#tests) · [Liens utiles](#liens-utiles) · [Participer](#participer)
+
+## Dépôts et espace de travail
+
+Le [groupe 1](https://gitlab.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1) développe deux applications indépendantes. Le [workspace SAE 501](https://gitlab.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1/sae-501-workspace) rassemble leurs guides et les outils communs.
+
+| Dépôt principal | Fork de Daniels | Fork de Florian | Autre application |
+| --- | --- | --- | --- |
+| [Main](https://gitlab.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1/Plateforme-de-covoiturage-des-enseignants-main) | [Daniels](https://gitlab.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1/plateforme-de-covoiturage-des-enseignants-daniels) | [Florian](https://gitlab.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1/plateforme-de-covoiturage-des-enseignants-florian) | [Gestion de projets collaboratifs](https://gitlab.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1/application-de-gestion-de-projets-collaboratifs-main) |
 
 ## Fonctionnalités
 
@@ -39,18 +47,22 @@ Une plateforme permettant aux enseignants de comparer leurs présences ADE et de
 
 ```text
 ├── assets/
+│   ├── fonts/
+│   ├── images/
 │   ├── js/
 │   │   ├── app.js
 │   │   ├── core/
 │   │   ├── controllers/
 │   │   └── features/
-│   └── styles/
+│   ├── styles/
+│   └── vendor/      # Dépendances JS générées
 ├── bin/             # Exécutables Symfony
 ├── config/          # Configuration Symfony
 ├── deploy/          # Publication et tâches Plesk
 ├── docs/            # Modèle de données et exploitation
 ├── migrations/      # Migrations Doctrine versionnées
 ├── public/          # Racine web
+├── rules/           # Consignes du dépôt
 ├── src/
 │   ├── Command/
 │   ├── Controller/
@@ -58,10 +70,18 @@ Une plateforme permettant aux enseignants de comparer leurs présences ADE et de
 │   │   ├── Home/
 │   │   ├── Security/
 │   │   └── Site/
+│   ├── Doctrine/
 │   ├── Entity/
 │   ├── Repository/
 │   ├── Security/
 │   ├── Service/
+│   │   ├── Ade/
+│   │   ├── Admin/
+│   │   ├── Common/
+│   │   ├── Covoiturage/
+│   │   ├── Notification/
+│   │   ├── Persistence/
+│   │   └── Security/
 │   └── Twig/
 ├── templates/       # Layout commun et vues par domaine
 ├── tests/
@@ -76,13 +96,21 @@ Une plateforme permettant aux enseignants de comparer leurs présences ADE et de
 
 ### Prérequis
 
-- PHP >= 8.2 avec PDO MySQL, mbstring, intl, GD, XML et OpenSSL
+- PHP >= 8.2 avec PDO MySQL, mbstring, intl, GD, XML, OpenSSL, cURL et BCMath
 - [Composer](https://getcomposer.org/)
 - MySQL / MariaDB sous XAMPP ou Plesk
 - [Symfony CLI](https://symfony.com/download)
-- Node.js et npm pour les tests JavaScript et le formatage
+- Node.js (24 en CI) et npm pour les tests JavaScript et le formatage
 
-### 1. Cloner le dépôt
+### 1. Choisir le dossier de travail
+
+**Dans le workspace**, suivre le [guide d’installation](https://gitlab.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1/sae-501-workspace/-/blob/main/README.md#installer-lespace-de-travail) puis ouvrir le dossier suivant depuis la racine `SAE 501`. Si le fork existe déjà sous un autre nom, utiliser son chemin réel.
+
+```bash
+cd "SAE501 - Plateforme De Covoiturage Des Enseignants - Groupe 1/unishare"
+```
+
+**En installation autonome**, cloner le Main pour consulter le projet ou son fork pour contribuer.
 
 Dans GitLab, ouvrir le dépôt de travail autorisé et copier son URL HTTPS depuis le menu **Code**. Remplacer `<URL_DU_DEPOT>` par cette URL.
 
@@ -90,10 +118,6 @@ Dans GitLab, ouvrir le dépôt de travail autorisé et copier son URL HTTPS depu
 git clone "<URL_DU_DEPOT>" unishare
 cd unishare
 ```
-
-Partir du `main` du groupe, travailler sur une branche du fork et ouvrir une merge request vers le Main. Vérifier les jobs PHP et JavaScript avant intégration.
-
-Pour travailler dans le [workspace SAE 501](https://gitlab.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1/sae-501-workspace), suivre son organisation de dossiers. En ouverture autonome, [OpenCode](opencode.json) charge [AGENTS.md](AGENTS.md) et les [règles du dépôt](rules/). Voir aussi le [guide de contribution](CONTRIBUTING.md) et les [consignes de sécurité](SECURITY.md).
 
 ### 2. Installer les dépendances PHP
 
@@ -216,7 +240,7 @@ Le jeu de démonstration (trajets à venir et passés, réservations, notificati
 
 ## Tests
 
-Les tests PHPUnit sont dans `tests/`. Leur configuration se trouve dans `phpunit.dist.xml`.
+Préparer la base dédiée selon [Bases de données](#bases-de-données) avant de lancer les tests. Les tests PHPUnit sont dans `tests/`. Leur configuration se trouve dans `phpunit.dist.xml`.
 
 ```bash
 php bin/phpunit
@@ -246,7 +270,29 @@ Les tests fonctionnels utilisent `unishare_test`. La CI vérifie aussi les migra
 | Diagramme BDD | [dbdiagram.io](https://dbdiagram.io/d/SAE501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1-6afef7c55cb51eed073e9bab) |
 | Schéma versionné | [SQL](docs/sql/schema.sql) |
 | Modèle versionné | [DBML](docs/sql/schema.dbml) |
+| Documentation livrée | [PDF](docs/SAE501_Doc_Groupe_1.pdf) |
 | Guide d’exploitation | [Documentation](docs/exploitation.md) |
+
+## Assistants de développement et BMAD
+
+Les assistants sont facultatifs. Ouvrir la racine du [workspace](https://gitlab.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1/sae-501-workspace) pour utiliser BMAD 7 en mode `polyrepo`. Suivre [l’installation commune](https://gitlab.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1/sae-501-workspace/-/blob/main/README.md#assistants-de-développement-et-bmad) une seule fois pour les deux applications.
+
+| Assistant | Compétences à la racine du workspace |
+| --- | --- |
+| Codex, Antigravity et OpenCode | `.agents/skills/` |
+| Claude Code | `.claude/skills/` |
+
+Lire le [guide du projet](https://gitlab.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1/sae-501-workspace/-/blob/main/SAE501%20-%20Plateforme%20De%20Covoiturage%20Des%20Enseignants%20-%20Groupe%201/AGENTS.md), puis [AGENTS.md](AGENTS.md) et les [sept règles locales](rules/). En ouverture autonome, [OpenCode](opencode.json) charge ces consignes. Vérifier les sources avec `opencode debug config` depuis le dépôt.
+
+### Réglages locaux et BMAD Loop
+
+Depuis la racine du workspace, vérifier `npx bmad-method status`. Les préférences personnelles vont dans `_bmad/custom/config.user.toml`. Les travaux de cette application vont dans `_bmad-output/unishare/`. Pour BMAD Loop sous Codex, suivre `bmad-loop-setup`, contrôler `bmad-loop validate` et respecter les [validations humaines](https://gitlab.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1/sae-501-workspace/-/blob/main/AGENTS.md#bmad-loop).
+
+## Participer
+
+Lire le [guide de contribution](CONTRIBUTING.md) et le [code de conduite](CODE_OF_CONDUCT.md). Pour une difficulté d'installation, consulter [l'aide](SUPPORT.md). Pour un incident sensible, utiliser la [procédure de sécurité](SECURITY.md).
+
+Créer une branche depuis le `main` du groupe et la pousser sur le fork. Vérifier les tests PHP et JavaScript de la merge request. Ouvrir une merge request vers le [Main](https://gitlab.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1/Plateforme-de-covoiturage-des-enseignants-main) du groupe. Seul son `main` déclenche le déploiement sur Plesk. Contrôler le job `deploy` dans la [CI GitLab](.gitlab-ci.yml), puis ouvrir [l’application](https://soares.etu.mmi-unistra.fr/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1/).
 
 ## Contributeurs
 
@@ -257,4 +303,4 @@ Groupe 1 (SAÉ 501)
 
 ## Licence
 
-Travail étudiant dans le cadre de la SAÉ 501 (Université de Strasbourg), non distribué.
+Travail étudiant réalisé à l’IUT de Haguenau, Université de Strasbourg. [Tous droits réservés](LICENSE). Les composants tiers conservent leurs licences respectives.

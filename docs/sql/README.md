@@ -10,13 +10,9 @@
 
 Pour une installation applicative neuve, appliquer directement les migrations sur la base vide. Un import de `schema.sql` crée les tables sans initialiser leur historique Doctrine.
 
-Pour reprendre une base qui a déjà importé **ce snapshot exact**, vérifier d’abord son équivalence avec le schéma de la version `20261126100000` et disposer d’une sauvegarde. Enregistrer uniquement les migrations déjà représentées par ce snapshot, puis appliquer les suivantes.
+Les 23 migrations jusqu’à `Version20261215180000` définissent le schéma représenté ici. Le SQL seul ne rejoue pas les créations de comptes ni les mises à jour de données. Pour reprendre une base importée, sauvegarder son contenu puis comparer le schéma et les données de chaque migration avant de renseigner l’historique Doctrine. Ne pas enregistrer en bloc une plage de versions sur la seule foi de la structure.
 
-```sh
-php bin/console doctrine:migrations:sync-metadata-storage
-php bin/console doctrine:migrations:version --add --range-from='DoctrineMigrations\Version20261117000000' --range-to='DoctrineMigrations\Version20261126100000' --no-interaction
-php bin/console doctrine:migrations:migrate --no-interaction
-```
+Les deux attentes conseillées valent 240 minutes par défaut depuis `Version20261215160000`. Les deux migrations suivantes ajoutent au trajet une note facultative de 300 caractères et son auteur éventuel. Le conducteur et l’auteur de la note sont deux relations distinctes vers `utilisateur`.
 
 Les demandes de changement d’adresse préparées pour l’envoi conservent une empreinte de jeton et une expiration. Elles sont liées au compte et supprimées lors de leur consommation, de l’invalidation des liens ou de la purge des expirations.
 
@@ -24,6 +20,7 @@ Les demandes de changement d’adresse préparées pour l’envoi conservent une
 |---|---|
 | Utilisateur possède un calendrier | Utilisateur 0,1 ; calendrier 1,1 |
 | Calendrier contient des créneaux | Calendrier 0,n ; créneau 1,1 |
+| Utilisateur rédige la note d’un trajet | Utilisateur 0,n et trajet 0,1 |
 | Utilisateur propose des trajets | Utilisateur 0,n ; trajet 1,1 |
 | Utilisateur effectue des réservations | Utilisateur 0,n ; réservation 1,1 |
 | Trajet concerne des réservations | Trajet 0,n ; réservation 1,1 |
