@@ -173,6 +173,14 @@ export function initCalendar(signal) {
         );
     });
 
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('creer') === '1' && url.searchParams.get('vue') === 'jour') {
+        url.searchParams.delete('creer');
+        window.history.replaceState(window.history.state, '', url);
+        const button = document.querySelector('[data-propose]');
+        if (button?.dataset.propose === url.searchParams.get('date')) button.click();
+    }
+
     document.getElementById('cancel')?.addEventListener('click', () => dialog.close(), { signal });
 }
 

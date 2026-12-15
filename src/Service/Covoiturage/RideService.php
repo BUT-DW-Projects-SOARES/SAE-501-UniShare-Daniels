@@ -29,14 +29,35 @@ final class RideService
     /** @return array<int, array<string, mixed>> Présences indexées par compte, avec horaires en minutes locales. */
     public function presence(string $date, int $viewer): array
     {
+        return $this->periodPresence($date, $date, $viewer)[$date] ?? [];
+    }
+
+    private function periodPresence(string $startDate, string $endDate, int $viewer, ?array $members = null): array
+    {
+        $filter = $members === null ? '' : ' AND u.id IN (?)';
         $rows = $this->database->fetchAllAssociative(
-            "SELECT u.id, CONCAT(u.prenom, ' ', u.nom) AS name, (u.avatar IS NOT NULL) AS has_avatar, c.debut_utc, c.fin_utc
+            "SELECT c.date_locale, v.attente_max_aller, v.attente_max_retour, u.id,
+                    CONCAT(u.prenom, ' ', u.nom) AS name, (u.avatar IS NOT NULL) AS has_avatar, c.debut_utc, c.fin_utc
              FROM creneau_cours c JOIN calendrier_ade a ON a.id = c.calendrier_id
              JOIN utilisateur u ON u.id = a.utilisateur_id
-             WHERE c.date_locale = ? AND u.email_verifie_le IS NOT NULL AND u.approuve_le IS NOT NULL
-               AND u.suspendu_le IS NULL AND u.anonymise_le IS NULL ORDER BY u.nom, u.prenom, c.debut_utc",
-            [$date],
+             JOIN utilisateur v ON v.id = ?
+             WHERE c.date_locale BETWEEN ? AND ? AND u.email_verifie_le IS NOT NULL AND u.approuve_le IS NOT NULL
+               AND u.suspendu_le IS NULL AND u.anonymise_le IS NULL $filter ORDER BY u.nom, u.prenom, c.debut_utc",
+            [$viewer, $startDate, $endDate, ...$members === null ? [] : [$members]],
+            $members === null ? [] : [3 => ArrayParameterType::INTEGER],
         );
+        $days = [];
+        foreach ($rows as $row) {
+            $days[$row['date_locale']][] = $row;
+        }
+        foreach ($days as $date => $courses) {
+            $days[$date] = self::dayPresence($date, $viewer, $courses);
+        }
+        return $days;
+    }
+
+    private static function dayPresence(string $date, int $viewer, array $rows): array
+    {
         $teachers = [];
         $local = new DateTimeZone('Europe/Paris');
         foreach ($rows as $row) {
@@ -60,10 +81,7 @@ final class RideService
                 $teachers[$id]['last'] = max($teachers[$id]['last'] ?? $end, $end);
             }
         }
-        $preferences = $this->database->fetchAssociative(
-            'SELECT attente_max_aller, attente_max_retour FROM utilisateur WHERE id = ?',
-            [$viewer],
-        );
+        $preferences = $rows[0];
         $morningTolerance = (int) ($preferences['attente_max_aller'] ?? CompatibilityScorer::DEFAULT_TOLERANCE);
         $eveningTolerance = (int) ($preferences['attente_max_retour'] ?? CompatibilityScorer::DEFAULT_TOLERANCE);
         $own = $teachers[$viewer] ?? null;
@@ -156,31 +174,63 @@ final class RideService
         ];
     }
 
+    private function publicOffers(string $start, string $end, ?int $viewer = null): array
+    {
+        $columns = 't.id, t.conducteur_id, t.date_locale, t.sens, t.heure_depart';
+        $join = '';
+        if ($viewer !== null) {
+            $columns = "t.*, paired.id AS associated_id, paired.sens AS associated_direction, paired.heure_depart AS associated_time,
+              paired.date_locale AS associated_date, paired.statut AS associated_status,
+              EXISTS(SELECT 1 FROM reservation r WHERE r.trajet_id = t.id AND r.passager_id = ? AND r.statut = 'active') AS booked,
+              EXISTS(SELECT 1 FROM reservation r WHERE r.trajet_id = t.id AND r.passager_id = ? AND r.statut = 'invitee') AS invited";
+            $join =
+                ' LEFT JOIN trajet paired ON paired.groupe_aller_retour = t.groupe_aller_retour AND paired.id <> t.id';
+        }
+        return $this->database->fetchAllAssociative(
+            "SELECT $columns,
+              CONCAT(u.prenom, ' ', u.nom) AS driver, (u.avatar IS NOT NULL) AS has_avatar,
+              t.capacite - (SELECT COUNT(*) FROM reservation r WHERE r.trajet_id = t.id AND r.statut IN ('active', 'invitee')) AS available
+             FROM trajet t JOIN utilisateur u ON u.id = t.conducteur_id
+             $join
+             WHERE t.date_locale BETWEEN ? AND ? AND t.statut = 'ouvert' AND u.email_verifie_le IS NOT NULL
+               AND u.approuve_le IS NOT NULL AND u.suspendu_le IS NULL AND u.anonymise_le IS NULL
+             ORDER BY t.date_locale, t.sens, t.heure_depart, t.id",
+            $viewer === null ? [$start, $end] : [$viewer, $viewer, $start, $end],
+        );
+    }
+
+    public function week(string $start, string $end, int $viewer, DateTimeImmutable $now): array
+    {
+        $rows = $this->publicOffers($start, $end);
+        $members = array_unique([$viewer, ...array_column($rows, 'conducteur_id')]);
+        $presence = $rows ? $this->periodPresence($start, $end, $viewer, $members) : [];
+        $offers = [];
+        foreach ($rows as $row) {
+            $date = $row['date_locale'];
+            $row['score'] = self::offerScore($row, $presence[$date] ?? []);
+            $offers[$date][] = $row;
+        }
+
+        return ['offers' => $offers, 'engaged' => $this->periodEngagements($viewer, $start, $end, null, $now)];
+    }
+
+    private static function offerScore(array $offer, array $presence): ?int
+    {
+        $key = $offer['sens'] === 'aller' ? 'morning_score' : 'evening_score';
+        return $presence[$offer['conducteur_id']]['comparison'][$key] ?? null;
+    }
+
     /** @return list<array<string, mixed>> Propositions triées par compatibilité pour le sens concerné. */
     public function offers(string $date, int $viewer, ?array $presence = null, ?DateTimeImmutable $now = null): array
     {
-        $offers = $this->database->fetchAllAssociative(
-            "SELECT t.*, paired.id AS associated_id, paired.sens AS associated_direction, paired.heure_depart AS associated_time,
-              paired.date_locale AS associated_date, paired.statut AS associated_status,
-              CONCAT(u.prenom, ' ', u.nom) AS driver, (u.avatar IS NOT NULL) AS has_avatar,
-              t.capacite - (SELECT COUNT(*) FROM reservation r WHERE r.trajet_id = t.id AND r.statut IN ('active', 'invitee')) AS available,
-              EXISTS(SELECT 1 FROM reservation r WHERE r.trajet_id = t.id AND r.passager_id = ? AND r.statut = 'active') AS booked,
-              EXISTS(SELECT 1 FROM reservation r WHERE r.trajet_id = t.id AND r.passager_id = ? AND r.statut = 'invitee') AS invited
-             FROM trajet t JOIN utilisateur u ON u.id = t.conducteur_id
-             LEFT JOIN trajet paired ON paired.groupe_aller_retour = t.groupe_aller_retour AND paired.id <> t.id
-             WHERE t.date_locale = ? AND t.statut = 'ouvert' AND u.email_verifie_le IS NOT NULL
-               AND u.approuve_le IS NOT NULL AND u.suspendu_le IS NULL AND u.anonymise_le IS NULL
-             ORDER BY t.sens, t.heure_depart, t.id",
-            [$viewer, $viewer, $date],
-        );
+        $offers = $this->publicOffers($date, $date, $viewer);
         $presence ??= $this->presence($date, $viewer);
         $engaged = array_flip($this->engagedDirections($viewer, $date));
         $now ??= $this->now();
         foreach ($offers as &$offer) {
             $driver = (int) $offer['conducteur_id'];
             $offer['comparison'] = $presence[$driver]['comparison'] ?? null;
-            $offer['score'] =
-                $offer['comparison'][$offer['sens'] === 'aller' ? 'morning_score' : 'evening_score'] ?? -1;
+            $offer['score'] = self::offerScore($offer, $presence) ?? -1;
             $offer['upcoming'] = $this->isUpcoming($offer['date_locale'], $offer['heure_depart'], $now);
             $offer['direction_engaged'] = isset($engaged[$offer['sens']]);
             $offer['can_join'] = $offer['upcoming'] && $offer['available'] > 0 && !$offer['direction_engaged'];
@@ -1212,23 +1262,35 @@ final class RideService
     /** @return list<string> */
     public function engagedDirections(int $userId, string $date, ?int $excludeTrip = null): array
     {
+        return array_keys($this->periodEngagements($userId, $date, $date, $excludeTrip, $this->now())[$date] ?? []);
+    }
+
+    private function periodEngagements(
+        int $userId,
+        string $start,
+        string $end,
+        ?int $excludeTrip,
+        DateTimeImmutable $now,
+    ): array {
         $rows = $this->database->fetchAllAssociative(
-            "SELECT t.sens, t.heure_depart, IF(t.conducteur_id = ?, 'active', r.statut) AS engagement
+            "SELECT t.date_locale, t.sens, t.heure_depart, IF(t.conducteur_id = ?, 'active', r.statut) AS engagement
              FROM trajet t
              LEFT JOIN reservation r ON r.trajet_id = t.id AND r.passager_id = ? AND r.statut IN ('active', 'invitee')
-             WHERE t.date_locale = ? AND t.statut = 'ouvert' AND t.id <> ?
+             WHERE t.date_locale BETWEEN ? AND ? AND t.statut = 'ouvert' AND t.id <> ?
                AND (t.conducteur_id = ? OR r.id IS NOT NULL)",
-            [$userId, $userId, $date, $excludeTrip ?? 0, $userId],
+            [$userId, $userId, $start, $end, $excludeTrip ?? 0, $userId],
         );
-        $now = $this->now();
         $directions = [];
         foreach ($rows as $row) {
-            if ($row['engagement'] !== 'invitee' || $this->isUpcoming($date, $row['heure_depart'], $now)) {
-                $directions[$row['sens']] = true;
+            if (
+                $row['engagement'] !== 'invitee' ||
+                $this->isUpcoming($row['date_locale'], $row['heure_depart'], $now)
+            ) {
+                $directions[$row['date_locale']][$row['sens']] = true;
             }
         }
 
-        return array_keys($directions);
+        return $directions;
     }
 
     private function requireNoConflict(int $userId, string $date, string $direction): void

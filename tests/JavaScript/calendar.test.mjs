@@ -288,3 +288,32 @@ test('grouped bookings restrict individual choices to the selected legs and rese
     assert.equal(recipient.options.length, 3);
     dom.window.close();
 });
+
+test('week creation opens once and preserves the Turbo history entry on return', () => {
+    const dom = new JSDOM(`<button data-propose="2099-11-18">Proposer</button>${dialogHtml}`, {
+        url: 'https://example.test/calendrier?date=2099-11-18&vue=jour&creer=1',
+    });
+    for (const name of ['window', 'document', 'Event', 'AbortController']) globalThis[name] = dom.window[name];
+    const dialog = document.getElementById('dialog');
+    let opens = 0;
+    dialog.showModal = () => {
+        dialog.open = true;
+        opens++;
+    };
+    dialog.close = () => {
+        dialog.open = false;
+    };
+    window.history.replaceState({ turbo: 'initial' }, '', window.location.href);
+    const controller = new AbortController();
+    initCalendar(controller.signal);
+    assert.equal(opens, 1);
+    assert.equal(document.getElementById('form').elements.date.value, '2099-11-18');
+    assert.equal(window.location.search, '?date=2099-11-18&vue=jour');
+    assert.deepEqual(window.history.state, { turbo: 'initial' });
+    document.dispatchEvent(new Event('turbo:before-cache'));
+    controller.abort();
+    initCalendar(new AbortController().signal);
+    assert.equal(opens, 1);
+    assert.equal(dialog.open, false);
+    dom.window.close();
+});

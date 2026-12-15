@@ -1208,6 +1208,124 @@ final class RideTest extends TestCase
         self::assertCount((int) $this->rides->isUpcoming($empty, '23:59'), $page->filter('[data-propose]'));
     }
 
+    public function testWeekDatesAndCreationWithoutCourses(): void
+    {
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->request('GET', '/calendrier?vue=planning');
+        self::assertTrue($browser->getResponse()->isRedirect());
+        $browser->loginUser($this->securityUser($this->teacher(false)));
+        $page = $browser->request('GET', '/calendrier');
+        self::assertSame('Semaine', $page->filter('#date-options summary')->text());
+        self::assertCount(7, $page->filter('.calendar-week-days button'));
+        self::assertCount(1, $page->filter('#presence'));
+        self::assertCount(0, $page->filter('.ride-week'));
+        $page = $browser->click($page->selectLink('Planning')->link());
+        self::assertSame('Planning', $page->filter('#date-options summary')->text());
+        foreach (['#prev', '#next', '#today'] as $link) {
+            self::assertStringContainsString('vue=planning', $page->filter($link)->attr('href'));
+        }
+        self::assertSame(
+            $this->rides->now()->modify('monday this week')->format('Y-m-d'),
+            $page->filter('.week-heading time')->first()->attr('datetime'),
+        );
+        foreach (
+            [
+                '2020-12-31' => ['2020-12-28', '2021-01-03'],
+                '2025-03-30' => ['2025-03-24', '2025-03-30'],
+                '2025-10-26' => ['2025-10-20', '2025-10-26'],
+            ]
+            as $date => [$start, $end]
+        ) {
+            $page = $browser->request('GET', '/calendrier?vue=planning&date=' . $date);
+            $times = $page->filter('.week-heading time');
+            self::assertCount(7, $times);
+            self::assertSame($start, $times->first()->attr('datetime'));
+            self::assertSame($end, $times->last()->attr('datetime'));
+            self::assertCount(0, $page->filter('.week-create'));
+        }
+        $this->date = '2099-12-29';
+        $tuesday = $this->teacher();
+        $this->date = '2099-12-30';
+        $wednesday = $this->teacher();
+        $page = $browser->request('GET', '/calendrier?vue=planning&date=2099-12-31');
+        self::assertStringContainsString('Aucun covoiturage', $page->filter('.week-column')->first()->text());
+        $link = $page->filter('.week-create')->first()->link();
+        self::assertStringContainsString('creer=1', $link->getUri());
+        $day = $browser->click($link);
+        self::assertSame(
+            $page->filter('.week-heading time')->first()->attr('datetime'),
+            $day->filter('[data-propose]')->attr('data-propose'),
+        );
+        self::assertCount(0, $day->filter('#proposal-invitees input'));
+        foreach (['2099-12-29' => $tuesday, '2099-12-30' => $wednesday] as $date => $candidate) {
+            $link = $page->filter(sprintf('.week-create[href*="date=%s"]', $date))->link();
+            self::assertStringContainsString('creer=1', $link->getUri());
+            $day = $browser->click($link);
+            self::assertSame($date, $day->filter('[data-propose]')->attr('data-propose'));
+            $invitees = $day->filter('#proposal-invitees input');
+            self::assertCount(1, $invitees);
+            self::assertSame((string) $candidate, $invitees->attr('value'));
+        }
+    }
+
+    public function testWeekGroupsPublicOffersAndMatchesDayInThreeQueries(): void
+    {
+        $this->date = '2099-12-28';
+        $sunday = '2100-01-03';
+        $viewer = $this->teacher();
+        $driver = $this->teacher();
+        $guest = $this->teacher();
+        $this->database->update('utilisateur', ['attente_max_aller' => 15], ['id' => $viewer]);
+        $this->database->executeStatement(
+            'UPDATE creneau_cours SET debut_utc = DATE_ADD(debut_utc, INTERVAL 60 MINUTE) WHERE uid_ical = ?',
+            ['fixture-' . $driver . '-0'],
+        );
+        $this->rides->propose($driver, $this->date, 'aller', '07:15', 1, [$guest], 'Note confidentielle');
+        $this->rides->propose($driver, $this->date, 'retour', '17:15', 2);
+        $this->rides->propose($this->teacher(false), $this->date, 'aller', '09:15', 2);
+        $hidden = $this->teacher();
+        $this->rides->propose($hidden, $this->date, 'aller', '09:30', 1);
+        $this->database->update('utilisateur', ['suspendu_le' => gmdate('Y-m-d H:i:s')], ['id' => $hidden]);
+        $cancelled = $this->teacher();
+        $this->rides->cancel($cancelled, $this->rides->propose($cancelled, $this->date, 'aller', '09:45', 1));
+        $this->rides->propose($driver, $sunday, 'aller', '08:30', 1);
+        $day = array_column($this->rides->offers($this->date, $viewer), null, 'id');
+        $count = fn() => (int) $this->database->fetchAssociative("SHOW SESSION STATUS LIKE 'Com_select'")['Value'];
+        $before = $count();
+        $week = $this->rides->week($this->date, $sunday, $viewer, $this->rides->now());
+        self::assertSame(3, $count() - $before);
+        self::assertCount(3, $week['offers'][$this->date]);
+        self::assertCount(1, $week['offers'][$sunday]);
+        self::assertSame($driver, (int) $week['offers'][$sunday][0]['conducteur_id']);
+        foreach ($week['offers'][$this->date] as $offer) {
+            self::assertSame($day[$offer['id']]['score'], $offer['score'] ?? -1);
+            self::assertSame($day[$offer['id']]['available'], $offer['available']);
+        }
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($viewer));
+        $page = $browser->request('GET', '/calendrier?vue=planning&date=' . $this->date);
+        self::assertCount(0, $page->filter('#presence, #dialog, .ride-week form'));
+        self::assertStringNotContainsString('Note confidentielle', $page->html());
+        self::assertCount(3, $page->filter('.week-offer'));
+        $sundayCards = $page->filter('.weekday-0 .week-offer');
+        self::assertCount(1, $sundayCards);
+        self::assertCount(1, $sundayCards->filter('.week-leg'));
+        self::assertStringContainsString('08:30', $sundayCards->text());
+        self::assertStringContainsString('date=' . $sunday, $sundayCards->attr('href'));
+        $cards = $page->filter('.weekday-1 .week-offer');
+        self::assertCount(2, $cards);
+        self::assertCount(2, $cards->first()->filter('.week-leg'));
+        self::assertSame('CT', $cards->first()->filter('.person-initials')->text());
+        self::assertStringContainsString('Complet', $cards->first()->text());
+        self::assertStringContainsString('Compatibilité 0 %', $cards->first()->text());
+        self::assertStringContainsString('Compatibilité indisponible', $cards->last()->text());
+        $detail = $browser->click($cards->first()->link());
+        self::assertCount(1, $detail->filter('#presence'));
+        self::assertSame($this->date, $detail->filter('[data-ride-day]')->attr('data-ride-day'));
+    }
+
     public function testCalendarSupportsDayWeekMonthAndCustomPeriods(): void
     {
         $viewer = $this->teacher();
@@ -1217,7 +1335,7 @@ final class RideTest extends TestCase
 
         $page = $browser->request('GET', '/calendrier?date=2026-11-19&vue=semaine');
         self::assertSame(
-            ['Jour', 'Semaine', 'Mois', 'Personnalisé'],
+            ['Jour', 'Semaine', 'Planning', 'Mois', 'Personnalisé'],
             $page->filter('.calendar-week-menu a')->each(static fn($link) => $link->text()),
         );
         self::assertCount(7, $page->filter('.calendar-week-days button'));
