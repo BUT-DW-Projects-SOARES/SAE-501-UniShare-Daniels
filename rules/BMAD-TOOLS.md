@@ -1,0 +1,27 @@
+# Outils et compétences BMAD
+
+Version 1.0.0 | Mise à jour le 15 décembre 2026
+
+Identifier l'environnement actif à partir de la session. Si le choix de l'outil est indispensable et inconnu, demander lequel utiliser.
+
+| Environnement | Emplacement à vérifier à la racine du covoiturage |
+| --- | --- |
+| Codex | `.agents/skills/` |
+| Claude Code | `.claude/skills/` |
+| OpenCode | `.opencode/commands/` |
+| Autres intégrations | `.agent/skills/` selon la configuration locale |
+
+## Choisir une compétence
+
+| Besoin | Entrée locale |
+| --- | --- |
+| Orientation | `bmad-help` |
+| Fonctionnalité ou correction | `bmad-build` |
+| Revue de code | `bmad-code-review` |
+| Architecture | `bmad-agent-architect` |
+| Besoins et produit | `bmad-agent-pm` |
+| Ergonomie | `bmad-agent-ux-designer` |
+| Planification de sprint | `bmad-sprint-planning` |
+| Actualisation du contexte | `bmad-project-context` |
+
+Vérifier la disponibilité réelle pour l'outil actif. Lire entièrement le `SKILL.md` installé ou la commande de l'intégration. Suivre son point d'entrée et les instructions produites. Ne pas deviner une ancienne commande, imposer un modèle ou exécuter directement un workflow interne. En cas d'échec, suivre [RECOVERY](RECOVERY.md).
