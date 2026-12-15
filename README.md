@@ -231,15 +231,20 @@ Les tests fonctionnels utilisent `unishare_test`. La CI vérifie aussi les migra
 | Ressource | Lien |
 | --- | --- |
 | Sujet de la SAÉ | [Seafile](https://seafile.unistra.fr/f/a06c53c3315e499a87cd/) |
+| Consignes | [Moodle](https://moodle.unistra.fr/mod/page/view.php?id=924629) |
+| Compétence Développer | [Moodle](https://moodle.unistra.fr/mod/page/view.php?id=924692) |
 | Tableau du groupe | [Trello](https://trello.com/b/Jjmzj5fy/sae-501-plateforme-de-covoiturage-des-enseignants-groupe-1) |
-| Design | [Figma](https://www.figma.com/design/1PKLEClD2ROMzHej00TBGY/SAE-501---covoiturage?node-id=0-1&t=F51oOKIfTjCYCcV2-1) |
+| Maquettes | [Figma](https://www.figma.com/design/1PKLEClD2ROMzHej00TBGY/SAE-501---covoiturage?node-id=0-1&t=F51oOKIfTjCYCcV2-1) |
 | Personas et scénarios | [Canva](https://canva.link/0hoqml0b5as94ez) |
 | Parcours utilisateurs | [Miro](https://miro.com/app/board/uXjVEN6-tdg=/?moveToWidget=3458764690604559843) |
 | Documents du groupe | [Google Drive](https://drive.google.com/drive/folders/1hTMwJzoAeln0fTUiyqizNTXXsIB3szlZ?usp=drive_link) |
 | Cahier des charges | [Google Docs](https://docs.google.com/document/d/1E-n2ni2qQt83n9WEMak30A_VacFuXOvEtKsH4tIdqs0/edit) |
-| Adresse de déploiement | [Plesk](https://soares.etu.mmi-unistra.fr/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1/) |
-| Dépôt GitLab (groupe) | [GitLab](https://git.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1) |
-| Diagramme BDD | [DBML](docs/sql/schema.dbml) |
+| Documentation technique | [Google Docs](https://docs.google.com/document/d/1W3neqSj5rWPJ7J5iuEh1XRTWdvhjgdZPtvMyeJT86_k/edit) |
+| Application en ligne | [Plesk](https://soares.etu.mmi-unistra.fr/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1/) |
+| Dépôts du groupe | [GitLab](https://git.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1) |
+| Diagramme BDD | [dbdiagram.io](https://dbdiagram.io/d/SAE501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1-6afef7c55cb51eed073e9bab) |
+| Schéma versionné | [SQL](docs/sql/schema.sql) |
+| Modèle versionné | [DBML](docs/sql/schema.dbml) |
 | Guide d’exploitation | [Documentation](docs/exploitation.md) |
 
 ## Contributeurs
