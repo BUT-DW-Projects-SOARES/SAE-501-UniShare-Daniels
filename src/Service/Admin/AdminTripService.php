@@ -37,7 +37,7 @@ final class AdminTripService
                 't.heure_depart',
                 't.capacite',
                 't.statut',
-                "CONCAT(IF(t.conducteur_externe, 'Conducteur externe · Organisation : ', ''), u.prenom, ' ', u.nom) AS conducteur",
+                "CONCAT(u.prenom, ' ', u.nom) AS conducteur",
                 "(SELECT COUNT(*) FROM reservation r WHERE r.trajet_id = t.id AND r.statut IN ('active', 'invitee')) AS places_occupees",
             )
             ->from('trajet', 't')
@@ -99,7 +99,7 @@ final class AdminTripService
         $trip = $this->connection->fetchAssociative(
             <<<'SQL'
             SELECT t.id, u.id AS conducteur_id, (u.avatar IS NOT NULL) AS has_avatar, t.date_locale, t.sens, t.heure_depart, t.capacite, t.statut,
-                   CONCAT(IF(t.conducteur_externe, 'Conducteur externe · Organisation : ', ''), u.prenom, ' ', u.nom) AS conducteur
+                   CONCAT(u.prenom, ' ', u.nom) AS conducteur
             FROM trajet t
             INNER JOIN utilisateur u ON u.id = t.conducteur_id
             WHERE t.id = ?

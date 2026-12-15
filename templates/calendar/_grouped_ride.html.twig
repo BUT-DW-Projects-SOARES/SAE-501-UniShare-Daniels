@@ -26,10 +26,7 @@
             {% endif %}
         </div>
     {% endif %}
-    <h3>
-        {% if outbound.conducteur_externe %}Conducteur externe · Organisation par {% endif -%}
-        {{- person(outbound.conducteur_id, outbound.driver, outbound.has_avatar) }} · Aller-retour
-    </h3>
+    <h3>{{ person(outbound.conducteur_id, outbound.driver, outbound.has_avatar) }} · Aller-retour</h3>
     {% if not recommendedPair and totalScore is not null %}
         <p class="ride-score">
             <strong>{{ totalScore }} % compatible au total</strong>
@@ -81,8 +78,7 @@
                         </select>
                     </label>
                     <label>
-                        Commentaire
-                        {{ outbound.conducteur_externe ? 'à l’organisateur' : 'au conducteur' }} (facultatif)
+                        Commentaire au conducteur (facultatif)
                         <textarea name="comment" maxlength="300" rows="2"></textarea>
                     </label>
                     <div class="actions">

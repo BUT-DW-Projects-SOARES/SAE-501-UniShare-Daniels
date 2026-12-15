@@ -87,7 +87,7 @@ final class RideStatistics
             "SELECT members.trajet_id, u.prenom, u.nom
              FROM (
                  SELECT id AS trajet_id, conducteur_id AS utilisateur_id FROM trajet WHERE id IN (?)
-                 UNION
+                 UNION ALL
                  SELECT trajet_id, passager_id FROM reservation WHERE trajet_id IN (?) AND statut = 'active'
              ) members JOIN utilisateur u ON u.id = members.utilisateur_id
              WHERE u.id <> ? AND u.anonymise_le IS NULL

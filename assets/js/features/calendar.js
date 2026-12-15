@@ -21,7 +21,9 @@ export function initCalendar(signal) {
     const updateRole = () => {
         const passenger = form.elements.role.value === 'passenger';
         driverField.hidden = driverField.disabled = !passenger;
-        if (invitations) invitations.hidden = invitations.disabled = passenger;
+        if (invitations) invitations.hidden = invitations.disabled = form.elements.role.value !== 'driver';
+        form.querySelector('button[type="submit"]').disabled =
+            passenger && !document.getElementById('proposal-no-drivers').hidden;
         validateInvitees();
     };
     const validateInvitees = () => {

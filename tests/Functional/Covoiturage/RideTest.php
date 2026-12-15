@@ -660,6 +660,7 @@ final class RideTest extends TestCase
         self::assertSame(200, $browser->getResponse()->getStatusCode());
         $browser->submit(
             $page->selectButton('Enregistrer le covoiturage')->form([
+                'role' => 'driver',
                 'direction' => 'aller',
                 'departure' => '07:15',
                 'capacity' => '2',
@@ -802,38 +803,35 @@ final class RideTest extends TestCase
         self::assertStringContainsString('retour du ', $messages[1]);
     }
 
-    public function testExternalDriverLeavesManagementAndNotificationsWithThePassenger(): void
+    public function testProposalRequiresAnExplicitRoleAndAnActiveRegisteredDriver(): void
     {
-        $owner = $this->teacher(false);
-        $other = $this->teacher(false);
+        $passenger = $this->teacher(false);
+        $driver = $this->teacher(false);
         $browser = new KernelBrowser($this->kernel);
         $browser->disableReboot();
-        $browser->loginUser($this->securityUser($owner));
+        $browser->loginUser($this->securityUser($passenger));
         $page = $browser->request('GET', '/calendrier?date=' . $this->date);
-        self::assertCount(1, $page->filter('#proposal-drivers input[value="' . $other . '"] + span .person'));
-        self::assertCount(1, $page->filter('input[value="external"]'));
-        $form = $page
-            ->selectButton('Enregistrer le covoiturage')
-            ->form(['role' => 'passenger', 'capacity' => 2, 'direction' => 'aller_retour']);
-        $browser->request('POST', $form->getUri(), array_merge($form->getPhpValues(), ['driver_id' => 'external']));
-        $rides = $this->rides->myRides($owner);
-        self::assertCount(2, $rides);
-        $id = (int) $rides[0]['id'];
-        self::assertSame(1, (int) $rides[0]['conducteur_externe']);
-        self::assertSame(1, (int) $rides[0]['available']);
-        self::assertSame('active', $rides[0]['reservation_status']);
-        $page = $browser->request('GET', '/calendrier?date=' . $this->date);
-        self::assertStringContainsString('Conducteur externe', $page->filter('#rides')->text());
-        self::assertStringNotContainsString('Vous conduisez', $page->filter('#rides')->text());
-        self::assertTrue($this->rides->joinProposal($other, $id, 'aller_retour', ''));
-        self::assertSame(
-            2,
-            (int) $this->database->fetchOne(
-                "SELECT COUNT(*) FROM notification WHERE utilisateur_id = ? AND type = 'reservation'",
-                [$owner],
-            ),
-        );
-        self::assertTrue($this->rides->cancel($owner, $id));
+        self::assertCount(2, $page->filter('.proposal-role input[required]'));
+        self::assertCount(0, $page->filter('.proposal-role input[checked], input[value="external"]'));
+        self::assertStringContainsString('Je n’ai pas de voiture', $page->filter('.proposal-role')->text());
+        self::assertCount(1, $page->filter('#proposal-drivers input[value="' . $driver . '"] + span .person'));
+        $form = $page->selectButton('Enregistrer le covoiturage')->form(['direction' => 'aller']);
+        $data = $form->getPhpValues();
+        unset($data['role'], $data['driver_id']);
+        $this->database->update('utilisateur', ['suspendu_le' => gmdate('Y-m-d H:i:s')], ['id' => $driver]);
+        foreach (
+            [
+                [],
+                ['role' => 'passenger'],
+                ['role' => 'passenger', 'driver_id' => 'external'],
+                ['role' => 'passenger', 'driver_id' => $driver],
+            ]
+            as $fields
+        ) {
+            $browser->request('POST', $form->getUri(), $fields + $data);
+            self::assertSame(303, $browser->getResponse()->getStatusCode());
+            self::assertSame([], $this->rides->myRides($passenger));
+        }
     }
 
     public function testPassengerCannotAssignSelfOrBusyDriverOrBookTwice(): void
@@ -942,6 +940,7 @@ final class RideTest extends TestCase
         $token = $page->filter('#form input[name="_csrf_token"]')->attr('value');
         $browser->request('POST', '/trajets/proposer', [
             '_csrf_token' => $token,
+            'role' => 'driver',
             'date' => $this->date,
             'direction' => 'aller_retour',
             'departure' => '07:15',
@@ -1225,7 +1224,7 @@ final class RideTest extends TestCase
         self::assertCount(1, $activeTimes);
         self::assertSame('departure', $activeTimes->attr('name'));
         self::assertSame('17:15', $activeTimes->attr('value'));
-        $form = $page->selectButton('Enregistrer le covoiturage')->form();
+        $form = $page->selectButton('Enregistrer le covoiturage')->form(['role' => 'driver']);
         $browser->submit($form);
         self::assertSame(303, $browser->getResponse()->getStatusCode());
         self::assertSame(
@@ -1265,7 +1264,7 @@ final class RideTest extends TestCase
         self::assertSame('15:05', $departure->attr('value'));
         self::assertSame('15:01', $departure->attr('min'));
         self::assertSame('17:15', $page->filter('#dialog input[name="return_time"]')->attr('value'));
-        $browser->submit($page->selectButton('Enregistrer le covoiturage')->form());
+        $browser->submit($page->selectButton('Enregistrer le covoiturage')->form(['role' => 'driver']));
         self::assertSame(303, $browser->getResponse()->getStatusCode());
         self::assertSame(
             '15:05:00',
@@ -1325,7 +1324,10 @@ final class RideTest extends TestCase
         $form = $page->selectButton('Envoyer le message')->form(['comment' => 'On se retrouve à l’entrée ?']);
         $browser->submit($form);
         self::assertSame(303, $browser->getResponse()->getStatusCode());
-        self::assertSame('Votre message a été envoyé.', $browser->followRedirect()->filter('.toast-message')->text());
+        self::assertSame(
+            'Votre message a été envoyé au conducteur.',
+            $browser->followRedirect()->filter('.toast-message')->text(),
+        );
         $messages = $this->database->fetchAllAssociative(
             "SELECT utilisateur_id, acteur_id, contenu FROM notification WHERE type = 'trajet_message' AND acteur_id = ?",
             [$passenger],
@@ -1364,6 +1366,7 @@ final class RideTest extends TestCase
         self::assertCount(1, $page->filter(sprintf('#proposal-invitees input[value="%d"]', $accepts)));
         self::assertCount(0, $page->filter(sprintf('#proposal-invitees input[value="%d"]', $other)));
         $form = $page->selectButton('Enregistrer le covoiturage')->form([
+            'role' => 'driver',
             'direction' => 'aller',
             'departure' => '07:15',
             'capacity' => '2',

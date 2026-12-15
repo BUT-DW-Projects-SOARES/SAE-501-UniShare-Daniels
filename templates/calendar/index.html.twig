@@ -331,8 +331,8 @@
                     </fieldset>
                 {% endif %}
                 <fieldset class="proposal-role" aria-label="Votre rôle">
-                    <label><input type="radio" name="role" value="driver" checked> J’ai une voiture</label>
-                    <label><input type="radio" name="role" value="passenger"> Je suis passager</label>
+                    <label><input type="radio" name="role" value="driver" required> J’ai une voiture</label>
+                    <label><input type="radio" name="role" value="passenger" required> Je n’ai pas de voiture</label>
                 </fieldset>
                 <fieldset
                     class="proposal-invitations"
@@ -343,7 +343,7 @@
                 >
                     <legend>Choisir le conducteur</legend>
                     <p id="driver-help">
-                        Votre place est comprise dans le total. Un conducteur inscrit sera prévenu dès la publication
+                        Votre place est comprise dans le total. Le conducteur choisi sera prévenu dès la publication
                         selon ses préférences.
                     </p>
                     <div id="proposal-drivers">
@@ -363,14 +363,6 @@
                         {% endfor %}
                     </div>
                     <p id="proposal-no-drivers" hidden>Aucun membre disponible dans ce sens.</p>
-                    <label class="check">
-                        <input type="radio" name="driver_id" value="external" required>
-                        Conducteur sans compte
-                    </label>
-                    <p class="muted">
-                        Dans ce cas, vous gérez le trajet et recevez les notifications. Prévenez le conducteur
-                        vous-même.
-                    </p>
                 </fieldset>
                 <div class="actions">
                     <button type="button" class="outline" id="cancel">Annuler</button

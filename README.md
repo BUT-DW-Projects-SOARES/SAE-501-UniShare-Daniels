@@ -13,7 +13,7 @@ Une plateforme permettant aux enseignants de comparer leurs présences ADE et de
 - **Utilisateurs** · Inscription avec numéro ADE, choix du mot de passe depuis le lien de confirmation par e-mail, approbation admin, connexion persistante et compte enseignant.
 - **Calendrier** · Vues Jour, Semaine, Mois et Personnalisé. Les trajets et les présences ADE sont affichés pour le jour sélectionné.
 - **Présences ADE** · Import des cours du planning ADE sans filtre par salle ou campus, synchronisation automatique, frise continue et horaires détaillés des cours.
-- **Covoiturage** · Propositions aller, retour ou aller-retour, nombre de places, heure de départ et arrivée estimée à 35 minutes. Chaque membre peut créer un trajet sans cours ADE. Un passager peut désigner le conducteur et réserver sa place immédiatement. Le conducteur est prévenu selon ses préférences.
+- **Covoiturage** · Propositions aller, retour ou aller-retour, nombre de places, heure de départ et arrivée estimée à 35 minutes. Chaque membre peut créer un trajet sans cours ADE. Un passager doit désigner un conducteur inscrit et actif. Sa place est réservée immédiatement. Le conducteur est prévenu selon ses préférences.
 - **Réservations** · Réserver et quitter une place par sens, annuler sa proposition et consulter l’historique.
 - **Compatibilité** · Comparaison des horaires et du temps d’attente par sens, recommandations selon les préférences du compte.
 - **Notifications** · Site, e-mail et navigateur, avec préférences par canal.

@@ -178,7 +178,7 @@ final class RideService
         $now ??= $this->now();
         foreach ($offers as &$offer) {
             $driver = (int) $offer['conducteur_id'];
-            $offer['comparison'] = $offer['conducteur_externe'] ? null : $presence[$driver]['comparison'] ?? null;
+            $offer['comparison'] = $presence[$driver]['comparison'] ?? null;
             $offer['score'] =
                 $offer['comparison'][$offer['sens'] === 'aller' ? 'morning_score' : 'evening_score'] ?? -1;
             $offer['upcoming'] = $this->isUpcoming($offer['date_locale'], $offer['heure_depart'], $now);
@@ -394,14 +394,14 @@ final class RideService
 
     public function proposeAsPassenger(
         int $passenger,
-        ?int $driver,
+        int $driver,
         string $date,
         string $direction,
         string $time,
         string $returnTime,
         int $capacity,
     ): void {
-        if ($driver !== null && ($driver <= 0 || $driver === $passenger)) {
+        if ($driver <= 0 || $driver === $passenger) {
             throw new \DomainException('Choisissez un autre membre comme conducteur.');
         }
         $this->transactional(function () use (
@@ -413,19 +413,16 @@ final class RideService
             $returnTime,
             $capacity,
         ): void {
-            $owner = $driver ?? $passenger;
-            $this->lockUser(min($owner, $passenger));
-            if ($driver !== null) {
-                $this->lockUser(max($owner, $passenger));
-            }
+            $this->lockUser(min($driver, $passenger));
+            $this->lockUser(max($driver, $passenger));
             $legs = $direction === 'aller_retour' ? ['aller' => $time, 'retour' => $returnTime] : [$direction => $time];
             foreach ($legs as $sense => $departure) {
                 $this->requireNoConflict($passenger, $date, (string) $sense);
             }
             $ids =
                 $direction === 'aller_retour'
-                    ? $this->proposeRoundTrip($owner, $date, $time, $returnTime, $capacity)
-                    : [$direction => $this->propose($owner, $date, $direction, $time, $capacity)];
+                    ? $this->proposeRoundTrip($driver, $date, $time, $returnTime, $capacity)
+                    : [$direction => $this->propose($driver, $date, $direction, $time, $capacity)];
             $actor = $this->orm->one('utilisateur', ['id' => $passenger]);
             foreach ($ids as $sense => $tripId) {
                 $this->orm->insert('reservation', [
@@ -434,10 +431,6 @@ final class RideService
                     'statut' => 'active',
                     'reserve_le' => gmdate('Y-m-d H:i:s'),
                 ]);
-                if ($driver === null) {
-                    $this->orm->update('trajet', ['conducteur_externe' => true], ['id' => $tripId]);
-                    continue;
-                }
                 $this->notifications->publish(
                     $driver,
                     'trajet_conducteur',
@@ -563,10 +556,9 @@ final class RideService
             'aller_retour' => ['aller', 'retour'],
             default => throw new \DomainException('Choisissez l’aller, le retour ou les deux.'),
         };
-        $anchor = $this->database->fetchAssociative(
-            'SELECT conducteur_id, conducteur_externe, date_locale FROM trajet WHERE id = ?',
-            [$tripId],
-        );
+        $anchor = $this->database->fetchAssociative('SELECT conducteur_id, date_locale FROM trajet WHERE id = ?', [
+            $tripId,
+        ]);
         if (!$anchor || (int) $anchor['conducteur_id'] === $userId) {
             throw new \DomainException('Ce covoiturage n’est pas disponible.');
         }
@@ -585,9 +577,9 @@ final class RideService
                 $this->lockUser($user);
             }
             $trips = $db->fetchAllAssociative(
-                "SELECT id, sens FROM trajet WHERE conducteur_id = ? AND date_locale = ? AND conducteur_externe = ? AND statut = 'ouvert'
+                "SELECT id, sens FROM trajet WHERE conducteur_id = ? AND date_locale = ? AND statut = 'ouvert'
                  ORDER BY id FOR UPDATE",
-                [$driver, $anchor['date_locale'], $anchor['conducteur_externe']],
+                [$driver, $anchor['date_locale']],
             );
             if (!in_array($tripId, array_map('intval', array_column($trips, 'id')), true)) {
                 throw new \DomainException('Ce covoiturage a changé. Rechargez le calendrier.');
@@ -953,11 +945,7 @@ final class RideService
                 (new \DateTimeImmutable($trip['date_locale']))->format('d/m/Y'),
                 substr($trip['heure_depart'], 0, 5),
                 $trip['capacite'],
-                $driverId === null
-                    ? 'l’administration'
-                    : ($trip['conducteur_externe']
-                        ? 'l’organisateur'
-                        : 'le conducteur'),
+                $driverId === null ? 'l’administration' : 'le conducteur',
                 $direction,
                 (new \DateTimeImmutable($date))->format('d/m/Y'),
                 $time,
