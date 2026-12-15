@@ -312,9 +312,6 @@ final class RideController
             $invitees = $request->request->all('invitees');
             $role = $request->request->getString('role');
             if ($role === 'passenger') {
-                if ($invitees) {
-                    throw new \DomainException('Seul le conducteur peut inviter des collègues.');
-                }
                 $this->rides->proposeAsPassenger(
                     $this->user()->getId(),
                     filter_var($request->request->getString('driver_id'), FILTER_VALIDATE_INT) ?: 0,
@@ -323,6 +320,7 @@ final class RideController
                     $time,
                     $request->request->getString('return_time'),
                     $request->request->getInt('capacity'),
+                    $invitees,
                 );
             } elseif ($role !== 'driver') {
                 throw new \DomainException('Choisissez votre rôle.');

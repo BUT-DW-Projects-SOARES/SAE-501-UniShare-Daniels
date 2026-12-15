@@ -17,11 +17,11 @@ export function initCalendar(signal) {
     const candidates = invitees ? Array.from(invitees.children) : [];
     const drivers = document.getElementById('proposal-drivers');
     const driverField = document.getElementById('proposal-driver');
-    const invitations = invitees?.closest('fieldset');
     const updateRole = () => {
         const passenger = form.elements.role.value === 'passenger';
         driverField.hidden = driverField.disabled = !passenger;
-        if (invitations) invitations.hidden = invitations.disabled = form.elements.role.value !== 'driver';
+        const driver = passenger ? drivers.querySelector('input:checked')?.value : undefined;
+        updateCandidates(invitees, 'proposal-no-invitees', driver);
         form.querySelector('button[type="submit"]').disabled =
             passenger && !document.getElementById('proposal-no-drivers').hidden;
         validateInvitees();
@@ -29,19 +29,19 @@ export function initCalendar(signal) {
     const validateInvitees = () => {
         const selected = candidates.filter((row) => !row.hidden && row.querySelector('input').checked).length;
         capacity?.setCustomValidity(
-            !invitations?.disabled && selected > Number(capacity.value)
-                ? 'Prévoyez une place par personne invitée.'
+            selected + (driverField.disabled ? 0 : 1) > Number(capacity.value)
+                ? 'Prévoyez une place par passager, invitations comprises.'
                 : '',
         );
     };
-    const updateCandidates = (list, emptyId) => {
+    const updateCandidates = (list, emptyId, excludedId) => {
         if (!list) return;
         const score = (row) => row.getAttribute('data-score-' + direction.value);
         const ranked = [...list.children].sort((a, b) => (score(b) || -1) - (score(a) || -1));
         for (const row of ranked) {
             const percent = score(row);
-            row.hidden = percent === null;
             const input = row.querySelector('input');
+            row.hidden = percent === null || input.value === excludedId;
             input.disabled = row.hidden;
             if (row.hidden) input.checked = false;
             row.querySelector('[data-invite-score]').textContent = percent ? '· ' + percent + ' % compatible' : '';
@@ -71,7 +71,6 @@ export function initCalendar(signal) {
             ? 'Heure de départ de l’aller'
             : 'Heure de départ';
         validateTimes();
-        updateCandidates(invitees, 'proposal-no-invitees');
         updateCandidates(drivers, 'proposal-no-drivers');
         updateRole();
     };
@@ -89,6 +88,7 @@ export function initCalendar(signal) {
         { signal },
     );
     for (const radio of form.elements.role) radio.addEventListener('change', updateRole, { signal });
+    drivers.addEventListener('change', updateRole, { signal });
     direction.addEventListener('change', updateDirection, { signal });
     invitees?.addEventListener('change', validateInvitees, { signal });
     capacity?.addEventListener('input', validateInvitees, { signal });

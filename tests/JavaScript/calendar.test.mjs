@@ -172,18 +172,44 @@ test('passenger selects an available driver and Turbo resets the role', () => {
     for (const name of ['window', 'document', 'Event', 'AbortController']) globalThis[name] = dom.window[name];
     document.querySelector('dialog').close = () => {};
     const form = document.getElementById('form');
-    const { direction, role } = form.elements;
+    const { direction, role, capacity } = form.elements;
+    const invitations = form.querySelector('#proposal-invitees');
+    invitations.innerHTML = [5, 6]
+        .map(
+            (id) =>
+                '<label data-score-aller="80"><input type="checkbox" name="invitees[]" value="' +
+                id +
+                '"><span data-invite-score></span></label>',
+        )
+        .join('');
+    const [same, other] = invitations.querySelectorAll('input');
     const driver = document.querySelector('#proposal-drivers input');
     const field = document.getElementById('proposal-driver');
     initCalendar(new AbortController().signal);
     assert.equal(field.disabled, true);
     role[1].click();
     assert.equal(field.disabled, false);
-    assert.equal(form.querySelector('.proposal-invitations').disabled, true);
+    const section = invitations.closest('fieldset');
+    assert.equal(section.hidden || section.disabled, false);
+    assert.equal(section.previousElementSibling, field);
+    assert.ok(field.previousElementSibling.matches('.proposal-role'));
+    assert.ok(section.nextElementSibling.matches('.actions'));
     direction.value = 'aller';
     direction.dispatchEvent(new Event('change'));
     assert.equal(driver.disabled, false);
+    same.click();
+    other.click();
+    assert.equal(capacity.validity.customError, true);
     driver.click();
+    assert.equal(same.checked, false);
+    assert.equal(same.disabled, true);
+    assert.equal(capacity.validity.customError, false);
+    assert.deepEqual(new dom.window.FormData(form).getAll('invitees[]'), ['6']);
+    role[0].click();
+    assert.equal(section.hidden || section.disabled, false);
+    assert.equal(same.disabled, false);
+    assert.equal(other.checked, true);
+    role[1].click();
     assert.equal(driver.checked, true);
     direction.value = 'retour';
     direction.dispatchEvent(new Event('change'));

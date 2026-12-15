@@ -309,7 +309,7 @@ final class RideService
             if ($scores !== []) {
                 $member['scores'] = $scores;
                 $drivers[] = $member;
-                if ($comparison) {
+                if (isset($presence[$member['id']])) {
                     $candidates[] = $member;
                 }
             }
@@ -326,8 +326,9 @@ final class RideService
         int $capacity,
         string $date,
         array $directions,
+        ?int $passenger = null,
     ): array {
-        if (count($invitees) > $capacity) {
+        if (count($invitees) + ($passenger === null ? 0 : 1) > $capacity) {
             throw new \DomainException('Prévoyez une place pour chaque personne invitée.');
         }
         $ids = [];
@@ -335,12 +336,15 @@ final class RideService
             $id = filter_var($invitee, FILTER_VALIDATE_INT, [
                 'options' => ['min_range' => 1, 'max_range' => 2147483647],
             ]);
-            if ($id === false || $id === $driver || isset($ids[$id])) {
+            if ($id === false || $id === $driver || $id === $passenger || isset($ids[$id])) {
                 throw new \DomainException('Vérifiez la liste des personnes invitées.');
             }
             $ids[$id] = $id;
         }
         $users = [$driver, ...array_values($ids)];
+        if ($passenger !== null) {
+            $users[] = $passenger;
+        }
         sort($users, SORT_NUMERIC);
         foreach ($users as $user) {
             $this->lockUser($user);
@@ -355,7 +359,7 @@ final class RideService
     }
 
     private function sendInvitations(
-        int $driver,
+        int $inviter,
         array $invitees,
         int $tripId,
         string $date,
@@ -365,7 +369,7 @@ final class RideService
         if ($invitees === []) {
             return;
         }
-        $actor = $this->orm->one('utilisateur', ['id' => $driver]);
+        $actor = $this->orm->one('utilisateur', ['id' => $inviter]);
         $message = sprintf(
             '%s %s vous invite au trajet %s du %s à %s. Une place vous est gardée jusqu’au départ. Acceptez ou refusez dans Mes trajets.',
             $actor['prenom'],
@@ -385,7 +389,7 @@ final class RideService
                 $id,
                 'trajet_invitation',
                 $message,
-                $driver,
+                $inviter,
                 sendEmail: true,
                 rideId: $tripId,
             );
@@ -400,9 +404,13 @@ final class RideService
         string $time,
         string $returnTime,
         int $capacity,
+        array $invitees = [],
     ): void {
         if ($driver <= 0 || $driver === $passenger) {
             throw new \DomainException('Choisissez un autre membre comme conducteur.');
+        }
+        if ($capacity < 1 || $capacity > 8) {
+            throw new \DomainException('Vérifiez le nombre de places (1 à 8).');
         }
         $this->transactional(function () use (
             $passenger,
@@ -412,10 +420,10 @@ final class RideService
             $time,
             $returnTime,
             $capacity,
+            $invitees,
         ): void {
-            $this->lockUser(min($driver, $passenger));
-            $this->lockUser(max($driver, $passenger));
             $legs = $direction === 'aller_retour' ? ['aller' => $time, 'retour' => $returnTime] : [$direction => $time];
+            $invitees = $this->lockProposalUsers($driver, $invitees, $capacity, $date, array_keys($legs), $passenger);
             foreach ($legs as $sense => $departure) {
                 $this->requireNoConflict($passenger, $date, (string) $sense);
             }
@@ -431,6 +439,7 @@ final class RideService
                     'statut' => 'active',
                     'reserve_le' => gmdate('Y-m-d H:i:s'),
                 ]);
+                $this->sendInvitations($passenger, $invitees, $tripId, $date, $sense, $legs[$sense]);
                 $this->notifications->publish(
                     $driver,
                     'trajet_conducteur',
@@ -692,7 +701,7 @@ final class RideService
             $name = $actor['prenom'] . ' ' . $actor['nom'];
             if ($invitation) {
                 $message = sprintf(
-                    '%s a %s votre invitation pour le trajet %s du %s à %s.',
+                    '%s a %s l’invitation pour le trajet %s du %s à %s.',
                     $name,
                     $join ? 'accepté' : 'refusé',
                     $trip['sens'],

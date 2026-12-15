@@ -803,6 +803,44 @@ final class RideTest extends TestCase
         self::assertStringContainsString('retour du ', $messages[1]);
     }
 
+    public function testPassengerCanInviteWithinRemainingCapacityOnBothLegs(): void
+    {
+        $passenger = $this->teacher(false);
+        $driver = $this->teacher();
+        $guest = $this->teacher();
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($passenger));
+        $page = $browser->request('GET', '/calendrier?date=' . $this->date);
+        self::assertCount(1, $page->filter('#proposal-invitees input[value="' . $guest . '"]'));
+        $form = $page
+            ->selectButton('Enregistrer le covoiturage')
+            ->form(['role' => 'passenger', 'direction' => 'aller_retour']);
+        $data = ['driver_id' => $driver] + $form->getPhpValues();
+        foreach ([[1, $guest], [9, $guest], [2, $driver], [2, $passenger]] as [$capacity, $invalid]) {
+            $browser->request('POST', $form->getUri(), ['capacity' => $capacity, 'invitees' => [$invalid]] + $data);
+            self::assertSame(303, $browser->getResponse()->getStatusCode());
+            self::assertSame([], $this->rides->myRides($driver));
+        }
+        $browser->request('POST', $form->getUri(), ['capacity' => 2, 'invitees' => [$guest]] + $data);
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        self::assertCount(2, $this->rides->myRides($passenger));
+        foreach ($this->rides->myRides($driver) as $trip) {
+            self::assertSame(0, (int) $trip['available']);
+            self::assertCount(1, $trip['passengers']);
+            self::assertCount(1, $trip['invitees']);
+        }
+        foreach ([$guest => 'trajet_invitation', $driver => 'trajet_conducteur'] as $recipient => $type) {
+            $messages = $this->database->fetchFirstColumn(
+                'SELECT contenu FROM notification WHERE utilisateur_id = ? AND acteur_id = ? AND type = ? ORDER BY id',
+                [$recipient, $passenger, $type],
+            );
+            self::assertCount(2, $messages);
+            self::assertStringContainsString('aller du ', $messages[0]);
+            self::assertStringContainsString('retour du ', $messages[1]);
+        }
+    }
+
     public function testProposalRequiresAnExplicitRoleAndAnActiveRegisteredDriver(): void
     {
         $passenger = $this->teacher(false);
