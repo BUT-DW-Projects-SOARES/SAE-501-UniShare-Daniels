@@ -8,11 +8,11 @@ Une plateforme permettant aux enseignants de comparer leurs présences ADE et de
 
 ## Fonctionnalités
 
-### Planifiées / en cours
+### Fonctionnalités disponibles
 
-- **Utilisateurs** · Inscription, confirmation par e-mail, approbation admin, connexion persistante et compte enseignant.
+- **Utilisateurs** · Inscription avec numéro ADE, choix du mot de passe depuis le lien de confirmation par e-mail, approbation admin, connexion persistante et compte enseignant.
 - **Calendrier** · Vues Jour, Semaine, Mois et Personnalisé. Les trajets et les présences ADE sont affichés pour le jour sélectionné.
-- **Présences ADE** · Import iCal, synchronisation automatique, frise continue et horaires détaillés des cours.
+- **Présences ADE** · Import des cours du planning ADE sans filtre par salle ou campus, synchronisation automatique, frise continue et horaires détaillés des cours.
 - **Covoiturage** · Propositions aller, retour ou aller-retour, nombre de places, heure de départ et arrivée estimée à 35 minutes.
 - **Réservations** · Réserver et quitter une place par sens, annuler sa proposition et consulter l’historique.
 - **Compatibilité** · Comparaison des horaires et du temps d’attente par sens, recommandations selon les préférences du compte.
