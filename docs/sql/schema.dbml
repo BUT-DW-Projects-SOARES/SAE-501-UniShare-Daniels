@@ -92,9 +92,12 @@ Table trajet {
     capacite smallint(6) [not null]
     statut varchar(20) [not null]
     groupe_aller_retour varchar(32) [default: null]
+    note varchar(300) [default: null]
+    auteur_note_id int(11) [default: null]
 
     indexes {
         conducteur_id [name: 'fk_trajet_conducteur_id']
+        auteur_note_id [name: 'fk_trajet_auteur_note']
         (date_locale, sens, statut) [name: 'ix_trajet_date_sens_statut']
         groupe_aller_retour [name: 'ix_trajet_groupe_aller_retour']
     }
@@ -241,6 +244,7 @@ Table ride_mail_outbox {
 
 Ref fk_calendrier_ade_utilisateur_id: utilisateur.id - calendrier_ade.utilisateur_id [delete: cascade]
 Ref fk_creneau_cours_calendrier_id: creneau_cours.calendrier_id > calendrier_ade.id [delete: cascade]
+Ref fk_trajet_auteur_note: trajet.auteur_note_id > utilisateur.id
 Ref fk_trajet_conducteur_id: trajet.conducteur_id > utilisateur.id
 Ref fk_reservation_passager_id: reservation.passager_id > utilisateur.id
 Ref fk_reservation_trajet_id: reservation.trajet_id > trajet.id
