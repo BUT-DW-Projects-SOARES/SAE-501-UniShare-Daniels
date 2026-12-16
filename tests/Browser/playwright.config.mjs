@@ -6,9 +6,12 @@ if (!/^[a-f0-9]{16}$/.test(process.env.BROWSER_ID ?? '') || process.env.APP_ENV 
 
 export default defineConfig({
     workers: 1,
+    reporter: 'list',
     timeout: 60000,
     outputDir: '../../test-results',
     use: {
+        actionTimeout: 10000,
+        navigationTimeout: 15000,
         baseURL: 'http://127.0.0.1:8137',
         timezoneId: 'Europe/Paris',
         locale: 'fr-FR',

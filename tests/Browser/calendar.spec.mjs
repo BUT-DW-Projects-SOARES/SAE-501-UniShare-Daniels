@@ -79,7 +79,9 @@ test('Publier un aller-retour, réserver l’aller et consulter les statistiques
         await activate(button(dialog, 'Confirmer'));
     }
 
+    if (process.env.CI) console.log('Connexion du conducteur');
     await login(driver, 'florian.seitz');
+    if (process.env.CI) console.log('Navigation Turbo');
     await driver.goto('/calendrier?vue=semaine&date=' + date);
     await driver.evaluate(() => {
         window.turboVisits = 0;
@@ -109,6 +111,7 @@ test('Publier un aller-retour, réserver l’aller et consulter les statistiques
         if (request.method() === 'POST' && new URL(request.url()).pathname === '/trajets/proposer')
             publications.push(request.method());
     });
+    if (process.env.CI) console.log('Annulation et publication');
     await activate(create);
     await activate(role);
     await text.fill('Brouillon');
@@ -141,6 +144,7 @@ test('Publier un aller-retour, réserver l’aller et consulter les statistiques
     expect(publications).toEqual(['POST']);
     await fits(driver);
 
+    if (process.env.CI) console.log('Réservation et notification');
     const passenger = await browser.newPage();
     try {
         await login(passenger, 'daniels.soares');
@@ -163,6 +167,7 @@ test('Publier un aller-retour, réserver l’aller et consulter les statistiques
         await passenger.close();
     }
 
+    if (process.env.CI) console.log('Statistiques');
     await driver.goto('/statistiques');
     const tabs = driver.getByRole('navigation', { name: 'Vue des statistiques' });
     const history = driver.getByRole('heading', { name: /Avec qui j’ai covoituré/ });
@@ -178,6 +183,7 @@ test('Publier un aller-retour, réserver l’aller et consulter les statistiques
     await expect(driver.locator('.statistics-history')).toHaveCount(0);
     await expect(history).toHaveCount(0);
     await fits(driver);
+    if (process.env.CI) console.log('Déconnexion');
     await driver.evaluate(() => window.scrollTo(0, 0));
     if (isMobile) {
         await activate(button(driver, 'Options du compte'));
