@@ -66,6 +66,7 @@ final class RideCommunication
             $recipient,
             $comment,
         ): void {
+            // Le groupe se limite aux participants confirmés de ce sens, même si le retour a le même conducteur.
             $confirmed = $this->confirmedParticipants($tripId, $driver);
             if (!in_array($userId, $confirmed, true)) {
                 throw new \DomainException('Vous ne participez pas à ce trajet.');

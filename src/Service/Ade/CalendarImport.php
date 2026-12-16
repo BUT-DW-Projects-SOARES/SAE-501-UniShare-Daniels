@@ -201,6 +201,7 @@ final class CalendarImport
                 'SELECT id, suspendu_le, anonymise_le FROM utilisateur WHERE id = ? FOR UPDATE',
                 [$snapshot['utilisateur_id']],
             );
+            // Pendant la requête ADE, le membre a pu supprimer ou remplacer son lien.
             $current = $db->fetchAssociative('SELECT * FROM calendrier_ade WHERE id = ? FOR UPDATE', [$snapshot['id']]);
             if (
                 !$user ||
@@ -217,6 +218,7 @@ final class CalendarImport
                 $values['derniere_reussite_le'] = gmdate('Y-m-d H:i:s');
             }
             $this->orm->update('calendrier_ade', $values, ['id' => $snapshot['id']]);
+            // Un import vide réussi efface les anciens cours. Un échec conserve le dernier calendrier valide.
             if ($status === 'reussi') {
                 $this->orm->delete('creneau_cours', ['calendrier_id' => $snapshot['id']]);
                 $this->orm->insertMany(

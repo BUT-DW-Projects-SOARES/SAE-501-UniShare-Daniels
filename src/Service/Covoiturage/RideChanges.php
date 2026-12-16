@@ -118,6 +118,7 @@ final class RideChanges
             ];
             $recipients = array_values(array_unique($recipients));
             sort($recipients, SORT_NUMERIC);
+            // Si la liste a changé depuis la première lecture, les verrous peuvent manquer pour un nouveau passager.
             if ($recipients !== $participantIds) {
                 throw new \DomainException('Les participants ont changé. Rechargez le trajet avant de le modifier.');
             }

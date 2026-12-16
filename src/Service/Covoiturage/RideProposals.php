@@ -133,6 +133,7 @@ final class RideProposals
             $legs = $direction === 'aller_retour' ? ['aller' => $time, 'retour' => $returnTime] : [$direction => $time];
             $invitees = $this->lockProposalUsers($driver, $invitees, $capacity, $date, array_keys($legs), $passenger);
             RideCommunication::validateRecipient($recipient, [$driver, ...$invitees]);
+            // Seule la note collective peut rester sur la fiche. Le texte privé passe par la notification du destinataire.
             $sharedNote = $recipient === 'all' ? $note : '';
             foreach ($legs as $sense => $departure) {
                 $this->rules->requireNoConflict($passenger, $date, (string) $sense);

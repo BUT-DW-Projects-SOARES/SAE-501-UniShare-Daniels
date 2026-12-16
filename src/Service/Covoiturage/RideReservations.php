@@ -171,6 +171,7 @@ final class RideReservations
                 ) {
                     throw new \DomainException('Le compte du conducteur n’est plus actif.');
                 }
+                // Une invitation occupe déjà une place et engage ce sens. Son acceptation conserve cette même réservation.
                 if (!$invitation) {
                     $this->rules->requireNoConflict($userId, $trip['date_locale'], $trip['sens']);
                     $count = (int) $db->fetchOne(

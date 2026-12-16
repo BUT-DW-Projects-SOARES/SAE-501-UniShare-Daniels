@@ -43,6 +43,7 @@ final class RideRules
 
     public function isEngaged(string $status, string $date, string $time, DateTimeImmutable $now): bool
     {
+        // Après le départ, une invitation sans réponse ne bloque plus un autre trajet dans ce sens.
         return $status !== 'invitee' || $this->isUpcoming($date, $time, $now);
     }
 
