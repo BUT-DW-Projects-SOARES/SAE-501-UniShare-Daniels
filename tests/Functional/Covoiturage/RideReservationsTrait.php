@@ -150,6 +150,22 @@ trait RideReservationsTrait
         self::assertSame('ouvert', $this->rides->myRides($driver)[0]['statut']);
     }
 
+    public function testStatisticsFallBackToCurrentMonthOnNullByte(): void
+    {
+        $now = new \DateTimeImmutable('2026-03-31 22:30:00 UTC');
+        $browser = $this->rideBrowser($this->teacher(), $now);
+
+        foreach (['moi' => 'Moi', 'globale' => 'Globale'] as $scope => $label) {
+            $page = $browser->request('GET', '/statistiques?mois=2020-05%00&vue=' . $scope);
+            self::assertSame(200, $browser->getResponse()->getStatusCode());
+            self::assertSame('Avril 2026', $page->filter('#statistics-period-title')->text());
+            self::assertSame($label, $page->filter('.statistics-tabs a[aria-current]')->text());
+            if ($scope === 'globale') {
+                self::assertCount(0, $page->filter('.statistics-history'));
+            }
+        }
+    }
+
     public function testStatisticsCountFinishedRidesAndOnlyExposePersonalCompanions(): void
     {
         $driver = $this->teacher();
