@@ -1,0 +1,90 @@
+.logout-form,
+.sticky-logout {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.account-name {
+    font-size: var(--text-size);
+    font-weight: 700;
+    white-space: nowrap;
+}
+.masthead .account-name {
+    color: white;
+}
+.sticky-logout .account-name {
+    font-size: var(--small-text-size);
+}
+
+.account-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+.account-avatar {
+    display: inline-block;
+    width: 32px;
+    height: 32px;
+    border-radius: 0;
+    object-fit: cover;
+    flex-shrink: 0;
+}
+
+.person {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+.person-initials {
+    display: inline-flex;
+    flex: 0 0 32px;
+    width: 32px;
+    height: 32px;
+    justify-content: center;
+    align-items: center;
+    border-radius: 0;
+    font-size: var(--small-text-size);
+    color: white;
+    background: #22398e;
+}
+
+.theme-form {
+    display: inline-flex;
+    margin: 0;
+    align-items: stretch;
+}
+.theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    min-height: 44px;
+    border: 0;
+    background: transparent;
+    color: var(--blue);
+    font-size: var(--interface-icon-size);
+}
+.theme-toggle > span:first-child {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 var(--interface-icon-size);
+    width: var(--interface-icon-size);
+    height: var(--interface-icon-size);
+    font-size: var(--interface-icon-size);
+    line-height: 1;
+}
+.desktop-nav .theme-toggle {
+    height: 100%;
+}
+.theme-form-menu .theme-toggle {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 12px;
+    font: inherit;
+    padding: 14px;
+}
+.theme-form-menu {
+    display: flex;
+    width: 100%;
+}

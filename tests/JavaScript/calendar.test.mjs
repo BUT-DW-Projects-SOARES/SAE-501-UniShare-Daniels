@@ -6,13 +6,13 @@ import { JSDOM } from 'jsdom';
 
 registerHooks({
     load(url, context, next) {
-        if (url.endsWith('/assets/js/features/calendar.js') || url.endsWith('/assets/js/features/disclosures.js'))
+        if (url.includes('/assets/js/'))
             return { format: 'module', source: readFileSync(new URL(url), 'utf8'), shortCircuit: true };
         return next(url, context);
     },
 });
 const { initCalendar } = await import('../../assets/js/features/calendar.js');
-const twig = readFileSync(new URL('../../templates/calendar/index.html.twig', import.meta.url), 'utf8');
+const twig = readFileSync(new URL('../../templates/calendar/_proposal.html.twig', import.meta.url), 'utf8');
 const dialogHtml = twig.slice(twig.indexOf('<dialog'), twig.indexOf('</dialog>') + 9);
 
 test('grouped direction requires a distinct return time and Turbo cleans dialog and listeners', () => {
@@ -58,8 +58,12 @@ test('grouped direction requires a distinct return time and Turbo cleans dialog 
     assert.equal(dialog.open, false);
     assert.equal(direction.value, 'aller_retour');
     assert.equal(returnTime.required, true);
-    select('aller_retour');
+    select('retour');
+    const label = document.getElementById('departure-label');
+    dialog.remove();
     controller.abort();
+    assert.equal(label.textContent, 'Heure de départ de l’aller');
+    document.body.append(dialog);
     assert.equal(dialog.open, false);
     assert.equal(direction.value, 'aller_retour');
     document.querySelector('[data-propose]').click();
@@ -316,4 +320,68 @@ test('week creation opens once and preserves the Turbo history entry on return',
     assert.equal(opens, 1);
     assert.equal(dialog.open, false);
     dom.window.close();
+});
+
+test('both carousels work without a proposal dialog and disconnect before Turbo reconnects', (t) => {
+    const carousels = [
+        ['calendar-rides-list', 'ride-carousel'],
+        ['presence-colleagues-list', 'presence-carousel'],
+    ];
+    const dom = new JSDOM(
+        '<section class="ride-panel"><div class="ride-header"></div></section>' +
+            carousels
+                .map(
+                    ([list, controls]) => `
+        <div id="${list}"><article></article><article></article></div>
+        <button id="${controls}-prev"></button>
+        <button id="${controls}-next"></button>
+    `,
+                )
+                .join(''),
+    );
+    for (const name of ['window', 'document', 'AbortController']) globalThis[name] = dom.window[name];
+    t.after(() => dom.window.close());
+    globalThis.matchMedia = () => ({ matches: true });
+    t.after(() => delete globalThis.matchMedia);
+
+    const header = document.querySelector('.ride-header');
+    const originalObserver = globalThis.ResizeObserver;
+    const observers = [];
+    globalThis.ResizeObserver = class {
+        observe(target) {
+            assert.equal(target, header);
+            observers.push(this);
+        }
+        disconnect() {
+            assert.equal(observers.pop(), this);
+        }
+    };
+    t.after(() => {
+        if (originalObserver === undefined) delete globalThis.ResizeObserver;
+        else globalThis.ResizeObserver = originalObserver;
+    });
+
+    const moves = [];
+    for (const [id] of carousels) {
+        const list = document.getElementById(id);
+        Object.defineProperty(list, 'scrollWidth', { value: 400 });
+        Object.defineProperty(list, 'clientWidth', { value: 200 });
+        Object.defineProperty(list.lastElementChild, 'offsetLeft', { value: 200 });
+        list.scrollBy = (options) => moves.push({ id, ...options });
+    }
+    const advance = () => {
+        for (const [, controls] of carousels) document.getElementById(controls + '-next').click();
+    };
+    const expected = carousels.map(([id]) => ({ id, left: 200, behavior: 'instant' }));
+    for (let visit = 0; visit < 2; visit++) {
+        const controller = new AbortController();
+        initCalendar(controller.signal);
+        assert.equal(observers.length, 1);
+        advance();
+        assert.deepEqual(moves.splice(0), expected);
+        controller.abort();
+        assert.equal(observers.length, 0);
+        advance();
+        assert.deepEqual(moves, []);
+    }
 });

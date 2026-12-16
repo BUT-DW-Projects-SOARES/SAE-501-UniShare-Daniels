@@ -1,0 +1,70 @@
+.ride-week {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(155px, 1fr));
+    gap: 8px;
+    overflow-x: auto;
+    font-size: var(--small-text-size);
+}
+.week-column {
+    min-width: 0;
+    padding: 6px;
+    background: var(--day-bg);
+    color: var(--day-ink);
+    overflow-wrap: anywhere;
+}
+.week-heading,
+.week-leg {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.week-heading h2 {
+    margin: 0;
+    font-size: var(--text-size);
+    flex: 1;
+}
+.week-heading a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+    color: inherit;
+    text-decoration: none;
+}
+.week-heading [aria-current] {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+.week-column p {
+    text-align: center;
+    margin: 10px 0;
+}
+.week-offer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    margin-top: 6px;
+    padding: 8px;
+    background: var(--surface);
+    color: var(--ink);
+    text-decoration: none;
+}
+.week-offer .person {
+    white-space: normal;
+    font-weight: 700;
+}
+.week-leg {
+    flex-wrap: wrap;
+    gap: 4px;
+    border-top: 1px solid var(--line);
+    padding-top: 6px;
+}
+.week-leg strong {
+    width: 100%;
+}
+.ride-week a:is(:hover, :focus-visible),
+.ride-week:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+}

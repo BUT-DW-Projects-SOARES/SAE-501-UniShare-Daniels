@@ -1,0 +1,102 @@
+.ride-score {
+    color: var(--blue);
+    font-size: var(--small-text-size);
+}
+.ride-day-list > .ride.recommended-ride {
+    border: 2px dashed var(--blue);
+    background: transparent;
+}
+.ride-day-list {
+    display: grid;
+    gap: var(--calendar-card-gap);
+}
+.ride-carousel-controls {
+    display: none;
+}
+.ride-day-list > .ride {
+    margin: 0;
+    padding: var(--calendar-card-padding);
+    border: 2px solid var(--blue-line);
+}
+.ride-day-list > .ride:is(.in-crew, .ride-group-joined) {
+    border-color: var(--joined-line);
+    border-inline-start-width: 5px;
+    background: var(--joined-bg);
+    padding-inline-start: calc(var(--calendar-card-padding) - 3px);
+}
+.ride-day-list > .ride-group > .ride-leg {
+    margin: 0;
+    min-width: 0;
+    padding: 10px;
+    border: 0;
+    border-block-start: 1px solid var(--line);
+    background: transparent;
+}
+.ride-day-list > .ride-group:not(.ride-group-joined) > .ride-leg.in-crew {
+    border-inline-start: 5px solid var(--joined-line);
+    background: var(--joined-bg);
+    padding-inline-start: 5px;
+}
+.ride-day-list > .ride-group:not(.recommended-ride) > .ride-leg.recommended-ride {
+    margin-block-start: 8px;
+    border: 2px dashed var(--blue);
+    padding: 8px;
+}
+.ride-group > h3 {
+    margin-block-end: 10px;
+}
+.ride-day-list .ride-group-join {
+    margin-block-start: 10px;
+}
+.ride-group-join > button {
+    width: 100%;
+}
+.ride-day-list .ride-state {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+}
+.ride-day-list .ride-state:not(.ride-recommendation) .ride-state-label .interface-icon {
+    --interface-icon-size: 20px;
+}
+.ride-day-list .ride > .ride-actions {
+    margin-top: auto;
+    padding-block-start: 0;
+}
+
+.weekday-1,
+.week-tone-1 {
+    --day-ink: var(--blue);
+    --day-bg: var(--pale);
+}
+.weekday-2,
+.week-tone-2 {
+    --day-ink: var(--green);
+    --day-bg: var(--green-light);
+}
+.weekday-3,
+.week-tone-3 {
+    --day-ink: var(--orange);
+    --day-bg: var(--orange-light);
+}
+.weekday-4,
+.week-tone-4 {
+    --day-ink: var(--blue);
+    --day-bg: var(--pale);
+}
+.weekday-5,
+.week-tone-5 {
+    --day-ink: var(--blue);
+    --day-bg: var(--blue-line);
+}
+.weekday-6,
+.week-tone-6 {
+    --day-ink: var(--green);
+    --day-bg: var(--green-line);
+}
+.weekday-0 {
+    --day-ink: var(--orange);
+    --day-bg: var(--orange-line);
+}

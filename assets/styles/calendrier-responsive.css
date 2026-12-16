@@ -1,0 +1,136 @@
+@media (min-width: 900px) {
+    .calendar-content {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        --calendar-sticky-offset: calc(var(--desktop-nav-height) + var(--signature-strip-height));
+    }
+    .ride-panel {
+        align-self: stretch;
+        padding: 0;
+        border: 0;
+        background: transparent;
+    }
+    .ride-header,
+    .ride-panel > #rides {
+        padding-inline: var(--frame-space);
+        border-inline: 1px solid var(--line);
+        background: var(--surface);
+    }
+    .ride-panel > #rides {
+        position: sticky;
+        top: calc(var(--calendar-sticky-offset) + var(--ride-header-height, 9rem));
+        padding-block-end: var(--frame-space);
+        border-block-end: 1px solid var(--line);
+    }
+    .ride-header {
+        position: sticky;
+        top: var(--calendar-sticky-offset);
+        z-index: 1;
+        display: flow-root;
+        padding-block-start: var(--frame-space);
+        border-block-start: 1px solid var(--line);
+    }
+    .ride-day-list,
+    .ride-panel:has(.ride-day-list) .ride-propose {
+        padding-inline-end: var(--calendar-scrollbar-gap);
+        margin-inline-end: var(--calendar-scrollbar-edge);
+        scrollbar-gutter: stable;
+    }
+    .ride-day-list {
+        max-block-size: max(
+            12rem,
+            calc(100dvh - var(--calendar-sticky-offset) - var(--ride-header-height, 9rem) - var(--frame-space) - 1px)
+        );
+        overflow-y: auto;
+    }
+    .ride-panel:has(.ride-day-list) .ride-propose {
+        overflow: hidden;
+    }
+    .ride-propose > button:focus-visible {
+        outline-offset: -3px;
+    }
+}
+
+@media (max-width: 899px) {
+    .ride-day-list {
+        grid-auto-flow: column;
+        grid-auto-columns: 100%;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+    .ride-day-list:has(> .ride + .ride) {
+        grid-template-rows: repeat(2, 1fr);
+    }
+    .ride-day-list:has(> .ride + .ride) > .ride-group {
+        grid-row: span 2;
+    }
+    .ride-day-list > .ride > .ride-actions:not(:has(button)) {
+        margin-block-start: 0;
+    }
+    .ride-day-list > .ride-group > .ride-group-join {
+        margin-block-start: auto;
+        padding-block-start: 10px;
+    }
+    .ride-day-list::-webkit-scrollbar {
+        display: none;
+    }
+    .ride-carousel-controls {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        margin-block-start: 8px;
+    }
+    .ride-carousel-controls button {
+        min-width: 52px;
+        padding-inline: 10px;
+    }
+    .calendar-carousel-position {
+        appearance: none;
+        flex: 1;
+        align-self: stretch;
+        min-width: 0;
+        width: 0;
+        min-height: 44px;
+        padding: 0;
+        margin: 0;
+        border: 0;
+        background: transparent;
+        cursor: pointer;
+    }
+    .calendar-carousel-position::-webkit-slider-runnable-track {
+        background: transparent;
+    }
+    .calendar-carousel-position::-webkit-slider-thumb {
+        appearance: none;
+        width: max(24px, var(--carousel-thumb-width, 25%));
+        height: 8px;
+        border: 0;
+        border-radius: 0;
+        background: var(--blue);
+    }
+    .calendar-carousel-position::-moz-range-track {
+        background: transparent;
+    }
+    .calendar-carousel-position::-moz-range-thumb {
+        width: max(24px, var(--carousel-thumb-width, 25%));
+        height: 8px;
+        border: 0;
+        border-radius: 0;
+        background: var(--blue);
+    }
+    .ride-carousel-controls button[aria-disabled='true'] {
+        opacity: 0.5;
+        cursor: default;
+    }
+}
+
+.ride-day-notice {
+    margin: 6px 0 0;
+    color: var(--muted);
+    font-size: var(--small-text-size);
+}
+.ride-actions button:disabled {
+    border-color: var(--line);
+    background: var(--canvas);
+    color: var(--muted);
+    cursor: default;
+}

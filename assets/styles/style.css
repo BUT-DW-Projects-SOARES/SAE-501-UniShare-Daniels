@@ -1,6 +1,15 @@
 @import './base.css';
 @import './coquille.css';
+@import './en-tete.css';
+@import './menu.css';
+@import './recherche.css';
+@import './compte-et-theme.css';
+@import './calendrier-navigation.css';
 @import './calendrier.css';
+@import './dialogues.css';
+@import './calendrier-cartes.css';
+@import './calendrier-responsive.css';
+@import './planning.css';
 @import './trajets.css';
 @import './admin.css';
 @import './pied-de-page.css';

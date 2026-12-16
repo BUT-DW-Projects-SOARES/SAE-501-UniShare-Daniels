@@ -1,0 +1,78 @@
+{% set modes = {jour: 'Jour', semaine: 'Semaine', planning: 'Planning', mois: 'Mois', personnalise: 'Personnalisé'} %}
+<form
+    id="week-navigation"
+    action="{{ path('unishare_calendar') }}"
+    method="get"
+>
+    <input type="hidden" name="vue" value="{{ mode }}">
+    {% for name, value in range -%}
+        <input type="hidden" name="{{ name }}" value="{{ value }}">
+    {%- endfor %}
+</form>
+<div class="calendar-date">
+    <div class="calendar-toolbar">
+        <a id="today" href="{{ path('unishare_calendar', {date: today, vue: mode}) }}">Aujourd’hui</a>
+        <div class="calendar-week-navigation">
+            <a id="prev" href="{{ path('unishare_calendar', previous) }}" aria-label="Période précédente">
+                <span class="interface-icon" aria-hidden="true"><span class="us us-angle-left"></span></span>
+            </a>
+            <p id="week-range">
+                <time datetime="{{ weekStart }}">{{ weekStartLabel }}</time>
+                {% if weekEnd != weekStart %}
+                    <span aria-hidden="true">–</span><span class="visually-hidden">au</span>
+                    <time datetime="{{ weekEnd }}">{{ weekEndLabel }}</time>
+                {% endif %}
+            </p>
+            <a id="next" href="{{ path('unishare_calendar', next) }}" aria-label="Période suivante">
+                <span class="interface-icon" aria-hidden="true"><span class="us us-angle-right"></span></span>
+            </a>
+        </div>
+        <details id="date-options">
+            <summary>
+                {{ modes[mode] }}
+                <span class="interface-icon" aria-hidden="true"><span class="us us-angle-down"></span></span>
+            </summary>
+            <div class="calendar-week-menu">
+                {% for key, label in modes %}
+                    <a
+                        href="{{ path('unishare_calendar', {date: date, vue: key}) }}"
+                        {% if key == mode %}
+                            aria-current="true"
+                        {% endif %}
+                    >
+                        {{- label -}}
+                    </a>
+                {% endfor %}
+            </div>
+        </details>
+    </div>
+    {% if mode == 'personnalise' %}
+        <form class="date-tools" action="{{ path('unishare_calendar') }}" method="get">
+            <input type="hidden" name="vue" value="personnalise">
+            <label>Du <input type="date" name="du" value="{{ weekStart }}" required></label>
+            <label>Au <input type="date" name="au" value="{{ weekEnd }}" required></label>
+            <button type="submit" class="outline">Afficher la période</button>
+        </form>
+    {% endif %}
+    {% if mode != 'planning' and calendarDays|length > 1 %}
+        <div
+            class="calendar-week-days{{ mode == 'mois' ? ' is-month' : '' }}"
+            role="group"
+            aria-label="Jours de la période affichée"
+        >
+            {% for calendarDay in calendarDays %}
+                <button
+                    type="submit"
+                    form="week-navigation"
+                    name="date"
+                    class="weekday-{{ calendarDay.weekday }}"
+                    value="{{ calendarDay.date }}"
+                    aria-label="{{ calendarDay.label }}"
+                    aria-pressed="{{ calendarDay.date == day.date ? 'true' : 'false' }}"
+                >
+                    {{ calendarDay.short }}
+                </button>
+            {% endfor %}
+        </div>
+    {% endif %}
+</div>
