@@ -7,7 +7,9 @@ use App\Kernel;
 use App\Security\User;
 use App\Service\Ade\CalendarImport;
 use App\Service\Admin\AdminNotificationService;
+use App\Service\Covoiturage\RideCalendar;
 use App\Service\Covoiturage\RideService;
+use App\Service\Covoiturage\RideTransaction;
 use App\Service\Notification\NotificationService;
 use App\Service\Notification\PushConfiguration;
 use App\Service\Notification\RideMailQueue;
@@ -29,6 +31,7 @@ final class RideTest extends TestCase
     private Kernel $kernel;
     private Connection $database;
     private RideService $rides;
+    private RideTransaction $transactions;
     private string $date;
 
     protected function setUp(): void
@@ -38,8 +41,10 @@ final class RideTest extends TestCase
         $this->database = $this->kernel->getContainer()->get('doctrine')->getConnection();
         self::assertStringEndsWith('_test', (string) $this->database->fetchOne('SELECT DATABASE()'));
         $this->database->beginTransaction();
+        $orm = new \App\Service\Persistence\OrmStore($this->kernel->getContainer()->get('doctrine'));
+        $this->transactions = new RideTransaction($orm);
         $this->rides = new RideService(
-            new \App\Service\Persistence\OrmStore($this->kernel->getContainer()->get('doctrine')),
+            $orm,
             $this->kernel->getContainer()->get('test.service_container')->get(NotificationService::class),
         );
         $this->date = (new \DateTimeImmutable('tomorrow', new \DateTimeZone('Europe/Paris')))->format('Y-m-d');
@@ -288,8 +293,8 @@ final class RideTest extends TestCase
     {
         $this->database->rollBack();
         $attempts = 0;
-        $method = new \ReflectionMethod(RideService::class, 'transactional');
-        $result = $method->invoke($this->rides, static function () use (&$attempts): string {
+
+        $result = $this->transactions->transactional(static function () use (&$attempts): string {
             if (++$attempts < 3) {
                 throw new class extends \RuntimeException implements \Doctrine\DBAL\Exception\RetryableException {};
             }
@@ -300,7 +305,7 @@ final class RideTest extends TestCase
         self::assertFalse($this->database->isTransactionActive());
         $attempts = 0;
         try {
-            $method->invoke($this->rides, static function () use (&$attempts): void {
+            $this->transactions->transactional(static function () use (&$attempts): void {
                 ++$attempts;
                 throw new class extends \RuntimeException implements \Doctrine\DBAL\Exception\RetryableException {};
             });
@@ -314,9 +319,7 @@ final class RideTest extends TestCase
     {
         $attempts = 0;
         try {
-            (new \ReflectionMethod(RideService::class, 'transactional'))->invoke($this->rides, static function () use (
-                &$attempts,
-            ): void {
+            $this->transactions->transactional(static function () use (&$attempts): void {
                 ++$attempts;
                 throw new class extends \RuntimeException implements \Doctrine\DBAL\Exception\RetryableException {};
             });
@@ -1160,7 +1163,7 @@ final class RideTest extends TestCase
         self::assertCount(1, $delay);
         self::assertSame('16', $delay->attr('y'));
         self::assertSame('11', $delay->attr('height'));
-        $label = new \ReflectionMethod(\App\Controller\Home\RideController::class, 'axisLabel');
+        $label = new \ReflectionMethod(RideCalendar::class, 'axisLabel');
         self::assertSame('8 h', $label->invoke(null, 480));
         self::assertSame('17 h', $label->invoke(null, 1020));
         self::assertSame('24 h', $label->invoke(null, 1440));
@@ -1295,6 +1298,9 @@ final class RideTest extends TestCase
         $before = $count();
         $week = $this->rides->week($this->date, $sunday, $viewer, $this->rides->now());
         self::assertSame(3, $count() - $before);
+        $before = $count();
+        (new RideCalendar($this->rides))->build($viewer, $this->date, 'planning', '', '');
+        self::assertSame(3, $count() - $before);
         self::assertCount(3, $week['offers'][$this->date]);
         self::assertCount(1, $week['offers'][$sunday]);
         self::assertSame($driver, (int) $week['offers'][$sunday][0]['conducteur_id']);
@@ -1328,10 +1334,21 @@ final class RideTest extends TestCase
 
     public function testCalendarSupportsDayWeekMonthAndCustomPeriods(): void
     {
+        $this->date = $this->rides->now()->format('Y-m-d');
         $viewer = $this->teacher();
         $browser = new KernelBrowser($this->kernel);
         $browser->disableReboot();
         $browser->loginUser($this->securityUser($viewer));
+
+        $page = $browser->request('GET', '/calendrier');
+        self::assertCount(7, $page->filter('.calendar-week-days button'));
+        self::assertCount(1, $page->filter('#presence-title'));
+        $selected = '.calendar-week-days [aria-pressed="true"]';
+        self::assertSame($this->date, $page->filter($selected)->attr('value'));
+        self::assertCount(1, $page->filter('#presence .presence-self'));
+        $week = $browser->request('GET', '/calendrier?vue=semaine&date=' . $this->date);
+        self::assertSame($page->filter($selected)->attr('value'), $week->filter($selected)->attr('value'));
+        self::assertSame($page->filter('#presence')->text(), $week->filter('#presence')->text());
 
         $page = $browser->request('GET', '/calendrier?date=2026-11-19&vue=semaine');
         self::assertSame(
