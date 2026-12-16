@@ -1,4 +1,24 @@
-{% from 'partials/_person.html.twig' import person %}
+{% macro candidate(member, driver) %}
+{%- from 'partials/_person.html.twig' import person -%}
+<label
+    class="check"
+    {%- for direction, score in member.scores -%}
+        {{ ' ' }}data-score-{{ direction }}="{{ score }}"
+    {%- endfor -%}
+>
+    <input
+        type="{{ driver ? 'radio' : 'checkbox' }}"
+        name="{{ driver ? 'driver_id' : 'invitees[]' }}"
+        value="{{ member.id }}"
+        data-name="{{ member.name }}"
+        {{ driver ? 'required' }}
+    >
+    <span>
+        {{- person(member.id, member.name, member.has_avatar) -}}
+        <span class="muted" data-invite-score></span>
+    </span>
+</label>
+{%- endmacro %}
 {% set returnOnly = 'aller' not in day.proposalDirections %}
 {% set groupDefault = day.proposalDirections|length == 2 and canProposeRoundTrip %}
 <dialog id="dialog" aria-labelledby="dialog-title">
@@ -85,26 +105,9 @@
                 préférences.
             </p>
             <div id="proposal-drivers">
-                {% for candidate in day.drivers %}
-                    <label
-                        class="check"
-                        {% for direction, score in candidate.scores %}
-                            data-score-{{ direction }}="{{ score }}"
-                        {% endfor %}
-                    >
-                        <input
-                            type="radio"
-                            name="driver_id"
-                            value="{{ candidate.id }}"
-                            data-name="{{ candidate.name }}"
-                            required
-                        >
-                        <span>
-                            {{ person(candidate.id, candidate.name, candidate.has_avatar) }}
-                            <span class="muted" data-invite-score></span>
-                        </span>
-                    </label>
-                {% endfor %}
+                {%- for candidate in day.drivers -%}
+                    {{- _self.candidate(candidate, true) -}}
+                {%- endfor -%}
             </div>
             <p id="proposal-no-drivers" hidden>Aucun membre disponible dans ce sens.</p>
         </fieldset>
@@ -112,25 +115,9 @@
             <legend>Inviter des collègues (facultatif)</legend>
             <p id="proposal-invitation-help">Une place est gardée par invitation jusqu’à la réponse ou au départ.</p>
             <div id="proposal-invitees">
-                {% for candidate in day.invitationCandidates %}
-                    <label
-                        class="check"
-                        {% for direction, score in candidate.scores %}
-                            data-score-{{ direction }}="{{ score }}"
-                        {% endfor %}
-                    >
-                        <input
-                            type="checkbox"
-                            name="invitees[]"
-                            value="{{ candidate.id }}"
-                            data-name="{{ candidate.name }}"
-                        >
-                        <span>
-                            {{ person(candidate.id, candidate.name, candidate.has_avatar) }}
-                            <span class="muted" data-invite-score></span
-                        ></span>
-                    </label>
-                {% endfor %}
+                {%- for candidate in day.invitationCandidates -%}
+                    {{- _self.candidate(candidate, false) -}}
+                {%- endfor -%}
             </div>
             <p id="proposal-no-invitees" hidden>Aucun collègue disponible dans ce sens.</p>
         </fieldset>

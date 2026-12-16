@@ -19,7 +19,8 @@ final class RideOffers
 
     private function publicOffers(string $start, string $end, ?int $viewer = null): array
     {
-        $columns = 't.id, t.conducteur_id, t.date_locale, t.sens, t.heure_depart';
+        $columns = "t.id, t.conducteur_id, t.date_locale, t.sens, t.heure_depart,
+              (SELECT COUNT(*) FROM reservation r WHERE r.trajet_id = t.id AND r.statut = 'invitee') AS pending_count";
         $join = '';
         if ($viewer !== null) {
             $columns = "t.*, paired.id AS associated_id, paired.sens AS associated_direction, paired.heure_depart AS associated_time,
@@ -50,6 +51,10 @@ final class RideOffers
         $offers = [];
         foreach ($rows as $row) {
             $date = $row['date_locale'];
+            if ($row['pending_count'] && !$this->rules->isUpcoming($date, $row['heure_depart'], $now)) {
+                $row['available'] += $row['pending_count'];
+            }
+            unset($row['pending_count']);
             $row['score'] = self::offerScore($row, $presence[$date] ?? []);
             $offers[$date][] = $row;
         }
@@ -65,12 +70,17 @@ final class RideOffers
     }
 
     /** @return list<array<string, mixed>> Propositions triées par compatibilité pour le sens concerné. */
-    public function offers(string $date, int $viewer, ?array $presence = null, ?DateTimeImmutable $now = null): array
-    {
+    public function offers(
+        string $date,
+        int $viewer,
+        ?array $presence = null,
+        ?DateTimeImmutable $now = null,
+        ?array $engagedDirections = null,
+    ): array {
         $offers = $this->publicOffers($date, $date, $viewer);
         $presence ??= $this->presence->presence($date, $viewer);
-        $engaged = array_flip($this->rules->engagedDirections($viewer, $date));
         $now ??= $this->rules->now();
+        $engaged = array_flip($engagedDirections ?? $this->rules->engagedDirections($viewer, $date, now: $now));
         foreach ($offers as &$offer) {
             $driver = (int) $offer['conducteur_id'];
             $offer['comparison'] = $presence[$driver]['comparison'] ?? null;
@@ -145,7 +155,10 @@ final class RideOffers
             $ride['passengers'] = $byTrip[$ride['id']]['active'] ?? [];
             $ride['invitees'] = $byTrip[$ride['id']]['invitee'] ?? [];
             $ride['declinedInvitees'] = $byTrip[$ride['id']]['refusee'] ?? [];
-            if ($ride['invitees'] && !$this->rules->isUpcoming($ride['date_locale'], $ride['heure_depart'], $now)) {
+            if (
+                $ride['invitees'] &&
+                !($ride['upcoming'] ?? $this->rules->isUpcoming($ride['date_locale'], $ride['heure_depart'], $now))
+            ) {
                 $ride['available'] += count($ride['invitees']);
                 $ride['invitees'] = [];
             }
@@ -166,10 +179,9 @@ final class RideOffers
         return $rides;
     }
 
-    private function busyDirections(string $date): array
+    private function busyDirections(string $date, DateTimeImmutable $now): array
     {
         $busy = [];
-        $now = $this->rules->now();
         $rows = $this->database->fetchAllAssociative(
             "SELECT conducteur_id AS user_id, sens, heure_depart, 'active' AS engagement
              FROM trajet WHERE date_locale = ? AND statut = 'ouvert'
@@ -188,9 +200,13 @@ final class RideOffers
         return $busy;
     }
 
-    public function proposalCandidates(string $date, int $driver, array $presence): array
-    {
-        $busy = $this->busyDirections($date);
+    public function proposalCandidates(
+        string $date,
+        int $driver,
+        array $presence,
+        ?DateTimeImmutable $now = null,
+    ): array {
+        $busy = $this->busyDirections($date, $now ?? $this->rules->now());
         $drivers = [];
         $candidates = [];
         $members = $this->database->fetchAllAssociative(

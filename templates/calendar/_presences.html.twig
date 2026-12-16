@@ -5,7 +5,14 @@
             <p class="presence-key">
                 <span><i class="presence-span-key" aria-hidden="true"></i> Présence ADE</span>
                 {% if day.own %}
-                    <span><i class="presence-delay" aria-hidden="true"></i> Attente en cas d’écart</span>
+                    <span>
+                        <i class="presence-delay" aria-hidden="true">
+                            <svg width="0" height="0" aria-hidden="true">
+                                <defs><pattern id="presence-wait" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect class="presence-hatch-ground" width="6" height="6"></rect><rect class="presence-hatch-line" width="2" height="6"></rect></pattern></defs>
+                            </svg>
+                        </i>
+                        Attente en cas d’écart
+                    </span>
                 {% endif %}
             </p>
             {% if day.own %}
@@ -22,9 +29,9 @@
         {% if colleagues %}
             <section class="presence-colleagues" aria-label="Collègues à Haguenau">
                 <ul class="presence-rows presence-carousel" id="presence-colleagues-list">
-                    {% for teacher in colleagues %}
+                    {%- for teacher in colleagues -%}
                         {% include 'calendar/_presence.html.twig' with {teacher: teacher, own: false} %}
-                    {% endfor %}
+                    {%- endfor -%}
                 </ul>
                 {% if colleagues|length > 2 %}
                     <div

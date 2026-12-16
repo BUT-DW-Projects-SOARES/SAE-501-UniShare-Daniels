@@ -3,19 +3,19 @@
 {% set recommended = joined ? [] : teacher.recommended_directions|default([]) %}
 {% set directions = ['aller', 'retour']|filter(direction => direction in (joined ?: recommended)) %}
 {% set comparison = not own ? teacher.comparison : null %}
-{% if comparison %}
+{%- if comparison -%}
     {% if recommended == ['aller'] %}
         {% set score = comparison.morning_score %}
     {% elseif recommended == ['retour'] %}
         {% set score = comparison.evening_score %}
-    {% else %}
+    {%- else -%}
         {% set score = ((comparison.morning_score + comparison.evening_score) / 2)|round %}
-    {% endif %}
-{% endif %}
+    {%- endif -%}
+{%- endif -%}
 <li class="presence-row{{ own ? ' presence-self-row' : '' }}{{ joined ? ' in-crew' : '' }}{{ recommended ? ' recommended-presence' : '' }}">
-    {% if directions or comparison %}
+    {%- if directions or comparison -%}
         <div class="presence-card-header{{ joined ? ' presence-crew' : '' }}{{ recommended ? ' presence-recommendation' : '' }}">
-            {% if directions %}
+            {%- if directions -%}
                 {% set directionLabel = directions|length == 2 ? 'Aller-retour' : (directions|first == 'aller' ? 'Aller' : 'Retour') %}
                 {% set label = (joined ? 'Votre conducteur' : 'Trajet recommandé') ~ ' · ' ~ directionLabel %}
                 {% set statusIcon %}
@@ -28,18 +28,18 @@
                         {{- statusIcon }}
                         {{ label -}}
                     </a>
-                {% else %}
+                {%- else -%}
                     <span class="presence-card-status">
                         {{- statusIcon }}
                         {{ label -}}
                     </span>
-                {% endif %}
-            {% endif %}
-            {% if comparison %}
+                {%- endif -%}
+            {%- endif -%}
+            {%- if comparison -%}
                 <span class="presence-score">{{ score }} % compatible</span>
-            {% endif %}
+            {%- endif -%}
         </div>
-    {% endif %}
+    {%- endif -%}
     <div class="presence-heading">
         <strong>{{ person(teacher.id, own ? 'Vous' : teacher.name, teacher.has_avatar) }}</strong>
         <span class="presence-hours">{{ teacher.first_label }} - {{ teacher.last_label }}</span>
@@ -50,15 +50,14 @@
         <span>{{ day.axisLast }}</span>
     </div>
     <svg class="presence-track" aria-hidden="true">
-        <defs><pattern id="wait-{{ day.date }}-{{ teacher.id }}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect class="presence-hatch-ground" width="6" height="6"></rect><rect class="presence-hatch-line" width="2" height="6"></rect></pattern></defs>
         <rect class="presence-span" x="{{ teacher.track_left }}%" y="0" width="{{ teacher.track_width }}%" height="27"></rect>
-        {% for delay in teacher.delays %}
-          <rect class="presence-delay" x="{{ delay.left }}%" y="16" width="{{ delay.width }}%" height="11" fill="url(#wait-{{ day.date }}-{{ teacher.id }})"></rect>
-        {% endfor %}
+        {%- for delay in teacher.delays -%}
+          <rect class="presence-delay" x="{{ delay.left }}%" y="16" width="{{ delay.width }}%" height="11" fill="url(#presence-wait)"></rect>
+        {%- endfor -%}
     </svg>
-    {% if not own %}
+    {%- if not own -%}
         <div class="presence-comparison">
-            {% if comparison %}
+            {%- if comparison -%}
                 <ul class="presence-wait">
                     <li>
                         <strong>Aller</strong>
@@ -71,9 +70,9 @@
                         {{ comparison.evening_gap }} min d’attente
                     </li>
                 </ul>
-            {% else %}
+            {%- else -%}
                 <p class="presence-wait">Votre présence manque pour calculer les écarts.</p>
-            {% endif %}
+            {%- endif -%}
         </div>
-    {% endif %}
+    {%- endif -%}
 </li>

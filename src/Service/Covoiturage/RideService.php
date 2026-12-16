@@ -64,9 +64,14 @@ final class RideService
     }
 
     /** @return list<array<string, mixed>> Propositions triées par compatibilité pour le sens concerné. */
-    public function offers(string $date, int $viewer, ?array $presence = null, ?DateTimeImmutable $now = null): array
-    {
-        return $this->offers->offers($date, $viewer, $presence, $now);
+    public function offers(
+        string $date,
+        int $viewer,
+        ?array $presence = null,
+        ?DateTimeImmutable $now = null,
+        ?array $engagedDirections = null,
+    ): array {
+        return $this->offers->offers($date, $viewer, $presence, $now, $engagedDirections);
     }
 
     /** @return list<array<string, mixed>> */
@@ -75,9 +80,13 @@ final class RideService
         return $this->offers->myRides($userId);
     }
 
-    public function proposalCandidates(string $date, int $driver, array $presence): array
-    {
-        return $this->offers->proposalCandidates($date, $driver, $presence);
+    public function proposalCandidates(
+        string $date,
+        int $driver,
+        array $presence,
+        ?DateTimeImmutable $now = null,
+    ): array {
+        return $this->offers->proposalCandidates($date, $driver, $presence, $now);
     }
 
     public function proposeAsPassenger(
@@ -192,9 +201,13 @@ final class RideService
     }
 
     /** @return list<string> */
-    public function engagedDirections(int $userId, string $date, ?int $excludeTrip = null): array
-    {
-        return $this->rules->engagedDirections($userId, $date, $excludeTrip);
+    public function engagedDirections(
+        int $userId,
+        string $date,
+        ?int $excludeTrip = null,
+        ?DateTimeImmutable $now = null,
+    ): array {
+        return $this->rules->engagedDirections($userId, $date, $excludeTrip, $now);
     }
 
     public function now(): DateTimeImmutable
