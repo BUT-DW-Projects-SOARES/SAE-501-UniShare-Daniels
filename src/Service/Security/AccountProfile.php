@@ -121,12 +121,21 @@ final class AccountProfile
         } catch (\Throwable $error) {
             throw new \DomainException('L’e-mail n’a pas pu être envoyé. Réessayez.', 0, $error);
         }
-        [$address, $pending] = $this->orm->transactional(function (Connection $db) use (
-            $id,
-            $hash,
-            $email,
-            $tokenHash,
-        ): array {
+        [$address, $pending] = $this->prepareEmailChange($id, $hash, $email, $tokenHash);
+
+        // Le lien provisoire reste utilisable pendant l'envoi hors transaction.
+        $this->sendEmailChangeLink($email, $url, $tokenHash);
+        $this->finalizeEmailChange($id, $hash, $address, $pending, $email, $tokenHash);
+    }
+
+    /** @return array{string, array|false} */
+    private function prepareEmailChange(
+        int $id,
+        #[\SensitiveParameter] string $hash,
+        string $email,
+        #[\SensitiveParameter] string $tokenHash,
+    ): array {
+        return $this->orm->transactional(function (Connection $db) use ($id, $hash, $email, $tokenHash): array {
             $user = $db->fetchAssociative(
                 'SELECT email, mot_de_passe_hash FROM utilisateur WHERE id = ? AND ' .
                     self::ACTIVE_ACCOUNT .
@@ -158,7 +167,13 @@ final class AccountProfile
 
             return [$user['email'], $pending];
         });
+    }
 
+    private function sendEmailChangeLink(
+        string $email,
+        #[\SensitiveParameter] string $url,
+        #[\SensitiveParameter] string $tokenHash,
+    ): void {
         try {
             $sent = $this->mailer->sendAccountLink(
                 $email,
@@ -183,7 +198,16 @@ final class AccountProfile
             $this->database->delete('changement_email_envoi', ['jeton_hash' => $tokenHash]);
             throw new \DomainException('L’e-mail n’a pas pu être envoyé. Réessayez.');
         }
+    }
 
+    private function finalizeEmailChange(
+        int $id,
+        #[\SensitiveParameter] string $hash,
+        string $address,
+        #[\SensitiveParameter] array|false $pending,
+        string $email,
+        #[\SensitiveParameter] string $tokenHash,
+    ): void {
         // L'envoi ne remplace qu'une demande encore inchangée, jamais un lien déjà consommé.
         try {
             $saved = $this->orm->transactionalWithRetry(function (Connection $db) use (

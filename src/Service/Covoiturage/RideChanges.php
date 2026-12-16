@@ -58,86 +58,19 @@ final class RideChanges
             $snapshot,
             $driverId,
         ): bool {
-            foreach ($participantIds as $userId) {
-                if ($userId === $driverId) {
-                    $this->transactions->lockUser($userId);
-                } else {
-                    $db->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$userId]);
-                }
-            }
+            $this->lockParticipants($db, $participantIds, $driverId);
             $linked = $db->fetchAllAssociative(
                 'SELECT * FROM trajet WHERE id = ? OR groupe_aller_retour = ? ORDER BY id FOR UPDATE',
                 [$id, $snapshot['groupe_aller_retour']],
             );
-            $trip = null;
-            foreach ($linked as $candidate) {
-                if ((int) $candidate['id'] === $id) {
-                    $trip = $candidate;
-                }
-            }
-            if (!$trip || $trip['statut'] !== 'ouvert') {
-                throw new \DomainException('Seul un trajet ouvert peut être modifié.');
-            }
-            if ($driverId !== null) {
-                if ((int) $trip['conducteur_id'] !== $driverId) {
-                    throw new \DomainException('Seul le conducteur peut modifier ce trajet.');
-                }
-                $this->rules->ensureFuture($trip['date_locale'], $trip['heure_depart']);
-            }
-            foreach ($linked as $partner) {
-                if ((int) $partner['id'] === $id) {
-                    continue;
-                }
-                if (
-                    $date !== $partner['date_locale'] ||
-                    $direction === $partner['sens'] ||
-                    ($direction === 'aller'
-                        ? $time >= substr($partner['heure_depart'], 0, 5)
-                        : $time <= substr($partner['heure_depart'], 0, 5))
-                ) {
-                    throw new \DomainException(
-                        'Les trajets liés doivent garder la même date, des sens opposés et un retour après l’aller.',
-                    );
-                }
-            }
+            $trip = $this->editableTrip($linked, $id, $driverId);
+            self::validateRoundTrip($linked, $id, $date, $direction, $time);
             if ($departure <= $this->rules->now()) {
                 throw new \DomainException('Choisissez un départ à venir.');
             }
-            $reservations = $db->fetchAllAssociative(
-                "SELECT passager_id, statut FROM reservation WHERE trajet_id = ? AND statut IN ('active', 'invitee')
-                 ORDER BY passager_id FOR UPDATE",
-                [$id],
-            );
-            $recipients = [
-                (int) $trip['conducteur_id'],
-                ...array_map('intval', array_column($reservations, 'passager_id')),
-            ];
-            $recipients = array_values(array_unique($recipients));
-            sort($recipients, SORT_NUMERIC);
-            // Si la liste a changé depuis la première lecture, les verrous peuvent manquer pour un nouveau passager.
-            if ($recipients !== $participantIds) {
-                throw new \DomainException('Les participants ont changé. Rechargez le trajet avant de le modifier.');
-            }
-            if (!$this->rules->isUpcoming($trip['date_locale'], $trip['heure_depart'])) {
-                $this->orm->update(
-                    'reservation',
-                    ['statut' => 'annulee', 'annule_le' => gmdate('Y-m-d H:i:s')],
-                    ['trajet_id' => $id, 'statut' => 'invitee'],
-                );
-                $reservations = array_filter($reservations, static fn(array $row): bool => $row['statut'] === 'active');
-                $recipients = [
-                    (int) $trip['conducteur_id'],
-                    ...array_map('intval', array_column($reservations, 'passager_id')),
-                ];
-            }
-            if (count($reservations) > $capacity) {
-                throw new \DomainException('La capacité doit couvrir les places déjà réservées.');
-            }
-            foreach ($recipients as $userId) {
-                if (in_array($direction, $this->rules->engagedDirections($userId, $date, $id), true)) {
-                    throw new \DomainException('Un participant a déjà un covoiturage pour cette date et ce sens.');
-                }
-            }
+            $recipients = $this->reservationRecipients($db, $id, $trip, $participantIds, $capacity);
+            $this->checkConflicts($recipients, $direction, $date, $id);
+            // Le départ peut être passé pendant les contrôles sous verrou.
             if ($departure <= $this->rules->now()) {
                 throw new \DomainException('Choisissez un départ à venir.');
             }
@@ -154,30 +87,144 @@ final class RideChanges
                 ['date_locale' => $date, 'sens' => $direction, 'heure_depart' => $time, 'capacite' => $capacity],
                 ['id' => $id],
             );
-            $message = sprintf(
-                'Le trajet %s du %s à %s (%d places) a été modifié par %s : trajet %s du %s à %s (%d places).',
-                $trip['sens'],
-                (new \DateTimeImmutable($trip['date_locale']))->format('d/m/Y'),
-                substr($trip['heure_depart'], 0, 5),
-                $trip['capacite'],
-                $driverId === null ? 'l’administration' : 'le conducteur',
-                $direction,
-                (new \DateTimeImmutable($date))->format('d/m/Y'),
-                $time,
-                $capacity,
-            );
-            foreach ($recipients as $userId) {
-                $this->notifications->publish(
-                    $userId,
-                    'trajet_modifie',
-                    $message,
-                    $driverId,
-                    sendEmail: true,
-                    rideId: $id,
-                );
-            }
+            $this->notifyChange($recipients, $trip, $id, $driverId, $date, $direction, $time, $capacity);
+
             return true;
         });
+    }
+
+    private function lockParticipants(Connection $db, array $participantIds, ?int $driverId): void
+    {
+        foreach ($participantIds as $userId) {
+            if ($userId === $driverId) {
+                $this->transactions->lockUser($userId);
+            } else {
+                $db->fetchOne('SELECT id FROM utilisateur WHERE id = ? FOR UPDATE', [$userId]);
+            }
+        }
+    }
+
+    private function editableTrip(array $linked, int $id, ?int $driverId): array
+    {
+        $trip = null;
+        foreach ($linked as $candidate) {
+            if ((int) $candidate['id'] === $id) {
+                $trip = $candidate;
+            }
+        }
+        if (!$trip || $trip['statut'] !== 'ouvert') {
+            throw new \DomainException('Seul un trajet ouvert peut être modifié.');
+        }
+        if ($driverId !== null) {
+            if ((int) $trip['conducteur_id'] !== $driverId) {
+                throw new \DomainException('Seul le conducteur peut modifier ce trajet.');
+            }
+            $this->rules->ensureFuture($trip['date_locale'], $trip['heure_depart']);
+        }
+
+        return $trip;
+    }
+
+    private static function validateRoundTrip(
+        array $linked,
+        int $id,
+        string $date,
+        string $direction,
+        string $time,
+    ): void {
+        foreach ($linked as $partner) {
+            if ((int) $partner['id'] === $id) {
+                continue;
+            }
+            if (
+                $date !== $partner['date_locale'] ||
+                $direction === $partner['sens'] ||
+                ($direction === 'aller'
+                    ? $time >= substr($partner['heure_depart'], 0, 5)
+                    : $time <= substr($partner['heure_depart'], 0, 5))
+            ) {
+                throw new \DomainException(
+                    'Les trajets liés doivent garder la même date, des sens opposés et un retour après l’aller.',
+                );
+            }
+        }
+    }
+
+    private function reservationRecipients(
+        Connection $db,
+        int $id,
+        array $trip,
+        array $participantIds,
+        int $capacity,
+    ): array {
+        $reservations = $db->fetchAllAssociative(
+            "SELECT passager_id, statut FROM reservation WHERE trajet_id = ? AND statut IN ('active', 'invitee')
+             ORDER BY passager_id FOR UPDATE",
+            [$id],
+        );
+        $recipients = [
+            (int) $trip['conducteur_id'],
+            ...array_map('intval', array_column($reservations, 'passager_id')),
+        ];
+        $recipients = array_values(array_unique($recipients));
+        sort($recipients, SORT_NUMERIC);
+        // Si la liste a changé depuis la première lecture, les verrous peuvent manquer pour un nouveau passager.
+        if ($recipients !== $participantIds) {
+            throw new \DomainException('Les participants ont changé. Rechargez le trajet avant de le modifier.');
+        }
+        if (!$this->rules->isUpcoming($trip['date_locale'], $trip['heure_depart'])) {
+            $this->orm->update(
+                'reservation',
+                ['statut' => 'annulee', 'annule_le' => gmdate('Y-m-d H:i:s')],
+                ['trajet_id' => $id, 'statut' => 'invitee'],
+            );
+            $reservations = array_filter($reservations, static fn(array $row): bool => $row['statut'] === 'active');
+            $recipients = [
+                (int) $trip['conducteur_id'],
+                ...array_map('intval', array_column($reservations, 'passager_id')),
+            ];
+        }
+        if (count($reservations) > $capacity) {
+            throw new \DomainException('La capacité doit couvrir les places déjà réservées.');
+        }
+
+        return $recipients;
+    }
+
+    private function checkConflicts(array $recipients, string $direction, string $date, int $id): void
+    {
+        foreach ($recipients as $userId) {
+            if (in_array($direction, $this->rules->engagedDirections($userId, $date, $id), true)) {
+                throw new \DomainException('Un participant a déjà un covoiturage pour cette date et ce sens.');
+            }
+        }
+    }
+
+    private function notifyChange(
+        array $recipients,
+        array $trip,
+        int $id,
+        ?int $driverId,
+        string $date,
+        string $direction,
+        string $time,
+        int $capacity,
+    ): void {
+        $message = sprintf(
+            'Le trajet %s du %s à %s (%d places) a été modifié par %s : trajet %s du %s à %s (%d places).',
+            $trip['sens'],
+            (new \DateTimeImmutable($trip['date_locale']))->format('d/m/Y'),
+            substr($trip['heure_depart'], 0, 5),
+            $trip['capacite'],
+            $driverId === null ? 'l’administration' : 'le conducteur',
+            $direction,
+            (new \DateTimeImmutable($date))->format('d/m/Y'),
+            $time,
+            $capacity,
+        );
+        foreach ($recipients as $userId) {
+            $this->notifications->publish($userId, 'trajet_modifie', $message, $driverId, sendEmail: true, rideId: $id);
+        }
     }
 
     public function cancel(int $userId, int $tripId): bool
