@@ -19,12 +19,13 @@ Le [groupe 1](https://gitlab.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1)
 ### Fonctionnalités disponibles
 
 - **Utilisateurs** · Inscription avec ID utilisateur ADE, choix du mot de passe depuis le lien de confirmation par e-mail, approbation admin, connexion persistante et compte enseignant.
-- **Calendrier** · Vues Jour, Semaine, Mois et Personnalisé. Les trajets et les présences ADE sont affichés pour le jour sélectionné.
+- **Calendrier** · Les vues Jour, Semaine (par défaut), Mois et Personnalisé affichent les trajets et les présences ADE du jour sélectionné. La vue Planning permet de comparer les covoiturages des sept jours de la semaine.
 - **Présences ADE** · Import des cours du planning ADE sans filtre par salle ou campus, synchronisation automatique, frise continue et horaires détaillés des cours.
 - **Covoiturage** · Propositions aller, retour ou aller-retour, nombre de places, heure de départ et arrivée estimée à 35 minutes. Chaque membre peut créer un trajet sans cours ADE. Un passager doit désigner un conducteur inscrit et actif. Sa place est réservée immédiatement. Le conducteur est prévenu selon ses préférences.
 - **Réservations** · Réserver et quitter une place par sens, annuler sa proposition et consulter l’historique.
 - **Messages** · « Tout le monde » partage la note de trajet avec le conducteur, les passagers confirmés et les invités en attente. Sélectionner une personne à la création lui réserve le texte dans sa notification d’invitation ou de désignation. À la réservation ou à l’acceptation, le commentaire s’adresse au conducteur et aux autres passagers confirmés du sens choisi ou à une seule personne confirmée sur chaque sens sélectionné. Avant le départ, « Contacter » dans « Mes trajets » propose « Tout le monde » par défaut ou une personne du groupe. Chaque texte est limité à 300 caractères.
 - **Compatibilité** · Comparaison des horaires et du temps d’attente par sens, recommandations selon les préférences du compte.
+- **Statistiques** · Les vues « Moi » et « Globale » comptabilisent les trajets terminés avec au moins un passager, par mois et par année. Seule la vue « Moi » affiche l’historique personnel.
 - **Notifications** · Site, e-mail et navigateur, avec préférences par canal.
 - **Administration** · Tableau de bord, comptes, trajets, notifications et réglages.
 
@@ -221,7 +222,7 @@ Le jeu de démonstration (trajets à venir et passés, réservations, notificati
 |---|---|
 | `/`, `/aide`, `/plan-du-site`, `/recherche` | Public |
 | `/connexion`, `/inscription`, `/mot-de-passe-oublie` | Public |
-| `/calendrier`, `/trajets`, `/compte`, `/notifications` | Utilisateur connecté |
+| `/calendrier`, `/trajets`, `/compte`, `/notifications`, `/statistiques` | Utilisateur connecté |
 | `/admin` et ses sous-routes | `ROLE_ADMIN` |
 
 ### Codes d’erreur
@@ -238,6 +239,7 @@ Le jeu de démonstration (trajets à venir et passés, réservations, notificati
 - `/calendrier?vue=planning&date=2026-11-19` compare les covoiturages du lundi au dimanche. Dans le menu, **Planning** affiche les horaires, places et compatibilités par sens. Une date ou une carte ouvre **Jour**. Le bouton **+** ouvre la création à cette date, même sans cours ADE. **Semaine** reste la vue par défaut.
 - `/calendrier?vue=mois&date=2026-11-19` affiche les dates du mois.
 - `/calendrier?vue=personnalise&du=2026-11-19&au=2026-11-25` affiche une période de sept jours.
+- `/statistiques?mois=2026-11&vue=globale` affiche les statistiques du groupe pour novembre 2026 et l’année 2026.
 
 ## Tests
 
