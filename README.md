@@ -173,6 +173,7 @@ Ouvrir <https://127.0.0.1:8000/calendrier>. Symfony CLI sert les ressources Asse
 | `php bin/console app:ride-mails:send` | Traiter la file des courriels de covoiturage |
 | `php bin/phpunit` | Lancer les tests PHP |
 | `npm run test:javascript` | Lancer les tests JavaScript |
+| `npm run test:browser` | Tester les parcours Chromium sur ordinateur et mobile tactile après [préparation](docs/exploitation.md#parcours-playwright) |
 
 ## Tâches planifiées (cron Plesk)
 
@@ -253,6 +254,18 @@ npm run format:check
 ```
 
 Les tests fonctionnels utilisent `unishare_test`. La CI vérifie aussi les migrations, le conteneur Symfony et le déploiement. [Procédure de vérification](docs/exploitation.md#tests-et-formatage)
+
+### Parcours Playwright
+
+Après l’installation PHP et l’importmap, utiliser Bash, Symfony CLI et un serveur MariaDB local de test. Installer Chromium une fois puis lancer le parcours avec un compte dédié pouvant créer et supprimer ses propres bases. Remplacer les paramètres entre chevrons par les valeurs locales encodées pour une URL.
+
+```bash
+npm ci
+npx playwright install --with-deps --only-shell chromium
+DATABASE_URL='mysql://<utilisateur>:<mot-de-passe>@127.0.0.1:3306/test_unishare_browser' npm run test:browser
+```
+
+La commande crée une base temporaire par exécution. Elle peut être relancée sans réinitialiser les données de PHPUnit. Voir [l’isolation et les contrôles du navigateur](docs/exploitation.md#parcours-playwright).
 
 ## Liens utiles
 

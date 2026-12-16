@@ -4,11 +4,13 @@
     "scripts": {
         "format": "prettier --write src config deploy tests migrations templates assets/js assets/styles importmap.php composer.json package.json .prettierrc.json .vscode/settings.json .gitlab-ci.yml .symfony.local.yaml --ignore-unknown",
         "format:check": "prettier --check src config deploy tests migrations templates assets/js assets/styles importmap.php composer.json package.json .prettierrc.json .vscode/settings.json .gitlab-ci.yml .symfony.local.yaml --ignore-unknown",
+        "test:browser": "bash tests/Browser/run.sh",
         "test:javascript": "node --test tests/JavaScript/*.test.mjs"
     },
     "devDependencies": {
         "@destination/prettier-plugin-twig": "3.1.0",
         "@hotwired/stimulus": "3.2.2",
+        "@playwright/test": "1.66.0",
         "@prettier/plugin-php": "0.26.0",
         "@sinonjs/fake-timers": "15.0.0",
         "bootstrap": "5.3.8",
