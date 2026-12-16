@@ -1,6 +1,6 @@
 # Installation, tests et livraison
 
-Version 1.1.0 | Mise à jour le 15 décembre 2026
+Version 1.2.0 | Mise à jour le 16 décembre 2026
 
 ## Git
 
@@ -34,12 +34,17 @@ Pour chaque fonctionnalité ou correction, ajouter ou adapter au moins un test p
 | Documentation | Vérifier liens, chemins, commandes et `git diff --check` |
 | PHP et configuration | `php -l` sur les fichiers PHP modifiés, `composer validate --strict`, `php tests/environment.php`, `php bin/console lint:container` |
 | Twig et interface | `php bin/console lint:twig templates`, `npm run format:check`, `npm run test:javascript`, navigation Turbo sur mobile et ordinateur |
+| Parcours Playwright | Suivre la [préparation locale](../docs/exploitation.md#parcours-playwright), puis lancer `npm run test:browser` sous Bash pour vérifier les parcours dans Chromium sur ordinateur et en émulation mobile tactile. |
 | Doctrine | `php bin/console doctrine:migrations:migrate --env=test --no-interaction` puis `php bin/console doctrine:schema:validate --env=test` |
 | Application | `php bin/console app:seed-users --env=test` pour les trois comptes, `php bin/phpunit` (ciblage avec `--filter`), `php tests/smoke.php` |
 | Publication et cron | `bash tests/Shell/install-cron.sh`, `bash tests/Shell/cron-log.sh`, `bash tests/Shell/publish.sh` |
 
+Pour Playwright, définir `DATABASE_URL` avec un compte MariaDB local de test et le nom de base `test_unishare_browser`, sans paramètres. Laisser le port `8137` libre. Le [lanceur](../tests/Browser/run.sh) crée une base temporaire unique suffixée `_test`, démarre Symfony sans workers avec la messagerie désactivée, puis arrête le serveur et supprime cette base à la fin du test.
+
 ## GitLab et Plesk
 
-Les jobs `test` (PHP 8.3, MariaDB, Symfony, Mailer) et `test:javascript` contrôlent l'intégration. Le job `deploy` publie réellement sur Plesk uniquement depuis la branche par défaut du projet `61343` (main du groupe). Vérifier son résultat avant d'annoncer un déploiement.
+GitLab exécute trois jobs de test sur les merge requests et la branche par défaut. `test` vérifie PHP 8.3, MariaDB, Symfony et Mailer. `test:javascript` contrôle le formatage et les tests JavaScript. `test:browser` exécute les parcours Playwright avec son propre service MariaDB 10.11.
+
+Le job `deploy` publie réellement sur Plesk uniquement depuis la branche par défaut du projet `61343` (main du groupe). Vérifier son résultat avant d'annoncer un déploiement.
 
 Suivre `deploy/publish.sh` et `deploy/deploy.sh` pour la cible `app-sae501-unishare` (rsync, SSH, Composer, migrations, comptes, cache, AssetMapper, racine web). Maintenir les trois comptes de présentation via `app:seed-users` dans chaque environnement. Préserver les six marqueurs UniShare du crontab et les entrées des autres applications.
