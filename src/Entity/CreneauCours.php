@@ -5,6 +5,7 @@ namespace App\Entity;
 use Doctrine\ORM\Mapping as ORM;
 use App\Repository\CreneauCoursRepository;
 
+/** Un cours qui traverse minuit produit un créneau par jour local de présence, avec des bornes en UTC. */
 #[ORM\Entity(repositoryClass: CreneauCoursRepository::class)]
 #[ORM\Table(name: 'creneau_cours')]
 #[ORM\UniqueConstraint(name: 'uq_creneau_occurrence', columns: ['calendrier_id', 'uid_ical', 'identifiant_occurrence'])]

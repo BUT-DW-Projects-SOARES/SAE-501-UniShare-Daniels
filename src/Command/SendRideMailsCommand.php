@@ -20,6 +20,7 @@ final class SendRideMailsCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        // Limiter l'attente SMTP pour qu'un serveur lent ne monopolise pas le traitement du lot.
         $socketTimeout = ini_set('default_socket_timeout', '5');
         try {
             $stats = $this->queue->run();

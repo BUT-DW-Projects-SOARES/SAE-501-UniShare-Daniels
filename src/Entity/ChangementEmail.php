@@ -5,6 +5,7 @@ namespace App\Entity;
 use Doctrine\ORM\Mapping as ORM;
 use App\Repository\ChangementEmailRepository;
 
+/** Une seule demande par compte reste en attente de confirmation après l'envoi du nouveau lien. */
 #[ORM\Entity(repositoryClass: ChangementEmailRepository::class)]
 #[ORM\Table(name: 'changement_email')]
 #[ORM\UniqueConstraint(name: 'jeton_hash', columns: ['jeton_hash'])]

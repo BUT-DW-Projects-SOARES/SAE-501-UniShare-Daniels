@@ -45,6 +45,7 @@ class Utilisateur
     #[ORM\Column(name: 'cree_le', type: 'utc_datetime_immutable')]
     private \DateTimeImmutable $creeLe;
 
+    // Selon le pilote, Doctrine peut restituer le BLOB sous forme de flux ou de chaîne binaire.
     #[ORM\Column(name: 'avatar', type: 'blob', length: 16777215, nullable: true)]
     private mixed $avatar = null;
 
@@ -78,6 +79,7 @@ class Utilisateur
     #[ORM\Column(name: 'attente_max_retour', type: 'integer', options: ['default' => 240])]
     private int $attenteMaxRetour = 240;
 
+    // Ce seuil se compare aux départs en heure locale et préserve les trajets pour les statistiques.
     #[ORM\Column(name: 'historique_trajets_masque_jusqua', type: 'datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $historiqueTrajetsMasqueJusqua = null;
 

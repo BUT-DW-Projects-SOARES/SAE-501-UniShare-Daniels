@@ -29,6 +29,7 @@ final class StatisticsController
         }
         $now = $rides->now();
         $input = $request->query->getString('mois', $now->format('Y-m'));
+        // Le format "!Y-m" fixe le jour à 1 pour que le 31 janvier ne décale pas une sélection de février en mars.
         $month = DateTimeImmutable::createFromFormat('!Y-m', $input, $now->getTimezone());
         if (
             !$month ||

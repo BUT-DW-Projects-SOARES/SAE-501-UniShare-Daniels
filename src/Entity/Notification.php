@@ -32,6 +32,7 @@ class Notification
     #[ORM\Column(name: 'lue_le', type: 'utc_datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $lueLe = null;
 
+    // Une notification masquée sur le site peut encore servir à l'envoi par courriel ou par Push.
     #[ORM\Column(name: 'masquee_le', type: 'utc_datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $masqueeLe = null;
 

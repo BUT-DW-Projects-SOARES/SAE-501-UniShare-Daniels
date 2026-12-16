@@ -23,6 +23,7 @@ class PushSubscription
     #[ORM\Column(name: 'endpoint', type: 'string', length: 2048)]
     private string $endpoint = '';
 
+    // L'unicité de cette empreinte empêche deux comptes de partager le même abonnement du navigateur.
     #[ORM\Column(name: 'endpoint_hash', type: 'string', length: 64)]
     private string $endpointHash = '';
 

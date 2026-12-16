@@ -24,6 +24,7 @@ class PushTransport
             ['TTL' => 300, 'urgency' => 'normal'],
             5,
             [
+                // Une redirection pourrait envoyer la requête vers une adresse qui a échappé à la validation.
                 'allow_redirects' => false,
                 'connect_timeout' => 3,
             ] + $this->httpOptions,
