@@ -13,6 +13,7 @@ class JetonFinalisation
     #[ORM\Column(name: 'jeton_id', type: 'integer')]
     private int $jetonId;
 
+    // Tant que le résultat de l'envoi est inconnu, la finalisation doit préserver les liens précédents.
     #[ORM\Column(name: 'envoye', type: 'boolean', nullable: true)]
     private ?bool $envoye = null;
 

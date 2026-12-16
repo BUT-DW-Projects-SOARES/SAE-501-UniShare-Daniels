@@ -29,6 +29,7 @@ class JetonCompte
     #[ORM\Column(name: 'expire_le', type: 'utc_datetime_immutable')]
     private \DateTimeImmutable $expireLe;
 
+    // Un lien plus récent peut invalider ce jeton sans que son destinataire ait cliqué dessus.
     #[ORM\Column(name: 'utilise_le', type: 'utc_datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $utiliseLe = null;
 

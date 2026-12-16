@@ -5,6 +5,7 @@ namespace App\Entity;
 use Doctrine\ORM\Mapping as ORM;
 use App\Repository\ReservationRepository;
 
+/** Accepter une invitation réutilise la place déjà réservée pendant l'attente de la réponse. */
 #[ORM\Entity(repositoryClass: ReservationRepository::class)]
 #[ORM\Table(name: 'reservation')]
 #[ORM\UniqueConstraint(name: 'uq_reservation_equipage', columns: ['trajet_id', 'passager_id'])]

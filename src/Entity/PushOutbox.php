@@ -5,6 +5,7 @@ namespace App\Entity;
 use Doctrine\ORM\Mapping as ORM;
 use App\Repository\PushOutboxRepository;
 
+/** Une livraison par abonnement permet de relancer uniquement les envois en échec. */
 #[ORM\Entity(repositoryClass: PushOutboxRepository::class)]
 #[ORM\Table(name: 'push_outbox')]
 #[ORM\UniqueConstraint(name: 'uq_push_delivery', columns: ['subscription_id', 'notification_id'])]

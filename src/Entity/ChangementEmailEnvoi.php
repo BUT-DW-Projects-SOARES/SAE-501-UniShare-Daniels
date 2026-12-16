@@ -4,6 +4,7 @@ namespace App\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
 
+/** Cette demande provisoire permet de confirmer le lien avant la fin du traitement de l'envoi. */
 #[ORM\Entity]
 #[ORM\Table(name: 'changement_email_envoi')]
 #[ORM\Index(name: 'ix_changement_email_envoi_user', columns: ['utilisateur_id'])]

@@ -22,6 +22,7 @@ class RideMailOutbox
     #[ORM\Column(type: 'smallint', options: ['default' => 0])]
     private int $tentatives = 0;
 
+    // Le décalage se compte en caractères pour retirer le préfixe du site même s'il contient des accents.
     #[ORM\Column(name: 'debut_contenu', type: 'smallint', options: ['default' => 0])]
     private int $debutContenu = 0;
 

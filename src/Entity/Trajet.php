@@ -5,6 +5,7 @@ namespace App\Entity;
 use Doctrine\ORM\Mapping as ORM;
 use App\Repository\TrajetRepository;
 
+/** Un aller-retour regroupe deux trajets pour permettre de réserver ou d'annuler chaque sens séparément. */
 #[ORM\Entity(repositoryClass: TrajetRepository::class)]
 #[ORM\Table(name: 'trajet')]
 #[ORM\Index(name: 'ix_trajet_groupe_aller_retour', columns: ['groupe_aller_retour'])]
@@ -43,6 +44,7 @@ class Trajet
     #[ORM\Column(name: 'note', type: 'string', length: 300, nullable: true)]
     private ?string $note = null;
 
+    // Le passager qui crée le covoiturage peut être l'auteur de la note.
     #[ORM\ManyToOne(targetEntity: Utilisateur::class)]
     #[ORM\JoinColumn(name: 'auteur_note_id', referencedColumnName: 'id', nullable: true)]
     private ?Utilisateur $auteurNote = null;

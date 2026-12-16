@@ -30,6 +30,7 @@ final class PushKeysCommand extends Command
         }
         try {
             $path = $directory . '/vapid.json';
+            // Les abonnements existants dépendent de cette paire VAPID. La remplacer les rendrait inutilisables.
             if (is_file($path)) {
                 try {
                     $keys = json_decode(file_get_contents($path), true, 8, JSON_THROW_ON_ERROR);

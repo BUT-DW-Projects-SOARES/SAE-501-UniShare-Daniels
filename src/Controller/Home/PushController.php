@@ -47,6 +47,7 @@ final class PushController
                 }
                 $hash = hash('sha256', $endpoint);
                 $registered = $this->push->isSubscribed($user->getId(), $hash);
+                // À la déconnexion, cette empreinte permet de retirer uniquement l'abonnement de ce navigateur.
                 if ($registered) {
                     $request->getSession()->set('push_subscription_hash', $hash);
                 }
