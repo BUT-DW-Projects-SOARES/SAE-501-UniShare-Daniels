@@ -7,6 +7,7 @@ use Doctrine\DBAL\Connection;
 use App\Service\Persistence\OrmStore;
 use App\Service\Notification\NotificationService;
 
+/** Partage la connexion et l'horloge entre les opérations d'un même covoiturage. */
 final class RideService
 {
     public const ESTIMATED_TRAVEL_MINUTES = RideOffers::ESTIMATED_TRAVEL_MINUTES;

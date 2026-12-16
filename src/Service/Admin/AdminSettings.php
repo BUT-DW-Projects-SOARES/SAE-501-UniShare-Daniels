@@ -299,6 +299,7 @@ final class AdminSettings
         $default = $this->defaultRelay();
         $binding = [];
         if (($smtp['mail_password_encrypted'] ?? '') !== '' && !isset($smtp['mail_password_relay'])) {
+            // Rattacher le secret au relais initial évite de le réutiliser sur un autre serveur après modification.
             $legacy = $this->legacyRelayIdentity($smtp);
             if ($legacy !== null) {
                 $binding['mail_password_relay'] = $legacy;

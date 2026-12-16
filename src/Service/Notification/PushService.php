@@ -31,6 +31,7 @@ final class PushService
                 throw new \DomainException('Reconnectez-vous pour modifier les notifications.');
             }
             $existing = $this->orm->one('push_subscription', ['endpoint_hash' => $data['endpoint_hash']]);
+            // Sur un navigateur partagé, une nouvelle connexion ne doit pas transférer l'abonnement d'un autre compte.
             if ($existing !== null && (int) $existing['utilisateur_id'] !== $id) {
                 throw new \DomainException(
                     'Cet abonnement ne peut pas être utilisé. Réinitialisez les notifications du navigateur.',

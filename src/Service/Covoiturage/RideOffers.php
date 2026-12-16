@@ -60,6 +60,7 @@ final class RideOffers
     private static function offerScore(array $offer, array $presence): ?int
     {
         $key = $offer['sens'] === 'aller' ? 'morning_score' : 'evening_score';
+        // Sans horaires comparables, le score reste absent. Un zéro indique un écart mesuré.
         return $presence[$offer['conducteur_id']]['comparison'][$key] ?? null;
     }
 
@@ -148,6 +149,7 @@ final class RideOffers
                 $ride['available'] += count($ride['invitees']);
                 $ride['invitees'] = [];
             }
+            // Les droits de lecture de la note se vérifient par sens, même pour un aller-retour.
             if (
                 (int) $ride['conducteur_id'] !== $viewer &&
                 !in_array($viewer, array_column($ride['passengers'], 'id'), true) &&

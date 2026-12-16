@@ -93,6 +93,7 @@ final class RideCalendar
         $navigation = [];
         foreach (['previous' => '-', 'next' => '+'] as $key => $sign) {
             $offset = $sign . $step;
+            // Partir du premier du mois évite que le 31 janvier avance jusqu'en mars.
             $destination = $mode === 'mois' ? $start->modify($offset) : $selected->modify($offset);
             $navigation[$key] = ['vue' => $mode, 'date' => $destination->format('Y-m-d')];
             if ($range) {

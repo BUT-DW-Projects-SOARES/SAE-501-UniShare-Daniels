@@ -18,6 +18,7 @@ final class CompatibilityScorer
             throw new \DomainException('L’écart doit être positif ou nul.');
         }
         $ratio = $gap / $tolerance;
+        // Les paliers expriment une fraction de la tolérance pour appliquer la même courbe aux deux sens.
         $points = [[0, 100], [0.125, 95], [0.25, 85], [0.5, 65], [0.75, 35], [1, 0]];
         foreach (array_slice($points, 1) as $index => [$right, $score]) {
             if ($ratio <= $right) {

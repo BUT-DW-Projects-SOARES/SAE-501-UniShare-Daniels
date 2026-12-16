@@ -148,6 +148,7 @@ final class RidePresence
         int $morningTolerance = CompatibilityScorer::DEFAULT_TOLERANCE,
         int $eveningTolerance = CompatibilityScorer::DEFAULT_TOLERANCE,
     ): array {
+        // Seuls le premier et le dernier cours déterminent les écarts, même si la journée comporte des pauses.
         $morning = abs($ownFirst - $otherFirst);
         $evening = abs($ownLast - $otherLast);
 
