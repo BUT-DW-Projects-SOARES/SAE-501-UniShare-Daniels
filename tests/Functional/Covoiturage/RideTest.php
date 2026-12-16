@@ -1272,6 +1272,111 @@ final class RideTest extends TestCase
         }
     }
 
+    public function testWeekAndDayReleaseOnlyPendingSeatsAtEachDeparture(): void
+    {
+        $this->date = '2026-10-25';
+        $now = new \DateTimeImmutable('2026-10-25T00:30:00Z');
+        $calls = 0;
+        $rides = new RideService(
+            new OrmStore($this->kernel->getContainer()->get('doctrine')),
+            $this->kernel->getContainer()->get('test.service_container')->get(NotificationService::class),
+            static function () use (&$now, &$calls): \DateTimeImmutable {
+                ++$calls;
+                return $now;
+            },
+        );
+        $driver = $this->teacher();
+        $guest = $this->teacher();
+        $declined = $this->teacher();
+        $passenger = $this->teacher();
+        $trips = $rides->proposeRoundTrip($driver, $this->date, '02:15', '17:00', 2, [$guest, $declined]);
+        foreach ($trips as $trip) {
+            self::assertTrue($rides->changeReservation($declined, $trip, false, invitation: true));
+            self::assertTrue($rides->changeReservation($passenger, $trip, true));
+        }
+        $cases = [
+            '00:30:00' => [[0, 0], []],
+            '01:15:00' => [[1, 0], ['aller']],
+            '01:15:01' => [[1, 0], ['aller']],
+            '16:00:00' => [[1, 1], ['aller', 'retour']],
+        ];
+        foreach ($cases as $utc => [$expected, $directions]) {
+            $now = new \DateTimeImmutable($this->date . 'T' . $utc . 'Z');
+            $week = $rides->week($this->date, $this->date, $guest, $now)['offers'][$this->date];
+            $day = array_column($rides->offers($this->date, $guest), null, 'id');
+            self::assertSame($expected, array_column($week, 'available'));
+            foreach ($week as $offer) {
+                self::assertSame($day[$offer['id']]['available'], $offer['available']);
+                self::assertArrayNotHasKey('note', $offer);
+                self::assertArrayNotHasKey('invitees', $offer);
+                self::assertArrayNotHasKey('passengers', $offer);
+            }
+            $calls = 0;
+            $calendar = (new RideCalendar($rides))->build($guest, $this->date, 'jour', '', '');
+            self::assertSame($directions, array_values($calendar['day']['proposalDirections']));
+            self::assertSame(1, $calls);
+        }
+    }
+
+    public function testWeekKeepsAllCandidateRowsAndSharesOneWaitPattern(): void
+    {
+        $this->date = '2099-12-28';
+        $viewer = $this->teacher();
+        $withoutAde = $this->teacher(false);
+        $this->database->update('utilisateur', ['attente_max_aller' => 15], ['id' => $viewer]);
+        for ($i = 0; $i < 98; ++$i) {
+            $id = $this->teacher();
+            $this->database->executeStatement(
+                'UPDATE creneau_cours SET debut_utc = DATE_ADD(debut_utc, INTERVAL 60 MINUTE) WHERE uid_ical = ?',
+                ['fixture-' . $id . '-0'],
+            );
+        }
+        $this->database->update('utilisateur', ['prenom' => 'A & "B"', 'avatar' => 'fixture'], ['id' => $id]);
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($viewer));
+        $page = $browser->request('GET', '/calendrier?vue=semaine&date=' . $this->date);
+        $html = $browser->getResponse()->getContent();
+        if (getenv('MEASURE_CALENDAR')) {
+            fprintf(STDERR, "Semaine en octets, brut %d, gzip %d\n", strlen($html), strlen(gzencode($html, 6)));
+        }
+        self::assertCount(99, $page->filter('.presence-row'));
+        self::assertCount(98, $page->filter('#proposal-invitees input'));
+        $lists = ['#proposal-drivers', '#proposal-invitees'];
+        foreach ($lists as $list) {
+            self::assertCount(
+                98,
+                $page->filter(
+                    $list . ' label[data-score-aller="0"][data-score-retour="100"][data-score-aller_retour="50"]',
+                ),
+            );
+        }
+        self::assertCount(
+            1,
+            $page->filter('#proposal-drivers label[data-score-aller=""] input[value="' . $withoutAde . '"]'),
+        );
+        self::assertSame(
+            'A & "B" Test',
+            $page->filter('#proposal-drivers input[value="' . $id . '"]')->attr('data-name'),
+        );
+        self::assertCount(1, $page->filter('#proposal-invitees img.account-avatar'));
+        self::assertCount(97, $page->filter('#proposal-invitees .person-initials'));
+        self::assertCount(1, $page->filter('#presence pattern'));
+        self::assertCount(98, $page->filter('.presence-track .presence-delay[fill="url(#presence-wait)"]'));
+
+        $this->rides->propose($id, $this->date, 'aller', '07:15', 2);
+        $page = $browser->request('GET', '/calendrier?vue=semaine&date=' . $this->date);
+        foreach ($lists as $list) {
+            $label = $page
+                ->filter($list . ' input[value="' . $id . '"]')
+                ->ancestors()
+                ->first();
+            self::assertNull($label->attr('data-score-aller'));
+            self::assertSame('100', $label->attr('data-score-retour'));
+            self::assertNull($label->attr('data-score-aller_retour'));
+        }
+    }
+
     public function testWeekGroupsPublicOffersAndMatchesDayInThreeQueries(): void
     {
         $this->date = '2099-12-28';
@@ -1301,6 +1406,9 @@ final class RideTest extends TestCase
         $before = $count();
         (new RideCalendar($this->rides))->build($viewer, $this->date, 'planning', '', '');
         self::assertSame(3, $count() - $before);
+        $before = $count();
+        (new RideCalendar($this->rides))->build($viewer, $this->date, 'jour', '', '');
+        self::assertSame(6, $count() - $before);
         self::assertCount(3, $week['offers'][$this->date]);
         self::assertCount(1, $week['offers'][$sunday]);
         self::assertSame($driver, (int) $week['offers'][$sunday][0]['conducteur_id']);
@@ -1990,12 +2098,13 @@ final class RideTest extends TestCase
 
     private function teacher(bool $present = true): int
     {
+        static $hash = null;
         $now = gmdate('Y-m-d H:i:s');
         $this->database->insert('utilisateur', [
             'email' => bin2hex(random_bytes(8)) . '@example.invalid',
             'prenom' => 'Camille',
             'nom' => 'Test',
-            'mot_de_passe_hash' => password_hash('test-fixture', PASSWORD_DEFAULT),
+            'mot_de_passe_hash' => ($hash ??= password_hash('test-fixture', PASSWORD_DEFAULT)),
             'role' => 'ROLE_ENSEIGNANT',
             'email_verifie_le' => $now,
             'approuve_le' => $now,

@@ -11,9 +11,15 @@ final class RideRules
     public function __construct(private readonly Connection $database, private readonly ?\Closure $clock = null) {}
 
     /** @return list<string> */
-    public function engagedDirections(int $userId, string $date, ?int $excludeTrip = null): array
-    {
-        return array_keys($this->periodEngagements($userId, $date, $date, $excludeTrip, $this->now())[$date] ?? []);
+    public function engagedDirections(
+        int $userId,
+        string $date,
+        ?int $excludeTrip = null,
+        ?DateTimeImmutable $now = null,
+    ): array {
+        return array_keys(
+            $this->periodEngagements($userId, $date, $date, $excludeTrip, $now ?? $this->now())[$date] ?? [],
+        );
     }
 
     public function periodEngagements(

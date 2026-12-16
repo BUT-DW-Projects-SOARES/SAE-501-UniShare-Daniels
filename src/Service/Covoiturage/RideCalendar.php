@@ -153,7 +153,8 @@ final class RideCalendar
             }
         }
         unset($teacher);
-        $offers = $this->rides->offers($date, $id, $teachers, $now);
+        $engaged = $this->rides->engagedDirections($id, $date, now: $now);
+        $offers = $this->rides->offers($date, $id, $teachers, $now, $engaged);
         foreach ($offers as $offer) {
             $driverId = (int) $offer['conducteur_id'];
             if (isset($teachers[$driverId]) && $offer['upcoming']) {
@@ -173,7 +174,7 @@ final class RideCalendar
             }
         }
         $proposalDirections = $this->rides->isUpcoming($date, '23:59', $now)
-            ? array_diff(['aller', 'retour'], $this->rides->engagedDirections($id, $date))
+            ? array_diff(['aller', 'retour'], $engaged)
             : [];
 
         return [
@@ -182,7 +183,7 @@ final class RideCalendar
             'teachers' => $teachers,
             'own' => $teachers[$id] ?? null,
             'offerGroups' => $offerGroups,
-            ...$proposalDirections ? $this->rides->proposalCandidates($date, $id, $teachers) : [],
+            ...$proposalDirections ? $this->rides->proposalCandidates($date, $id, $teachers, $now) : [],
             'proposalDirections' => $proposalDirections,
             'axisFirst' => self::axisLabel($axisFirst),
             'axisMiddle' => self::axisLabel(intdiv($axisFirst + $axisLast, 2)),
