@@ -72,6 +72,32 @@ test:javascript:
     - npm run test:javascript
     - find assets/js -name '*.js' -print0 | xargs -0 -r -I '{}' sh -c 'node --input-type=module --check < "$1"' sh '{}'
 
+test:browser:
+  extends: .php-and-js-rules
+  stage: test
+  image: node:24-trixie
+  services:
+    - name: mariadb:10.11
+      alias: mariadb
+  variables:
+    MARIADB_ROOT_PASSWORD: 'test'
+    MARIADB_ROOT_HOST: '%'
+    DATABASE_URL: 'mysql://root:test@mariadb:3306/test_unishare_browser'
+    APP_ENV: test
+    MAILER_DSN: 'null://null'
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq php-cli php-cgi php-mysql php-mbstring php-intl php-gd php-curl php-bcmath php-xml composer unzip
+    - curl -fsSL https://github.com/symfony-cli/symfony-cli/releases/download/v5.23.0/symfony-cli_linux_amd64.tar.gz -o /tmp/symfony.tar.gz
+    - tar -xzf /tmp/symfony.tar.gz -C /tmp symfony
+    - echo 'a4885652abdb951c916c5f913c23c6decb4b0b80ab79b59ee8e518acdba340e2  /tmp/symfony' | sha256sum -c -
+    - install /tmp/symfony /usr/local/bin/symfony
+    - composer install --no-interaction --prefer-dist --no-progress
+    - DATABASE_URL="${DATABASE_URL}?serverVersion=10.11.2-MariaDB" php bin/console importmap:install
+    - npm ci --no-audit --no-fund
+    - npx playwright install --with-deps --only-shell chromium
+  script:
+    - npm run test:browser
+
 .plesk:
   stage: deploy
   image: debian:bookworm

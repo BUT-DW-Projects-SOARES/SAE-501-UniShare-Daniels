@@ -1,0 +1,23 @@
+import { defineConfig } from '@playwright/test';
+
+if (!/^[a-f0-9]{16}$/.test(process.env.BROWSER_ID ?? '') || process.env.APP_ENV !== 'test') {
+    throw new Error('Démarrer les parcours avec npm run test:browser.');
+}
+
+export default defineConfig({
+    workers: 1,
+    timeout: 60000,
+    outputDir: '../../test-results',
+    use: {
+        baseURL: 'http://127.0.0.1:8137',
+        timezoneId: 'Europe/Paris',
+        locale: 'fr-FR',
+        serviceWorkers: 'block',
+        // Le routage Playwright ne couvre pas les redirections suivantes.
+        proxy: { server: 'http://127.0.0.1:1', bypass: '127.0.0.1' },
+    },
+    projects: [
+        { name: 'ordinateur', use: { viewport: { width: 1440, height: 900 } } },
+        { name: 'mobile', use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
+    ],
+});

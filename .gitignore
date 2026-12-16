@@ -8,3 +8,5 @@
 /assets/vendor/
 /public/assets/
 /node_modules/
+/test-results/
+/playwright-report/
