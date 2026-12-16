@@ -14,6 +14,7 @@ require_once __DIR__ . '/RideCompatibilityTrait.php';
 require_once __DIR__ . '/RideCreationTrait.php';
 require_once __DIR__ . '/RideReservationsTrait.php';
 require_once __DIR__ . '/RideCalendarTrait.php';
+require_once __DIR__ . '/RideDatesTrait.php';
 require_once __DIR__ . '/RideCommunicationTrait.php';
 require_once __DIR__ . '/RideInvitationsTrait.php';
 
@@ -23,6 +24,7 @@ final class RideTest extends TestCase
     use RideCreationTrait;
     use RideReservationsTrait;
     use RideCalendarTrait;
+    use RideDatesTrait;
     use RideCommunicationTrait;
     use RideInvitationsTrait;
 

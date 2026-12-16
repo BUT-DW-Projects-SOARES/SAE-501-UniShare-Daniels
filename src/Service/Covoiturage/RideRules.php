@@ -66,10 +66,21 @@ final class RideRules
         return $this->clock !== null ? ($this->clock)()->setTimezone($paris) : new DateTimeImmutable('now', $paris);
     }
 
+    public static function parseDate(string $date): ?DateTimeImmutable
+    {
+        return self::departure($date, '00:00');
+    }
+
+    /** Accepte les minutes du formulaire et les secondes des trajets enregistrés. */
     public static function departure(string $date, string $time): ?DateTimeImmutable
     {
         $local = $date . ' ' . (strlen($time) === 5 ? $time . ':00' : $time);
+        // PHP lève une ValueError sur un octet nul avant toute vérification du format.
+        if (str_contains($local, "\0")) {
+            return null;
+        }
         $departure = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $local, new DateTimeZone('Europe/Paris'));
+        // La comparaison exclut aussi les heures inexistantes normalisées au passage à l'heure d'été.
         return $departure && $departure->format('Y-m-d H:i:s') === $local ? $departure : null;
     }
 

@@ -2,7 +2,6 @@
 
 namespace App\Service\Covoiturage;
 
-use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use App\Service\Persistence\OrmStore;
 use App\Service\Notification\NotificationService;
@@ -28,10 +27,7 @@ final class RideChanges
         int $capacity,
         ?int $driverId = null,
     ): bool {
-        $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
         if (
-            !$parsed ||
-            $parsed->format('Y-m-d') !== $date ||
             !in_array($direction, ['aller', 'retour'], true) ||
             preg_match('/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/D', $time) !== 1 ||
             $capacity < 1 ||
