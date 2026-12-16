@@ -1,0 +1,94 @@
+.topbar::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--header-background);
+    z-index: -1;
+}
+.topbar {
+    isolation: isolate;
+}
+.desktop-nav,
+.mobile-toolbar {
+    background: var(--surface);
+}
+.desktop-header {
+    position: sticky;
+    top: 0;
+    z-index: 7;
+}
+.desktop-signature {
+    position: absolute;
+    inset: 100% 0 auto;
+    background: var(--surface);
+    border-bottom: 1px solid var(--blue-line);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+        opacity 0.3s ease,
+        visibility 0.3s;
+}
+.desktop-signature .wrap {
+    display: flex;
+    min-height: calc(var(--signature-strip-height) - 1px);
+}
+.desktop-signature .wrap > :not(form) {
+    display: flex;
+    align-items: center;
+    padding-inline: 10px;
+    border-inline-end: 1px solid var(--blue-line);
+}
+.desktop-signature .wrap > :first-child {
+    border-inline-start: 1px solid var(--blue-line);
+}
+.sticky-logout {
+    display: flex;
+    margin-inline-start: auto;
+}
+.sticky-logout .topbar-action {
+    min-height: calc(var(--signature-strip-height) - 1px);
+    padding-block: 0;
+    border-inline-start-color: var(--blue-line);
+    border-inline-end-color: var(--blue-line);
+}
+.app-shell.header-scrolled .desktop-signature {
+    opacity: 1;
+    visibility: visible;
+}
+.desktop-nav {
+    border-bottom: 1px solid var(--blue-line);
+}
+.desktop-nav .wrap {
+    display: flex;
+    align-items: stretch;
+    gap: 6px;
+    min-height: calc(var(--desktop-nav-height) - 1px);
+}
+.desktop-nav a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-inline: 14px;
+    color: var(--ink);
+    font-weight: 700;
+    text-decoration: none;
+}
+@media (min-width: 900px) and (max-width: 1199px) {
+    .desktop-nav .wrap {
+        gap: 4px;
+    }
+    .desktop-nav a {
+        padding-inline: 8px;
+    }
+}
+.desktop-nav a:is(:hover, [aria-current='page']) {
+    color: var(--blue);
+    background: var(--pale);
+}
+.desktop-nav :focus-visible,
+.mobile-toolbar :focus-visible {
+    outline-color: var(--blue);
+}
+.mobile-toolbar {
+    display: none;
+}

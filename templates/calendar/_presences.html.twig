@@ -1,0 +1,79 @@
+<section class="calendar-panel presence-panel" id="presence" aria-labelledby="presence-title">
+    <div class="presence-header">
+        <h2 id="presence-title">Présences à Haguenau</h2>
+        {% if day.teachers %}
+            <p class="presence-key">
+                <span><i class="presence-span-key" aria-hidden="true"></i> Présence ADE</span>
+                {% if day.own %}
+                    <span><i class="presence-delay" aria-hidden="true"></i> Attente en cas d’écart</span>
+                {% endif %}
+            </p>
+            {% if day.own %}
+                <section class="presence-self" aria-label="Votre présence">
+                    <ul class="presence-rows">
+                        {% include 'calendar/_presence.html.twig' with {teacher: day.own, own: true} %}
+                    </ul>
+                </section>
+            {% endif %}
+        {% endif %}
+    </div>
+    {% if day.teachers %}
+        {% set colleagues = day.teachers|filter(teacher => teacher.id != app.user.id) %}
+        {% if colleagues %}
+            <section class="presence-colleagues" aria-label="Collègues à Haguenau">
+                <ul class="presence-rows presence-carousel" id="presence-colleagues-list">
+                    {% for teacher in colleagues %}
+                        {% include 'calendar/_presence.html.twig' with {teacher: teacher, own: false} %}
+                    {% endfor %}
+                </ul>
+                {% if colleagues|length > 2 %}
+                    <div
+                        class="presence-carousel-controls"
+                        role="group"
+                        aria-label="Parcourir les présences"
+                    >
+                        <button
+                            type="button"
+                            id="presence-carousel-prev"
+                            class="outline"
+                            aria-label="Présences précédentes"
+                            aria-controls="presence-colleagues-list"
+                            aria-disabled="true"
+                        >
+                            <span class="interface-icon" aria-hidden="true"
+                                ><span class="us us-angle-left"></span
+                            ></span>
+                        </button>
+                        <input
+                            type="range"
+                            id="presence-carousel-position"
+                            class="calendar-carousel-position"
+                            min="0"
+                            max="100"
+                            step="any"
+                            value="0"
+                            aria-label="Position dans les présences"
+                            aria-controls="presence-colleagues-list"
+                        >
+                        <button
+                            type="button"
+                            id="presence-carousel-next"
+                            class="outline"
+                            aria-label="Présences suivantes"
+                            aria-controls="presence-colleagues-list"
+                        >
+                            <span class="interface-icon" aria-hidden="true"
+                                ><span class="us us-angle-right"></span
+                            ></span>
+                        </button>
+                    </div>
+                {% endif %}
+            </section>
+        {% endif %}
+    {% else %}
+        <p class="empty">
+            Aucune présence planifiée pour cette date. Renseignez votre ID utilisateur ADE dans
+            <a href="{{ path('unishare_account') }}">Mon compte</a>.
+        </p>
+    {% endif %}
+</section>

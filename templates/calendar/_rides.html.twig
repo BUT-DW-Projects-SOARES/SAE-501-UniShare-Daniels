@@ -1,0 +1,75 @@
+<section class="calendar-panel ride-panel" aria-labelledby="ride-title">
+    <div class="ride-header">
+        <h2 id="ride-title">Covoiturages</h2>
+        {% if day.proposalDirections %}
+            <div class="ride-propose">
+                <button class="primary" data-propose="{{ day.date }}" type="button">
+                    <span class="interface-icon" aria-hidden="true"><span class="us us-plus"></span></span>
+                    Créer un covoiturage
+                </button>
+            </div>
+        {% endif %}
+    </div>
+    <div id="rides">
+        {% if day.offerGroups %}
+            <div
+                class="ride-day-list"
+                id="calendar-rides-list"
+                data-ride-day="{{ day.date }}"
+                tabindex="0"
+                role="region"
+                aria-label="Liste des covoiturages"
+            >
+                {% for group in day.offerGroups %}
+                    {% if group.aller is defined and group.retour is defined %}
+                        {% include 'calendar/_grouped_ride.html.twig' %}
+                    {% else %}
+                        {% set ride = group|first %}
+                        {% include 'calendar/_ride.html.twig' with {ride: ride, history: not ride.upcoming} %}
+                    {% endif %}
+                {% endfor %}
+            </div>
+            {% set roundTrips = day.offerGroups|filter(group => group.aller is defined and group.retour is defined) %}
+            {% if day.offerGroups|length > 1 and day.offerGroups|length + roundTrips|length > 2 %}
+                <div
+                    class="ride-carousel-controls"
+                    role="group"
+                    aria-label="Parcourir les covoiturages"
+                >
+                    <button
+                        type="button"
+                        id="ride-carousel-prev"
+                        class="outline"
+                        aria-label="Covoiturage précédent"
+                        aria-controls="calendar-rides-list"
+                        aria-disabled="true"
+                    >
+                        <span class="interface-icon" aria-hidden="true"><span class="us us-angle-left"></span></span>
+                    </button>
+                    <input
+                        type="range"
+                        id="ride-carousel-position"
+                        class="calendar-carousel-position"
+                        min="0"
+                        max="100"
+                        step="any"
+                        value="0"
+                        aria-label="Position dans les covoiturages"
+                        aria-controls="calendar-rides-list"
+                    >
+                    <button
+                        type="button"
+                        id="ride-carousel-next"
+                        class="outline"
+                        aria-label="Covoiturage suivant"
+                        aria-controls="calendar-rides-list"
+                    >
+                        <span class="interface-icon" aria-hidden="true"><span class="us us-angle-right"></span></span>
+                    </button>
+                </div>
+            {% endif %}
+        {% else %}
+            <p class="empty">Aucun covoiturage proposé pour cette date.</p>
+        {% endif %}
+    </div>
+</section>

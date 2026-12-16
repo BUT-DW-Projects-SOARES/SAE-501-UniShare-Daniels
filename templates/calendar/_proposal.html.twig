@@ -1,0 +1,142 @@
+{% from 'partials/_person.html.twig' import person %}
+{% set returnOnly = 'aller' not in day.proposalDirections %}
+{% set groupDefault = day.proposalDirections|length == 2 and canProposeRoundTrip %}
+<dialog id="dialog" aria-labelledby="dialog-title">
+    <form
+        id="form"
+        action="{{ path('unishare_trip_propose') }}"
+        method="post"
+        data-turbo-confirm="Publier ce covoiturage ?"
+    >
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('trip_propose') }}">
+        <input type="hidden" name="date" value="{{ date }}">
+        <h2 id="dialog-title">Créer un covoiturage</h2>
+        <p id="propose-date">{{ date|date('d/m/Y') }}</p>
+        <label
+            >Sens<select name="direction">
+                {% if 'aller' in day.proposalDirections %}
+                    <option value="aller">Aller · Rotonde → IUT</option>
+                {% endif %}
+                {% if 'retour' in day.proposalDirections %}
+                    <option value="retour">Retour · IUT → Rotonde</option>
+                {% endif %}
+                {% if groupDefault %}
+                    <option value="aller_retour" selected>Aller et retour</option>
+                {% endif %}
+            </select></label
+        >
+        <label id="departure-time-field" {{ returnOnly ? 'hidden' }}>
+            <span id="departure-label">
+                {{- groupDefault ? 'Heure de départ de l’aller' : 'Heure de départ' -}}
+            </span>
+            <input
+                name="departure"
+                type="time"
+                value="{{ defaultDeparture }}"
+                {% if proposalMinimum %}
+                    min="{{ proposalMinimum }}"
+                {% endif %}
+                {{ returnOnly ? 'disabled' : 'required' }}
+            >
+        </label>
+        <label id="return-time-field" {{ returnOnly or groupDefault ? '' : 'hidden' }}>
+            Heure de départ du retour
+            <input
+                name="{{ returnOnly ? 'departure' : 'return_time' }}"
+                type="time"
+                value="{{ defaultReturn }}"
+                {% if proposalMinimum %}
+                    min="{{ proposalMinimum }}"
+                {% endif %}
+                {{ returnOnly or groupDefault ? 'required' : 'disabled' }}
+            >
+        </label>
+        <p>Chaque sens se réserve et s’annule séparément.</p>
+        <label>Places disponibles<input name="capacity" type="number" min="1" max="8" value="2" required></label>
+        <label>
+            Destinataire
+            <select name="recipient" required>
+                <option value="all">Tout le monde</option>
+            </select>
+        </label>
+        <label>
+            Note de trajet (facultatif)
+            <textarea name="note" maxlength="300" rows="2" aria-describedby="proposal-note-help"></textarea>
+        </label>
+        <p id="proposal-note-help">
+            « Tout le monde » partage la note avec le conducteur, les passagers confirmés et les invités en attente.
+            Pour un message privé, sélectionnez d’abord un conducteur ou des invités ci-dessous, puis choisissez une
+            personne.
+        </p>
+        <fieldset class="proposal-role" aria-label="Votre rôle">
+            <label><input type="radio" name="role" value="driver" required> J’ai une voiture</label>
+            <label><input type="radio" name="role" value="passenger" required> Je n’ai pas de voiture</label>
+        </fieldset>
+        <fieldset
+            class="proposal-invitations"
+            id="proposal-driver"
+            hidden
+            disabled
+            aria-describedby="driver-help"
+        >
+            <legend>Choisir le conducteur</legend>
+            <p id="driver-help">
+                Votre place est comprise dans le total. Le conducteur choisi sera prévenu dès la publication selon ses
+                préférences.
+            </p>
+            <div id="proposal-drivers">
+                {% for candidate in day.drivers %}
+                    <label
+                        class="check"
+                        {% for direction, score in candidate.scores %}
+                            data-score-{{ direction }}="{{ score }}"
+                        {% endfor %}
+                    >
+                        <input
+                            type="radio"
+                            name="driver_id"
+                            value="{{ candidate.id }}"
+                            data-name="{{ candidate.name }}"
+                            required
+                        >
+                        <span>
+                            {{ person(candidate.id, candidate.name, candidate.has_avatar) }}
+                            <span class="muted" data-invite-score></span>
+                        </span>
+                    </label>
+                {% endfor %}
+            </div>
+            <p id="proposal-no-drivers" hidden>Aucun membre disponible dans ce sens.</p>
+        </fieldset>
+        <fieldset class="proposal-invitations" aria-describedby="proposal-invitation-help">
+            <legend>Inviter des collègues (facultatif)</legend>
+            <p id="proposal-invitation-help">Une place est gardée par invitation jusqu’à la réponse ou au départ.</p>
+            <div id="proposal-invitees">
+                {% for candidate in day.invitationCandidates %}
+                    <label
+                        class="check"
+                        {% for direction, score in candidate.scores %}
+                            data-score-{{ direction }}="{{ score }}"
+                        {% endfor %}
+                    >
+                        <input
+                            type="checkbox"
+                            name="invitees[]"
+                            value="{{ candidate.id }}"
+                            data-name="{{ candidate.name }}"
+                        >
+                        <span>
+                            {{ person(candidate.id, candidate.name, candidate.has_avatar) }}
+                            <span class="muted" data-invite-score></span
+                        ></span>
+                    </label>
+                {% endfor %}
+            </div>
+            <p id="proposal-no-invitees" hidden>Aucun collègue disponible dans ce sens.</p>
+        </fieldset>
+        <div class="actions">
+            <button type="button" class="outline" id="cancel">Annuler</button
+            ><button class="primary" type="submit">Enregistrer le covoiturage</button>
+        </div>
+    </form>
+</dialog>
