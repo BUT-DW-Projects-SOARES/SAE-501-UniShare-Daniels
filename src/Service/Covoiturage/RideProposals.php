@@ -117,6 +117,11 @@ final class RideProposals
         if ($capacity < 1 || $capacity > 8) {
             throw new \DomainException('Vérifiez le nombre de places (1 à 8).');
         }
+        // Contrôler les horaires avant les recherches d'engagements, puis à nouveau lors de la publication.
+        $this->rules->ensureFuture($date, $time);
+        if ($direction === 'aller_retour') {
+            $this->rules->ensureFuture($date, $returnTime);
+        }
         $note = RideCommunication::normalizeComment($note);
         $this->transactions->transactional(function () use (
             $passenger,

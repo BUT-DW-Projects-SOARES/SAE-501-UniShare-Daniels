@@ -3,7 +3,6 @@
 namespace App\Service\Covoiturage;
 
 use DateTimeImmutable;
-use DateTimeZone;
 
 final class RideCalendar
 {
@@ -12,7 +11,7 @@ final class RideCalendar
     public function build(int $id, string $date, string $mode, string $from, string $to): array
     {
         $now = $this->rides->now();
-        $selected = self::parseDate($date) ?? $now->setTime(0, 0);
+        $selected = RideRules::parseDate($date) ?? $now->setTime(0, 0);
         $mode = in_array($mode, ['jour', 'personnalise', 'semaine', 'planning', 'mois'], true) ? $mode : 'semaine';
         $calendar = self::calendarPeriod($selected, $mode, $from, $to);
         $selected = $calendar['selected'];
@@ -31,25 +30,44 @@ final class RideCalendar
             return [...$calendar, 'date' => $date, 'today' => $now->format('Y-m-d')];
         }
 
-        $minimum = $suggestedDeparture = $suggestedReturn = null;
-        if ($date === $now->format('Y-m-d') && $selected->getOffset() === $selected->setTime(23, 59)->getOffset()) {
-            $nextMinute = $now->modify('+1 minute');
-            if ($nextMinute->format('Y-m-d') === $date) {
-                $minimum = $nextMinute->format('H:i');
-                $suggestedDeparture = min($now->modify('+5 minutes'), $selected->setTime(23, 59))->format('H:i');
-                $suggestedReturn = min($now->modify('+10 minutes'), $selected->setTime(23, 59))->format('H:i');
-            }
-        }
-
         return [
             'date' => $date,
             'day' => $this->selectedDay($selected, $id, $now),
             ...$calendar,
             'today' => $now->format('Y-m-d'),
+            ...$this->proposalTimes($selected, $now),
+        ];
+    }
+
+    /** Calcule les deux horaires avec la même heure de référence que les disponibilités. */
+    private function proposalTimes(DateTimeImmutable $selected, DateTimeImmutable $now): array
+    {
+        $date = $selected->format('Y-m-d');
+        $roundTrip = $this->rides->isUpcoming($date, '23:58', $now);
+        $departure = $this->rides->isUpcoming($date, '07:15', $now) ? '07:15' : '';
+        $return = $this->rides->isUpcoming($date, '17:15', $now) ? '17:15' : '';
+        $minimum = null;
+        $last = $selected->setTime(23, 59);
+
+        // Un minimum local serait ambigu le jour du changement d'heure.
+        if ($date === $now->format('Y-m-d') && $now < $last && $selected->getOffset() === $last->getOffset()) {
+            $minimum = $now->modify('+1 minute')->format('H:i');
+            if ($departure === '') {
+                // Réserver la dernière minute au retour tant que deux départs restent possibles.
+                $limit = $roundTrip ? $selected->setTime(23, 58) : $last;
+                $outbound = min($now->modify('+5 minutes'), $limit);
+                $departure = $outbound->format('H:i');
+                if ($return <= $departure) {
+                    $return = min($outbound->modify('+5 minutes'), $last)->format('H:i');
+                }
+            }
+        }
+
+        return [
             'proposalMinimum' => $minimum,
-            'defaultDeparture' => $this->rides->isUpcoming($date, '07:15', $now) ? '07:15' : $suggestedDeparture ?? '',
-            'defaultReturn' => $this->rides->isUpcoming($date, '17:15', $now) ? '17:15' : $suggestedReturn ?? '',
-            'canProposeRoundTrip' => $this->rides->isUpcoming($date, '23:58', $now),
+            'defaultDeparture' => $departure,
+            'defaultReturn' => $return,
+            'canProposeRoundTrip' => $roundTrip,
         ];
     }
 
@@ -66,8 +84,8 @@ final class RideCalendar
             default => $start,
         };
         if ($mode === 'personnalise') {
-            $from = self::parseDate($from);
-            $to = self::parseDate($to);
+            $from = RideRules::parseDate($from);
+            $to = RideRules::parseDate($to);
             if ($from && $to && $to >= $from) {
                 $start = $from;
                 $end = min($to, $start->modify('+30 days'));
@@ -116,12 +134,6 @@ final class RideCalendar
             'previous' => $navigation['previous'],
             'next' => $navigation['next'],
         ];
-    }
-
-    private static function parseDate(string $value): ?DateTimeImmutable
-    {
-        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value, new DateTimeZone('Europe/Paris'));
-        return $date && $date->format('Y-m-d') === $value ? $date : null;
     }
 
     private function selectedDay(DateTimeImmutable $selected, int $id, DateTimeImmutable $now): array

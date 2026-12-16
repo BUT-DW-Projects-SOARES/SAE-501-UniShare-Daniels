@@ -6,6 +6,7 @@ use App\Security\User;
 use App\Service\Common\PageView;
 use App\Service\Covoiturage\RideCalendar;
 use App\Service\Covoiturage\RideHistory;
+use App\Service\Covoiturage\RideRules;
 use App\Service\Covoiturage\RideService;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -167,7 +168,7 @@ final class RideController
         }
 
         return new RedirectResponse(
-            $this->urls->generate('unishare_calendar', ['date' => $date]),
+            $this->urls->generate('unishare_calendar', RideRules::parseDate($date) ? ['date' => $date] : []),
             Response::HTTP_SEE_OTHER,
         );
     }
