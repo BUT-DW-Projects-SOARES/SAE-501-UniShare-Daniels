@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test';
 
-function futureDate(mobile) {
+function futureDate(offset) {
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
     const day = new Date(today);
-    day.setUTCDate(day.getUTCDate() + 8 - day.getUTCDay() + Number(mobile));
+    day.setUTCDate(day.getUTCDate() + 8 - day.getUTCDay() + offset);
     return day.toISOString().slice(0, 10);
 }
 
@@ -38,8 +38,8 @@ test('Publier un aller-retour, réserver l’aller et consulter les statistiques
     browser,
     baseURL,
     isMobile,
-}) => {
-    const date = futureDate(isMobile);
+}, info) => {
+    const date = futureDate(info.config.projects.findIndex((project) => project.name === info.project.name));
     const path = '/calendrier?vue=jour&date=' + date;
     const comment = 'Je vous retrouve à Rotonde le ' + date;
     const note = 'Rendez-vous au parking ' + date;
@@ -137,7 +137,14 @@ test('Publier un aller-retour, réserver l’aller et consulter les statistiques
     await expect(proposal.getByLabel('Destinataire')).toHaveValue('all');
     await activate(role);
     await proposal.getByLabel('Heure de départ de l’aller').fill('07:30');
-    await proposal.getByLabel('Heure de départ du retour').fill('17:00');
+    const back = proposal.getByLabel('Heure de départ du retour');
+    const warning = proposal.locator('[data-travel-minutes]');
+    await back.fill('08:04');
+    await expect(warning).toBeVisible();
+    await back.fill('08:05');
+    await expect(warning).toBeHidden();
+    await back.fill('08:04');
+    await expect(warning).toBeVisible();
     await text.fill(note);
     await fieldsFit(proposal);
     await fits(driver);
@@ -154,6 +161,38 @@ test('Publier un aller-retour, réserver l’aller et consulter les statistiques
     }
     expect(publications).toEqual(['POST']);
     await fits(driver);
+
+    const edit = leg(driver, 'Retour').locator('.ride-edit');
+    const editDialog = edit.getByRole('dialog');
+    const editTime = editDialog.getByLabel('Heure de départ');
+    const editWarning = editDialog.locator('[data-associated-time]');
+    await activate(button(edit, 'Modifier le trajet'));
+    await expect(editWarning).toContainText('08:05');
+    const returnId = (await editDialog.getAttribute('id')).replace('ride-edit-', '');
+    await editTime.fill('08:05');
+    await expect(editWarning).toBeHidden();
+    await activate(button(editDialog, 'Annuler'));
+    await expect(editDialog).toBeHidden();
+    await activate(button(edit, 'Modifier le trajet'));
+    await expect(editTime).toHaveValue('08:04');
+    await expect(editWarning).toBeVisible();
+    await activate(button(editDialog, 'Annuler'));
+
+    const admin = await browser.newPage();
+    try {
+        await login(admin, 'admin');
+        await admin.goto('/admin/trajets/' + returnId);
+        const adminTime = admin.locator('#trip-time');
+        const adminWarning = admin.locator('[data-associated-time]');
+        await adminTime.fill('08:05');
+        await expect(adminWarning).toBeHidden();
+        await adminTime.fill('08:04');
+        await expect(adminWarning).toBeVisible();
+        await expect(adminWarning).toContainText('07:30');
+        await expect(adminWarning).toContainText('08:05');
+    } finally {
+        await admin.close();
+    }
 
     if (process.env.CI) console.log('Réservation et notification');
     const passenger = await browser.newPage();
@@ -172,7 +211,10 @@ test('Publier un aller-retour, réserver l’aller et consulter les statistiques
         await expect(button(passenger, 'Rejoindre le retour')).toBeVisible();
         await fits(passenger);
         await passenger.goto('/trajets?page=999');
-        await expect(passenger.getByText('Réservation confirmée · Passager').first()).toBeVisible();
+        const booking = passenger.locator('article.ride-db-card').filter({
+            has: passenger.locator('time[datetime="' + date + '"]'),
+        });
+        await expect(booking.getByText('Réservation confirmée · Passager')).toBeVisible();
         await fits(passenger);
         await driver.goto('/notifications?page=999');
         await expect(driver.getByText(comment, { exact: false })).toBeVisible();

@@ -43,6 +43,9 @@
                 Heure de départ
                 <input type="time" name="departure" value="{{ ride.heure_depart|slice(0,5) }}" required autofocus>
             </label>
+            {% if ride.associated_id and ride.associated_status == 'ouvert' %}
+                {% include 'trips/_timing.html.twig' with {ride: ride} only %}
+            {% endif %}
             <label>
                 Places proposées
                 <input type="number" name="capacity" min="1" max="8" value="{{ ride.capacite }}" required>

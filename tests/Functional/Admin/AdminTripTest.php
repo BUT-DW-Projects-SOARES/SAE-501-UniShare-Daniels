@@ -73,6 +73,8 @@ final class AdminTripTest extends TestCase
         $driver = $this->teacher();
         $passenger = $this->teacher();
         $pair = $this->rides->proposeRoundTrip($driver, $this->date, '08:00', '17:00', 2);
+        self::assertSame('17:00:00', $this->admin->crew($pair['aller'])['trip']['associated_time']);
+        self::assertSame('08:00:00', $this->admin->crew($pair['retour'])['trip']['associated_time']);
         $this->rides->changeReservation($passenger, $pair['aller'], true);
         $cutoff = new \DateTimeImmutable($this->date . ' 08:00:00', new \DateTimeZone('Europe/Paris'));
 
@@ -205,6 +207,7 @@ final class AdminTripTest extends TestCase
         );
         $this->admin->cancelTrip($pair['retour']);
         self::assertSame('ouvert', $this->db->fetchOne('SELECT statut FROM trajet WHERE id = ?', [$pair['aller']]));
+        self::assertNull($this->admin->crew($pair['aller'])['trip']['associated_time']);
         $this->admin->deleteTrip($pair['retour']);
         $this->admin->editTrip($pair['aller'], $this->date, 'aller', '09:00', 1);
         self::assertSame(

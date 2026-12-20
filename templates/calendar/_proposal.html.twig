@@ -72,6 +72,7 @@
             >
         </label>
         <p>Chaque sens se réserve et s’annule séparément.</p>
+        {% include 'trips/_timing.html.twig' only %}
         <label>Places disponibles<input name="capacity" type="number" min="1" max="8" value="2" required></label>
         <label>
             Destinataire

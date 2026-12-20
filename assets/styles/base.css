@@ -359,7 +359,8 @@ input[type='number'] {
     min-height: 44px;
     color: var(--blue);
 }
-.schedule-warning {
+.schedule-warning,
+.return-warning {
     display: block;
     padding: 6px;
     color: var(--orange);

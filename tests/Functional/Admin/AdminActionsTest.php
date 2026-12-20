@@ -38,6 +38,37 @@ final class AdminActionsTest extends TestCase
         $this->kernel->shutdown();
     }
 
+    public function testAdminRoutesKeepTheirNamesMethodsAndPaths(): void
+    {
+        $routes = $this->kernel->getContainer()->get('router')->getRouteCollection();
+        $expected = [
+            'unishare_admin' => 'GET /admin',
+            'unishare_admin_users' => 'GET /admin/utilisateurs',
+            'unishare_admin_user_calendar' => 'GET /admin/utilisateurs/{id}/calendrier',
+            'unishare_admin_user_action' => 'POST /admin/utilisateurs/{id}/{action}',
+            'unishare_admin_user_reset' => 'POST /admin/utilisateurs/{id}/reinitialiser',
+            'unishare_admin_trips' => 'GET /admin/trajets',
+            'unishare_admin_trips_clean' => 'POST /admin/trajets/nettoyer',
+            'unishare_admin_trips_delete_all' => 'POST /admin/trajets/tout-supprimer',
+            'unishare_admin_trip' => 'GET /admin/trajets/{id}',
+            'unishare_admin_trip_cancel' => 'POST /admin/trajets/{id}/annuler',
+            'unishare_admin_trip_edit' => 'POST /admin/trajets/{id}/modifier',
+            'unishare_admin_trip_delete' => 'POST /admin/trajets/{id}/supprimer',
+            'unishare_admin_notifications_clean' => 'POST /admin/notifications/nettoyer',
+            'unishare_admin_notifications' => 'GET /admin/notifications',
+            'unishare_admin_config' => 'GET /admin/configuration',
+            'unishare_admin_examples' => 'POST /admin/configuration/exemples',
+            'unishare_admin_settings_save' => 'POST /admin/configuration/reglages/{section}',
+            'unishare_admin_mail_save' => 'POST /admin/configuration/email',
+            'unishare_admin_mail_test' => 'POST /admin/configuration/email/test',
+        ];
+        foreach ($expected as $name => $contract) {
+            $route = $routes->get($name);
+            self::assertNotNull($route, $name);
+            self::assertSame($contract, implode('|', $route->getMethods()) . ' ' . $route->getPath(), $name);
+        }
+    }
+
     public function testApprovalRequiresAdminAndValidCsrf(): void
     {
         $teacher = $this->account('ROLE_ENSEIGNANT', true);
@@ -73,7 +104,7 @@ final class AdminActionsTest extends TestCase
         $driver = $this->account('ROLE_ENSEIGNANT', true);
         $this->connection->insert('trajet', [
             'conducteur_id' => $driver->getId(),
-            'date_locale' => '2026-11-19',
+            'date_locale' => (new \DateTimeImmutable('+7 days'))->format('Y-m-d'),
             'sens' => 'aller',
             'heure_depart' => '07:30:00',
             'capacite' => 2,
@@ -82,8 +113,27 @@ final class AdminActionsTest extends TestCase
         $id = (int) $this->connection->lastInsertId();
         $this->tripIds[] = $id;
         $browser = new KernelBrowser($this->kernel);
+        $edit = '/admin/trajets/' . $id . '/modifier';
         $browser->loginUser($admin);
         $page = $browser->request('GET', '/admin/trajets/' . $id);
+        $form = $page->filter('form[action="' . $edit . '"]')->form();
+        $time = fn() => $this->connection->fetchOne('SELECT heure_depart FROM trajet WHERE id = ?', [$id]);
+        $form['heure'] = '08:15';
+        $browser->loginUser($driver);
+        $browser->submit($form);
+        self::assertSame(403, $browser->getResponse()->getStatusCode());
+        self::assertSame('07:30:00', $time());
+
+        $browser->loginUser($admin);
+        $browser->request('POST', $edit, ['_csrf_token' => 'invalide'] + $form->getPhpValues());
+        self::assertSame(403, $browser->getResponse()->getStatusCode());
+        self::assertSame('07:30:00', $time());
+
+        $page = $browser->request('GET', '/admin/trajets/' . $id);
+        $browser->submit($page->filter('form[action="' . $edit . '"]')->form(['heure' => '08:15']));
+        self::assertSame(303, $browser->getResponse()->getStatusCode());
+        self::assertSame('08:15:00', $time());
+        $page = $browser->followRedirect();
         $browser->submit($page->selectButton('Annuler le trajet')->form());
         self::assertSame(303, $browser->getResponse()->getStatusCode());
         self::assertSame('annule', $this->connection->fetchOne('SELECT statut FROM trajet WHERE id = ?', [$id]));
