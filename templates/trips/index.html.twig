@@ -53,6 +53,7 @@
                         <p>Aucun trajet dans votre historique.</p>
                     {% endfor %}
                 </div>
+                {% include 'partials/_history_pagination.html.twig' with {listing: listing, route: 'unishare_trips', anchor: 'history-title'} only %}
             </section>
         </div>
     </section>

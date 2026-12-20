@@ -51,42 +51,21 @@ final class RideController
     #[Route('/trajets', name: 'unishare_trips', methods: ['GET'])]
     public function mine(Request $request, RideHistory $rideHistory): Response
     {
-        $now = $this->rides->now();
         $userId = $this->user()->getId();
-        $cutoff = $rideHistory->personalCutoff($userId);
-        $active = $history = $invitations = [];
-        $canCleanHistory = false;
-        $cleanupCutoff = $now->format('Y-m-d H:i:s');
-        foreach ($this->rides->myRides($userId) as $ride) {
-            $date = new DateTimeImmutable($ride['date_locale'], new DateTimeZone('Europe/Paris'));
-            $ride['date_label'] = RideCalendar::dateLabel($date, false) . ' ' . $date->format('Y');
-            if ($ride['reservation_status'] === 'invitee') {
-                if (
-                    $ride['statut'] === 'ouvert' &&
-                    $this->rides->isUpcoming($ride['date_locale'], $ride['heure_depart'], $now)
-                ) {
-                    $invitations[] = $ride;
-                }
-                continue;
+        $data = $this->rides->personalPage(
+            $userId,
+            $rideHistory->personalCutoff($userId),
+            $request->query->all()['page'] ?? 1,
+        );
+        foreach (['active', 'invitations', 'history'] as $group) {
+            foreach ($data[$group] as &$ride) {
+                $date = new DateTimeImmutable($ride['date_locale'], new DateTimeZone('Europe/Paris'));
+                $ride['date_label'] = RideCalendar::dateLabel($date, false) . ' ' . $date->format('Y');
             }
-            if (
-                $ride['statut'] === 'ouvert' &&
-                ($ride['conducteur_id'] == $userId || $ride['reservation_status'] === 'active') &&
-                $this->rides->isUpcoming($ride['date_locale'], $ride['heure_depart'], $now)
-            ) {
-                $active[] = $ride;
-            } elseif ($ride['date_locale'] . ' ' . $ride['heure_depart'] > $cutoff) {
-                $history[] = $ride;
-                $canCleanHistory =
-                    $canCleanHistory || $ride['date_locale'] . ' ' . $ride['heure_depart'] <= $cleanupCutoff;
-            }
+            unset($ride);
         }
 
-        return $this->view->render(
-            $request,
-            'trips/index',
-            compact('active', 'history', 'invitations', 'canCleanHistory'),
-        );
+        return $this->view->render($request, 'trips/index', $data);
     }
 
     #[Route('/trajets/nettoyer', name: 'unishare_trips_clean', methods: ['POST'])]

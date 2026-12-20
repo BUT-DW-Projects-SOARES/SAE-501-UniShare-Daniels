@@ -67,6 +67,24 @@ final class NotificationTest extends TestCase
             );
             self::assertStringNotContainsString('Notification privée', $browser->getResponse()->getContent());
 
+            for ($i = 1; $i <= 50; ++$i) {
+                $id = $this->insertNotification($database, $user, 'Lecture ' . $i);
+                $database->update('notification', ['lue_le' => gmdate('Y-m-d H:i:s')], ['id' => $id]);
+            }
+            $database->executeStatement('UPDATE notification SET cree_le = UTC_TIMESTAMP() WHERE utilisateur_id = ?', [
+                $user,
+            ]);
+            $list = $browser->request('GET', '/notifications?message=' . $hidden . '&page[]=1');
+            self::assertCount(50, $list->filter('.notification-item'));
+            self::assertCount(0, $list->filter('.notification-unread'));
+            self::assertCount(1, $list->selectButton('Tout marquer comme lu'));
+            self::assertStringContainsString('Lecture 50', $list->filter('.notification-item')->first()->text());
+            $next = $list->selectLink('Page suivante')->link();
+            self::assertStringNotContainsString('message=', $next->getUri());
+            $list = $browser->click($next);
+            self::assertCount(1, $list->filter('.notification-item'));
+            self::assertCount(1, $list->filter('.notification-unread'));
+            self::assertCount(1, $list->selectLink('Page précédente'));
             $read = $list->filterXPath(sprintf('//form[@action="/notifications/%d/lue"]', $ownId))->form();
             $browser->request('POST', sprintf('/notifications/%d/lue', $otherId), $read->getPhpValues());
             self::assertSame(403, $browser->getResponse()->getStatusCode());

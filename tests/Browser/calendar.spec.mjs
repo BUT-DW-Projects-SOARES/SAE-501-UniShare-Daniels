@@ -81,6 +81,17 @@ test('Publier un aller-retour, réserver l’aller et consulter les statistiques
 
     if (process.env.CI) console.log('Connexion du conducteur');
     await login(driver, 'florian.seitz');
+    for (const url of ['/notifications', '/trajets']) {
+        await driver.goto(url);
+        const pagination = driver.getByRole('navigation', { name: 'Pagination de l’historique' });
+        await fits(driver);
+        await activate(pagination.getByRole('link', { name: 'Page suivante' }));
+        await expect(pagination.getByText('Page 2', { exact: true })).toBeVisible();
+        await fits(driver);
+        await activate(pagination.getByRole('link', { name: 'Page précédente' }));
+        await expect(pagination.getByText('Page 1', { exact: true })).toBeVisible();
+        await fits(driver);
+    }
     if (process.env.CI) console.log('Navigation Turbo');
     await driver.goto('/calendrier?vue=semaine&date=' + date);
     await driver.evaluate(() => {
@@ -160,7 +171,10 @@ test('Publier un aller-retour, réserver l’aller et consulter les statistiques
         await expect(leg(passenger, 'Retour')).not.toContainText('Votre place est réservée.');
         await expect(button(passenger, 'Rejoindre le retour')).toBeVisible();
         await fits(passenger);
-        await driver.goto('/notifications');
+        await passenger.goto('/trajets?page=999');
+        await expect(passenger.getByText('Réservation confirmée · Passager').first()).toBeVisible();
+        await fits(passenger);
+        await driver.goto('/notifications?page=999');
         await expect(driver.getByText(comment, { exact: false })).toBeVisible();
         await fits(driver);
     } finally {

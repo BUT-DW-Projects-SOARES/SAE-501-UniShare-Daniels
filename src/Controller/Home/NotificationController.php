@@ -32,8 +32,10 @@ final class NotificationController
     public function index(Request $request): Response
     {
         $id = $request->query->getInt('message');
+        $listing = $this->notifications->pageForUser($this->userId(), $request->query->all()['page'] ?? 1);
         $response = $this->view->render($request, 'notifications/index', [
-            'notifications' => $this->notifications->listForUser($this->userId()),
+            'listing' => $listing,
+            'notifications' => $listing['rows'],
             'pushDetail' => $id > 0 ? $this->notifications->pushDetail($this->userId(), $id) : null,
         ]);
         $response->setPrivate();

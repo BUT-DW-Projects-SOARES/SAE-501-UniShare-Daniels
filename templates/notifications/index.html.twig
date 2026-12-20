@@ -3,7 +3,6 @@
 {% block title %}Notifications · UniShare{% endblock %}
 
 {% block content %}
-    {% set unread = notifications|filter(notification => notification.lue_le is null)|length %}
     <section class="notifications-page">
         <header class="intro intro-with-actions">
             <div>
@@ -16,7 +15,7 @@
                     href="{{ path('unishare_account', {_fragment: 'notification-settings'}) }}"
                     >Réglages</a
                 >
-                {% if unread > 0 %}
+                {% if unreadNotifications > 0 %}
                     <form
                         method="post"
                         action="{{ path('unishare_notifications_read_all') }}"
@@ -85,5 +84,6 @@
                 {% endfor %}
             </ul>
         {% endif %}
+        {% include 'partials/_history_pagination.html.twig' with {listing: listing, route: 'unishare_notifications', anchor: null} only %}
     </section>
 {% endblock %}

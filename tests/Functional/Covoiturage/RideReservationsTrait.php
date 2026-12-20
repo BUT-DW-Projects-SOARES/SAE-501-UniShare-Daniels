@@ -302,6 +302,8 @@ trait RideReservationsTrait
         $page = $browser->request('GET', '/trajets');
         self::assertCount(1, $page->selectButton('Confirmer mon départ'));
 
+        self::assertCount(0, $page->selectButton('Nettoyer l’historique'));
+
         $now = new \DateTimeImmutable('2026-10-25T01:15:00Z');
         self::assertFalse($rides->offers($this->date, $passenger)[0]['upcoming']);
         $page = $browser->request('GET', '/calendrier?date=' . $this->date);

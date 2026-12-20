@@ -40,6 +40,7 @@
                             {% else %}
                                 <span><span class="visually-hidden">Compatibilité </span>{{ ride.score }} %</span>
                             {% endif %}
+                            {% include 'calendar/_schedule_warning.html.twig' with {ride: ride} only %}
                         </span>
                     {% endfor %}
                 </a>

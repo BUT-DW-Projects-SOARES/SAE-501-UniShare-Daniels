@@ -11,6 +11,39 @@ use Symfony\Component\DomCrawler\Crawler;
 
 trait RideCalendarTrait
 {
+    public function testHistoryPagesKeepUpcomingRidesAndInvitations(): void
+    {
+        $viewer = $this->teacher();
+        $this->rides->propose($viewer, $this->date, 'aller', '07:15', 2);
+        $this->rides->propose($this->teacher(), $this->date, 'retour', '17:00', 2, [$viewer]);
+        $ids = [];
+        for ($i = 0; $i < 51; ++$i) {
+            $this->database->executeStatement(
+                "INSERT INTO trajet (conducteur_id, date_locale, sens, heure_depart, capacite, statut)
+                 VALUES (?, '2025-01-01', 'aller', '07:00', 2, 'annule')",
+                [$viewer],
+            );
+            $ids[] = (int) $this->database->lastInsertId();
+        }
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($viewer));
+        foreach ([1 => 50, 2 => 1, 999 => 50, 'bad' => 50] as $number => $size) {
+            $page = $browser->request('GET', '/trajets?page=' . $number);
+            self::assertCount($size, $page->filter('[aria-labelledby="history-title"] article'));
+            self::assertCount(1, $page->filter('#invitations article'));
+            self::assertCount(1, $page->filter('[aria-labelledby="active-trips-title"] article'));
+            self::assertCount(1, $page->selectButton('Nettoyer l’historique'));
+            self::assertCount(1, $page->selectLink($number === 2 ? 'Page précédente' : 'Page suivante'));
+            $data = $this->rides->personalPage($viewer, '', $number);
+            self::assertSame(array_slice($ids, $number === 2 ? 50 : 0, $size), array_column($data['history'], 'id'));
+        }
+        $browser->submit($page->selectButton('Nettoyer l’historique')->form());
+        $page = $browser->followRedirect();
+        self::assertCount(0, $page->filter('[aria-labelledby="history-title"] article'));
+        self::assertCount(1, $page->filter('#invitations article'));
+    }
+
     public function testCalendarAxisKeepsHalfHourMidpointAndWholeHourFormat(): void
     {
         $driver = $this->teacher();

@@ -2,6 +2,7 @@
 
 namespace App\Service\Notification;
 
+use App\Service\Common\HistoryPage;
 use App\Security\User;
 use App\Service\Covoiturage\DemoFixtures;
 use Doctrine\DBAL\Connection;
@@ -139,9 +140,16 @@ final class NotificationService
     /** @return list<array<string, mixed>> */
     public function listForUser(int $userId): array
     {
-        return $this->connection->fetchAllAssociative(
+        return $this->pageForUser($userId, 1)['rows'];
+    }
+
+    public function pageForUser(int $userId, mixed $page): array
+    {
+        return HistoryPage::fetch(
+            $this->connection,
             'SELECT id, type, contenu, cree_le, lue_le FROM notification WHERE utilisateur_id = ? AND masquee_le IS NULL ORDER BY cree_le DESC, id DESC',
             [$userId],
+            $page,
         );
     }
 

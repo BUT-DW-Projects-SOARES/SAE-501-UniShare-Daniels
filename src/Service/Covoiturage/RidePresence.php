@@ -55,6 +55,11 @@ final class RidePresence
             ];
             $from = (new DateTimeImmutable($row['debut_utc'], new DateTimeZone('UTC')))->setTimezone($local);
             $until = (new DateTimeImmutable($row['fin_utc'], new DateTimeZone('UTC')))->setTimezone($local);
+            // Au changement d'heure, les bornes de la frise ne sont pas forcément les instants du cours.
+            if ($id === $viewer) {
+                $teachers[$id]['first_start'] = min($teachers[$id]['first_start'] ?? $from, $from);
+                $teachers[$id]['last_end'] = max($teachers[$id]['last_end'] ?? $until, $until);
+            }
             foreach (self::civilSegments($from, $until, $date) as [$start, $end]) {
                 $teachers[$id]['blocks'][] = [
                     'start' => sprintf('%02d:%02d', intdiv($start, 60), $start % 60),

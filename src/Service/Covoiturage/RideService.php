@@ -77,7 +77,13 @@ final class RideService
     /** @return list<array<string, mixed>> */
     public function myRides(int $userId): array
     {
-        return $this->offers->myRides($userId);
+        $page = $this->personalPage($userId, '', 1);
+        return [...$page['active'], ...$page['invitations'], ...$page['history']];
+    }
+
+    public function personalPage(int $userId, string $cutoff, mixed $page): array
+    {
+        return $this->offers->personalPage($userId, $cutoff, $page);
     }
 
     public function proposalCandidates(

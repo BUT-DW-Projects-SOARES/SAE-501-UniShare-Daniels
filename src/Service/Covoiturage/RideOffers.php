@@ -2,6 +2,7 @@
 
 namespace App\Service\Covoiturage;
 
+use App\Service\Common\HistoryPage;
 use DateInterval;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -55,11 +56,23 @@ final class RideOffers
                 $row['available'] += $row['pending_count'];
             }
             unset($row['pending_count']);
+            $row['conflict'] = $this->conflict($row, $presence[$date][$viewer] ?? null, $now);
             $row['score'] = self::offerScore($row, $presence[$date] ?? []);
             $offers[$date][] = $row;
         }
 
         return ['offers' => $offers, 'engaged' => $this->rules->periodEngagements($viewer, $start, $end, null, $now)];
+    }
+
+    private function conflict(array $ride, ?array $own, DateTimeImmutable $now): bool
+    {
+        $departure = RideRules::departure($ride['date_locale'], $ride['heure_depart']);
+        if (!$own || !$departure || $departure <= $now) {
+            return false;
+        }
+        return $ride['sens'] === 'aller'
+            ? $departure->add(new DateInterval('PT' . self::ESTIMATED_TRAVEL_MINUTES . 'M')) > $own['first_start']
+            : $departure < $own['last_end'];
     }
 
     private static function offerScore(array $offer, array $presence): ?int
@@ -86,6 +99,7 @@ final class RideOffers
             $offer['comparison'] = $presence[$driver]['comparison'] ?? null;
             $offer['score'] = self::offerScore($offer, $presence) ?? -1;
             $offer['upcoming'] = $this->rules->isUpcoming($offer['date_locale'], $offer['heure_depart'], $now);
+            $offer['conflict'] = $this->conflict($offer, $presence[$viewer] ?? null, $now);
             $offer['direction_engaged'] = isset($engaged[$offer['sens']]);
             $offer['can_join'] = $offer['upcoming'] && $offer['available'] > 0 && !$offer['direction_engaged'];
             $offer['recommended'] = false;
@@ -99,7 +113,12 @@ final class RideOffers
         );
         $recommended = [];
         foreach ($offers as &$offer) {
-            if ($offer['can_join'] && $offer['score'] > 0 && !isset($recommended[$offer['sens']])) {
+            if (
+                $offer['can_join'] &&
+                !$offer['conflict'] &&
+                $offer['score'] > 0 &&
+                !isset($recommended[$offer['sens']])
+            ) {
                 $offer['recommended'] = true;
                 $recommended[$offer['sens']] = true;
             }
@@ -109,24 +128,55 @@ final class RideOffers
         return $this->withPassengers($offers, $viewer, $now);
     }
 
-    /** @return list<array<string, mixed>> */
-    public function myRides(int $userId): array
+    public function personalPage(int $userId, string $cutoff, mixed $page): array
     {
-        $rides = $this->database->fetchAllAssociative(
-            "SELECT t.*, paired.id AS associated_id, paired.sens AS associated_direction, paired.heure_depart AS associated_time,
+        $now = $this->rules->now();
+        $instant = $now->format('Y-m-d H:i:s');
+        $cutoff = $cutoff ?: '1000-01-01 00:00:00';
+        $membership = "
+             LEFT JOIN reservation r ON r.trajet_id = t.id AND r.passager_id = ?
+             WHERE (t.conducteur_id = ? OR (r.passager_id IS NOT NULL AND r.statut <> 'refusee'))";
+        $select = "SELECT t.*, paired.id AS associated_id, paired.sens AS associated_direction, paired.heure_depart AS associated_time,
               paired.date_locale AS associated_date, paired.statut AS associated_status,
               CONCAT(u.prenom, ' ', u.nom) AS driver, (u.avatar IS NOT NULL) AS has_avatar,
-             r.statut AS reservation_status,
-             t.capacite - (SELECT COUNT(*) FROM reservation q WHERE q.trajet_id = t.id AND q.statut IN ('active', 'invitee')) AS available
+              r.statut AS reservation_status,
+              t.capacite - (SELECT COUNT(*) FROM reservation q WHERE q.trajet_id = t.id AND q.statut IN ('active', 'invitee')) AS available
              FROM trajet t JOIN utilisateur u ON u.id = t.conducteur_id
              LEFT JOIN trajet paired ON paired.groupe_aller_retour = t.groupe_aller_retour AND paired.id <> t.id
-             LEFT JOIN reservation r ON r.trajet_id = t.id AND r.passager_id = ?
-             WHERE t.conducteur_id = ? OR (r.passager_id IS NOT NULL AND r.statut <> 'refusee')
-             ORDER BY t.date_locale DESC, t.heure_depart, t.id",
-            [$userId, $userId],
+             $membership";
+        $order = ' ORDER BY t.date_locale DESC, t.heure_depart, t.id';
+        $departure = 'TIMESTAMP(t.date_locale, t.heure_depart)';
+        $current = "(t.statut = 'ouvert' AND (t.conducteur_id = ? OR COALESCE(r.statut, '') IN ('active', 'invitee')) AND $departure > ?)";
+        // Au premier passage dans l'heure doublée, les départs de cette heure désignent le second passage.
+        $boundary = $this->rules->isUpcoming($now->format('Y-m-d'), $now->format('H:i:s'), $now)
+            ? $now->setTime((int) $now->format('H') - 1, 59, 59)->format('Y-m-d H:i:s')
+            : $instant;
+        $parameters = [$userId, $userId, $userId, $boundary];
+        $upcoming = $this->database->fetchAllAssociative("$select AND $current $order", $parameters);
+        $visible = "COALESCE(r.statut, '') <> 'invitee' AND $departure > ?";
+        $listing = HistoryPage::fetch(
+            $this->database,
+            "$select AND NOT $current AND $visible $order",
+            [...$parameters, $cutoff],
+            $page,
         );
+        $canCleanHistory = (bool) $this->database->fetchOne(
+            "SELECT 1 FROM trajet t $membership AND NOT $current AND $visible AND $departure <= ? LIMIT 1",
+            [...$parameters, $cutoff, $instant],
+        );
+        $rides = $this->withPassengers([...$upcoming, ...$listing['rows']], $userId, $now);
+        $history = array_splice($rides, count($upcoming));
+        $active = $invitations = [];
+        foreach ($rides as $ride) {
+            if ($ride['reservation_status'] === 'invitee') {
+                $invitations[] = $ride;
+            } else {
+                $active[] = $ride;
+            }
+        }
+        unset($listing['rows']);
 
-        return $this->withPassengers($rides, $userId);
+        return compact('active', 'invitations', 'history', 'canCleanHistory', 'listing');
     }
 
     /** @param list<array<string, mixed>> $rides

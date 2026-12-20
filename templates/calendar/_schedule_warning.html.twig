@@ -1,0 +1,5 @@
+{% if ride.conflict %}
+    <span class="schedule-warning">
+        {{ ride.sens == 'aller' ? 'Risque de retard. L’arrivée estimée est après le début de votre premier cours.' : 'Le départ précède la fin de votre dernier cours.' }}
+    </span>
+{% endif %}

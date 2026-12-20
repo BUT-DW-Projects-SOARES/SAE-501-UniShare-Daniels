@@ -1,0 +1,11 @@
+{% if listing.page > 1 or listing.more %}
+    <nav class="history-pagination" aria-label="Pagination de l’historique">
+        {% if listing.page > 1 %}
+            <a href="{{ path(route, {page: listing.page - 1, _fragment: anchor}) }}">Page précédente</a>
+        {% endif %}
+        <span aria-current="page">Page {{ listing.page }}</span>
+        {% if listing.more %}
+            <a href="{{ path(route, {page: listing.page + 1, _fragment: anchor}) }}">Page suivante</a>
+        {% endif %}
+    </nav>
+{% endif %}
