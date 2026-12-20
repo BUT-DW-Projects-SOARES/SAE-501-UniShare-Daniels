@@ -8,6 +8,13 @@ const paris = new Intl.DateTimeFormat('fr-FR', {
     hourCycle: 'h23',
 });
 
+const displayTime = new Intl.DateTimeFormat('fr-FR', {
+    timeZone: 'Europe/Paris',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+});
+
 function instant(date, time) {
     if (!date || !time) return NaN;
     const clock = time.length === 5 ? time + ':00' : time;
@@ -22,8 +29,14 @@ function instant(date, time) {
 }
 
 function warn(warning, date, departure, back) {
-    const gap = instant(date, back) - instant(date, departure);
-    warning.hidden = !(gap > 0 && gap < Number(warning.dataset.travelMinutes) * 60000);
+    const start = instant(date, departure);
+    const end = instant(date, back);
+    const arrival = start + Number(warning.dataset.travelMinutes) * 60000;
+    warning.hidden = !(end > start && end < arrival);
+    if (warning.hidden) return;
+    warning.querySelector('[data-outbound]').textContent = displayTime.format(start);
+    warning.querySelector('[data-return]').textContent = displayTime.format(end);
+    warning.querySelector('[data-arrival]').textContent = displayTime.format(arrival);
 }
 
 function initEdits(signal) {

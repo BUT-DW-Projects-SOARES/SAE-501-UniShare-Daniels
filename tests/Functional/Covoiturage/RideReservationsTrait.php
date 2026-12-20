@@ -220,6 +220,38 @@ trait RideReservationsTrait
         self::assertSame([], $global['history']);
     }
 
+    public function testGlobalStatisticsTransferOnlyOneRowPerPopulatedMonth(): void
+    {
+        $driver = $this->teacher();
+        $passenger = $this->teacher();
+        $stats = new \App\Service\Covoiturage\RideStatistics($this->database);
+        $month = new \DateTimeImmutable('2018-06-01');
+        // MariaDB compte les lignes envoyées sur cette connexion, hors SHOW STATUS.
+        $sent = fn() => (int) $this->database->fetchAssociative("SHOW SESSION STATUS LIKE 'Rows_sent'")['Value'];
+        for ($day = 1; $day <= 20; ++$day) {
+            $this->database->insert('trajet', [
+                'conducteur_id' => $driver,
+                'date_locale' => sprintf('2018-06-%02d', $day),
+                'sens' => 'aller',
+                'heure_depart' => '08:00:00',
+                'capacite' => 1,
+                'statut' => 'ouvert',
+            ]);
+            $this->database->insert('reservation', [
+                'trajet_id' => $this->database->lastInsertId(),
+                'passager_id' => $passenger,
+                'statut' => 'active',
+                'reserve_le' => '2018-05-01 10:00:00',
+            ]);
+            if ($day === 1 || $day === 20) {
+                $before = $sent();
+                $report = $stats->report($month, new \DateTimeImmutable('2019-01-01'), $driver, false);
+                self::assertSame(1, $sent() - $before);
+                self::assertSame($day, $report['generalYear']['rides']);
+            }
+        }
+    }
+
     public function testStatisticsFallBackToCurrentMonthOnNullByte(): void
     {
         $now = new \DateTimeImmutable('2026-03-31 22:30:00 UTC');
@@ -258,9 +290,24 @@ trait RideReservationsTrait
             ),
         );
 
+        $this->database->update('utilisateur', ['nom' => 'AutreEquipage'], ['id' => $other]);
+        $third = $this->rides->propose($other, $this->date, 'aller', '08:00', 2);
+        $this->rides->changeReservation($this->teacher(), $third, true);
+        $this->rides->changeReservation($this->teacher(), $third, true);
+        $this->database->update('trajet', ['date_locale' => '2020-05-13'], ['id' => $third]);
         $this->database->update('trajet', ['date_locale' => '2020-05-12'], ['id' => $mine]);
         $this->database->update('trajet', ['date_locale' => '2020-04-01'], ['id' => $external]);
         $this->database->update('trajet', ['date_locale' => '2020-05-12'], ['id' => $solo]);
+
+        $stats = new \App\Service\Covoiturage\RideStatistics($this->database);
+        $report = $stats->report(
+            new \DateTimeImmutable('2020-05-01'),
+            new \DateTimeImmutable('2021-01-01'),
+            $passenger,
+            true,
+        );
+        self::assertSame(7 / 3, $report['generalYear']['averageOccupants']);
+        self::assertSame([$mine], array_keys($report['history']));
 
         $browser = new KernelBrowser($this->kernel);
         $browser->disableReboot();
@@ -275,11 +322,12 @@ trait RideReservationsTrait
         self::assertCount(1, $page->filter('.statistics-history li'));
         self::assertStringContainsString('CompagnonVisible', $page->text());
         self::assertStringNotContainsString('CompagnonPrive', $page->text());
+        self::assertStringNotContainsString('AutreEquipage', $page->text());
         self::assertStringContainsString('no-store', (string) $browser->getResponse()->headers->get('Cache-Control'));
         $global = $browser->request('GET', '/statistiques?mois=2020-05&vue=globale');
         self::assertSame('Globale', $global->filter('.statistics-tabs a[aria-current]')->text());
         self::assertSame(
-            ['1', '2'],
+            ['2', '3'],
             $global->filter('.statistics-metric')->first()->filter('dd')->each(static fn($cell) => $cell->text()),
         );
         self::assertCount(0, $global->filter('.statistics-history'));

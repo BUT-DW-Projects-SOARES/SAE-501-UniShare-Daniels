@@ -13,9 +13,15 @@ registerHooks({
 });
 const { initCalendar } = await import('../../assets/js/features/calendar.js');
 const twig = readFileSync(new URL('../../templates/calendar/_proposal.html.twig', import.meta.url), 'utf8');
+const timingText = readFileSync(new URL('../../templates/trips/_timing.html.twig', import.meta.url), 'utf8')
+    .split(/hidden\s*>/)[1]
+    .split('</p>')[0];
 const dialogHtml = twig
     .slice(twig.indexOf('<dialog'), twig.indexOf('</dialog>') + 9)
-    .replace("{% include 'trips/_timing.html.twig' only %}", '<p data-travel-minutes="35" hidden></p>');
+    .replace(
+        "{% include 'trips/_timing.html.twig' only %}",
+        '<p data-travel-minutes="35" hidden>' + timingText + '</p>',
+    );
 
 test('grouped direction requires a distinct return time and Turbo cleans dialog and listeners', () => {
     const dom = new JSDOM(`<button data-propose="2099-11-18">Proposer</button>${dialogHtml}`);
@@ -411,7 +417,9 @@ test('linked edits compare both directions in Paris and clear on reset', async (
             date +
             '" data-direction="' +
             direction +
-            '"></p></form>';
+            '">' +
+            timingText +
+            '</p></form>';
         const controller = new AbortController();
         initCalendar(controller.signal);
         const warning = document.querySelector('p');
@@ -421,6 +429,7 @@ test('linked edits compare both directions in Paris and clear on reset', async (
         field.dispatchEvent(new Event('input', { bubbles: true }));
         assert.equal(warning.hidden, false);
         assert.equal(field.checkValidity(), true);
+        if (date === '2027-03-28') assert.equal(warning.querySelector('[data-arrival]').textContent, '03:25');
         field.form.reset();
         await Promise.resolve();
         assert.equal(warning.hidden, true);
@@ -434,7 +443,7 @@ test('admin edits clear the warning when changing the paired date or direction',
         <select name="sens"><option>aller</option><option>retour</option></select>
         <input type="time" name="heure" value="08:01">
         <p data-travel-minutes="35" data-associated-time="08:35:00"
-            data-associated-date="2027-01-03" data-direction="aller"></p>
+            data-associated-date="2027-01-03" data-direction="aller">${timingText}</p>
     </form>`);
     t.after(() => dom.window.close());
     for (const name of ['window', 'document', 'Event', 'AbortController']) globalThis[name] = dom.window[name];

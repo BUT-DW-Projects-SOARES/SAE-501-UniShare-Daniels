@@ -14,6 +14,19 @@ final class RideStatistics
 
     public function report(DateTimeImmutable $month, DateTimeImmutable $now, int $userId, bool $includeHistory): array
     {
+        // Un même instantané pour les totaux et le détail, même en cas de suppression simultanée.
+        if ($includeHistory) {
+            return $this->database->transactional(fn() => $this->readReport($month, $now, $userId, true));
+        }
+        return $this->readReport($month, $now, $userId, false);
+    }
+
+    private function readReport(
+        DateTimeImmutable $month,
+        DateTimeImmutable $now,
+        int $userId,
+        bool $includeHistory,
+    ): array {
         $year = $month->format('Y');
         $selected = (int) $month->format('n') - 1;
         [$finished, $params] = $this->finishedDepartures($year, $now);
