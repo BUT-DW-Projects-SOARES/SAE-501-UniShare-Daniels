@@ -5,6 +5,7 @@ if (!/^[a-f0-9]{16}$/.test(process.env.BROWSER_ID ?? '') || process.env.APP_ENV 
 }
 
 export default defineConfig({
+    testMatch: process.env.BROWSER_LOAD === '1' ? 'load.mjs' : '**/*.spec.mjs',
     workers: 1,
     reporter: 'list',
     timeout: 60000,

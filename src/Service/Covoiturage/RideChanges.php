@@ -139,12 +139,15 @@ final class RideChanges
             if (
                 $date !== $partner['date_locale'] ||
                 $direction === $partner['sens'] ||
-                ($direction === 'aller'
-                    ? $time >= substr($partner['heure_depart'], 0, 5)
-                    : $time <= substr($partner['heure_depart'], 0, 5))
+                ($partner['statut'] !== 'annule' &&
+                    ($direction === 'aller'
+                        ? $time >= substr($partner['heure_depart'], 0, 5)
+                        : $time <= substr($partner['heure_depart'], 0, 5)))
             ) {
                 throw new \DomainException(
-                    'Les trajets liés doivent garder la même date, des sens opposés et un retour après l’aller.',
+                    $partner['statut'] === 'annule'
+                        ? 'Les trajets liés doivent garder la même date et des sens opposés.'
+                        : 'Les trajets liés doivent garder la même date, des sens opposés et un retour après l’aller.',
                 );
             }
         }

@@ -8,6 +8,47 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 
 trait RideCreationTrait
 {
+    public function testOnlyActiveLegsConstrainDriverDepartureOrder(): void
+    {
+        $tomorrow = (new \DateTimeImmutable($this->date))->modify('+1 day')->format('Y-m-d');
+        foreach (['aller' => 'retour', 'retour' => 'aller'] as $open => $cancelled) {
+            $driver = $this->teacher();
+            $pair = $this->rides->proposeRoundTrip($driver, $this->date, '08:00', '17:00', 2);
+            $rows = fn() => $this->database->fetchAllAssociative(
+                'SELECT * FROM trajet WHERE conducteur_id = ? ORDER BY id',
+                [$driver],
+            );
+            $times = $open === 'aller' ? ['17:00', '18:00'] : ['08:00', '07:00'];
+            $reject = function (string $date, string $direction, string $time) use (
+                $rows,
+                $pair,
+                $open,
+                $driver,
+            ): void {
+                $before = $rows();
+                try {
+                    $this->rides->edit($pair[$open], $date, $direction, $time, 2, $driver);
+                    self::fail('Modification incohérente acceptée.');
+                } catch (\DomainException $error) {
+                    self::assertStringContainsString('trajets liés', $error->getMessage());
+                }
+                self::assertSame($before, $rows());
+            };
+            foreach ($times as $time) {
+                $reject($this->date, $open, $time);
+            }
+            $this->rides->cancel($driver, $pair[$cancelled]);
+            $reject($tomorrow, $open, $times[1]);
+            $reject($this->date, $cancelled, $times[1]);
+            $expected = $rows();
+            foreach ($times as $time) {
+                self::assertTrue($this->rides->edit($pair[$open], $this->date, $open, $time, 2, $driver));
+                $expected[array_search($open, array_column($expected, 'sens'), true)]['heure_depart'] = $time . ':00';
+                self::assertSame($expected, $rows());
+            }
+        }
+    }
+
     public function testDriverCanEditTheirRideWithoutAdeAndKeepsPassengerNotified(): void
     {
         $driver = $this->teacher();

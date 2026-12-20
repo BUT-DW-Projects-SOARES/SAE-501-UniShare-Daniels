@@ -129,15 +129,35 @@ final class AdminTripTest extends TestCase
                 as $tampered
             ) {
                 $browser->request('POST', $path . '/modifier', $tampered + $form->getPhpValues());
-                self::assertStringContainsString('Les trajets liés doivent garder', $browser->followRedirect()->text());
+                self::assertStringContainsString(
+                    $active
+                        ? 'Les trajets liés doivent garder la même date, des sens opposés et un retour après l’aller.'
+                        : 'Les trajets liés doivent garder la même date et des sens opposés.',
+                    $browser->followRedirect()->text(),
+                );
                 self::assertSame($before, $legs());
             }
-            $hour = $active ? '08:30' : '09:00';
+            $hour = $active ? '08:30' : '18:00';
             $form['heure'] = $hour;
             $browser->submit($form);
             self::assertStringContainsString('Le trajet a été modifié.', $browser->followRedirect()->text());
             $before[0]['heure_depart'] = $hour . ':00';
             self::assertSame($before, $legs());
+        }
+    }
+
+    public function testAdminCanMatchOrCrossTheCancelledDeparture(): void
+    {
+        foreach (['aller' => 'retour', 'retour' => 'aller'] as $open => $cancelled) {
+            $pair = $this->rides->proposeRoundTrip($this->teacher(), $this->date, '08:00', '17:00', 2);
+            $this->admin->cancelTrip($pair[$cancelled]);
+            foreach ($open === 'aller' ? ['17:00', '18:00'] : ['08:00', '07:00'] as $time) {
+                $this->admin->editTrip($pair[$open], $this->date, $open, $time, 2);
+                self::assertSame(
+                    $time . ':00',
+                    $this->db->fetchOne('SELECT heure_depart FROM trajet WHERE id = ?', [$pair[$open]]),
+                );
+            }
         }
     }
 

@@ -5,6 +5,7 @@
         "format": "prettier --write src config deploy tests migrations templates assets/js assets/styles importmap.php composer.json package.json .prettierrc.json .vscode/settings.json .gitlab-ci.yml .symfony.local.yaml --ignore-unknown",
         "format:check": "prettier --check src config deploy tests migrations templates assets/js assets/styles importmap.php composer.json package.json .prettierrc.json .vscode/settings.json .gitlab-ci.yml .symfony.local.yaml --ignore-unknown",
         "test:browser": "bash tests/Browser/run.sh",
+        "test:load": "bash tests/Browser/run.sh --load",
         "test:javascript": "node --test tests/JavaScript/*.test.mjs"
     },
     "devDependencies": {
