@@ -42,7 +42,7 @@ Le [groupe 1](https://gitlab.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1)
 | UI / Composants | Bootstrap 5, Unistra A et C, pictogrammes Unistra Symbol servis localement |
 | Asynchrone | Files persistantes MariaDB et tâches planifiées |
 | E-mails | Symfony Mailer et SMTP |
-| Tests | PHPUnit 11 et tests JavaScript |
+| Tests | PHPUnit 11, tests JavaScript et Playwright sous Chromium |
 
 ## Structure du projet
 
@@ -86,6 +86,7 @@ Le [groupe 1](https://gitlab.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1)
 │   └── Twig/
 ├── templates/       # Layout commun et vues par domaine
 ├── tests/
+│   ├── Browser/     # Parcours Playwright sur ordinateur et mobile tactile
 │   ├── Functional/
 │   ├── JavaScript/
 │   ├── Shell/
@@ -253,7 +254,11 @@ npm run test:javascript
 npm run format:check
 ```
 
-Les tests fonctionnels utilisent `unishare_test`. La CI vérifie aussi les migrations, le conteneur Symfony et le déploiement. [Procédure de vérification](docs/exploitation.md#tests-et-formatage)
+Les tests fonctionnels utilisent `unishare_test`. Les trois jobs de la [CI GitLab](.gitlab-ci.yml) sont `test` (PHP, migrations, conteneur Symfony et Mailer), `test:javascript` (formatage et JavaScript) et `test:browser` (Chromium sur ordinateur et mobile tactile).
+
+Avant `npm run test:browser`, suivre la [préparation Playwright](docs/exploitation.md#parcours-playwright). Le lanceur utilise une copie temporaire, une base MariaDB dédiée suffixée `_test` et le port local 8137. Les envois de courriels y sont désactivés.
+
+[Procédure de vérification](docs/exploitation.md#tests-et-formatage)
 
 ### Parcours Playwright
 
@@ -308,7 +313,7 @@ Depuis la racine du workspace, vérifier `npx bmad-method status`. Les préfére
 
 Lire le [guide de contribution](CONTRIBUTING.md) et le [code de conduite](CODE_OF_CONDUCT.md). Pour une difficulté d'installation, consulter [l'aide](SUPPORT.md). Pour un incident sensible, utiliser la [procédure de sécurité](SECURITY.md).
 
-Créer une branche depuis le `main` du groupe et la pousser sur le fork. Vérifier les tests PHP et JavaScript de la merge request. Ouvrir une merge request vers le [Main](https://gitlab.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1/Plateforme-de-covoiturage-des-enseignants-main) du groupe. Seul son `main` déclenche le déploiement sur Plesk. Contrôler le job `deploy` dans la [CI GitLab](.gitlab-ci.yml), puis ouvrir [l’application](https://soares.etu.mmi-unistra.fr/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1/).
+Créer une branche depuis le `main` du groupe et la pousser sur le fork. Ouvrir une merge request vers le [Main](https://gitlab.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1/Plateforme-de-covoiturage-des-enseignants-main) du groupe. Vérifier les tests PHP, JavaScript et Playwright avant la fusion. Seul son `main` déclenche le déploiement sur Plesk. Contrôler le job `deploy` dans la [CI GitLab](.gitlab-ci.yml), puis ouvrir [l’application](https://soares.etu.mmi-unistra.fr/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1/).
 
 ## Contributeurs
 

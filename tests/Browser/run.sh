@@ -38,6 +38,7 @@ cd "$app"
 php database.php create
 php bin/console doctrine:migrations:migrate --no-interaction
 php bin/console app:seed-users --no-interaction
+php database.php histories
 # Servir les ressources en statique évite de saturer PHP CGI en CI.
 php bin/console asset-map:compile --no-interaction
 cp "$root/tests/Browser/instance.php" public/instance.php

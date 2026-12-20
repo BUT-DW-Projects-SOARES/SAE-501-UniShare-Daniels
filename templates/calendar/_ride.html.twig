@@ -35,6 +35,7 @@
                 </p>
             {% endif %}
             {% include 'partials/_ride_times.html.twig' with {ride: ride} only %}
+            {% include 'calendar/_schedule_warning.html.twig' with {ride: ride} only %}
             <p class="ride-places">
                 <strong>Places restantes · {{ ride.available }}</strong>
             </p>

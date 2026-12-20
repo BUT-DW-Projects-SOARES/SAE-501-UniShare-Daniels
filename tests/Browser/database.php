@@ -32,6 +32,21 @@ if ($action === 'create') {
 if ($db->fetchOne('SELECT DATABASE()') !== $expected || file_get_contents(__DIR__ . '/created') !== $expected) {
     throw new RuntimeException('Base navigateur inattendue.');
 }
+if ($action === 'histories') {
+    $driver = $db->fetchOne("SELECT id FROM utilisateur WHERE email = 'florian.seitz@sae501.fr'");
+    for ($i = 1; $i <= 51; ++$i) {
+        $db->executeStatement(
+            "INSERT INTO notification (utilisateur_id, type, contenu, cree_le, lue_le)
+             VALUES (?, 'reservation', ?, '2025-01-01', '2025-01-01')",
+            [$driver, 'Ancienne réservation ' . $i],
+        );
+        $db->executeStatement(
+            "INSERT INTO trajet (conducteur_id, date_locale, sens, heure_depart, capacite, statut)
+             VALUES (?, '2025-01-01', 'aller', '07:00', 2, 'annule')",
+            [$driver],
+        );
+    }
+}
 if ($action === 'drop') {
     $server->executeStatement("DROP DATABASE `$expected`");
 }

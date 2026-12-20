@@ -343,3 +343,26 @@ input[type='number'] {
     padding: 8px 12px;
     background: var(--surface);
 }
+
+.history-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 8px var(--frame-space);
+    margin-top: var(--frame-space);
+    overflow-wrap: anywhere;
+}
+.history-pagination a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--blue);
+}
+.schedule-warning {
+    display: block;
+    padding: 6px;
+    color: var(--orange);
+    background: var(--orange-light);
+    overflow-wrap: anywhere;
+}

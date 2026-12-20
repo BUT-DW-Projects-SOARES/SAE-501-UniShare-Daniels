@@ -49,6 +49,33 @@ trait RideCompatibilityTrait
         }
     }
 
+    public function testWarningsUseActualCourseInstantsAcrossClockRollback(): void
+    {
+        $this->date = '2026-10-25';
+        $viewer = $this->teacher();
+        $driver = $this->teacher();
+        $now = new \DateTimeImmutable('2026-10-24T21:00:00Z');
+        $this->rideBrowser($viewer, $now);
+        foreach ([$viewer, $driver] as $id) {
+            $this->database->delete('creneau_cours', ['uid_ical' => 'fixture-' . $id . '-1']);
+            $this->database->update(
+                'creneau_cours',
+                [
+                    'debut_utc' => '2026-10-25 00:45:00',
+                    'fin_utc' => '2026-10-25 01:15:00',
+                ],
+                ['uid_ical' => 'fixture-' . $id . '-0'],
+            );
+        }
+        $this->rides->propose($driver, $this->date, 'aller', '01:55', 2);
+        $this->rides->propose($driver, $this->date, 'retour', '02:15', 2);
+        $offers = $this->rides->offers($this->date, $viewer);
+        self::assertSame([100, 100], array_column($offers, 'score'));
+        self::assertSame([true, true], array_column($offers, 'recommended'));
+        $week = $this->rides->week($this->date, $this->date, $viewer, $now);
+        self::assertSame([false, false], array_column($week['offers'][$this->date], 'conflict'));
+    }
+
     public function testJoinedPresenceRowsReplaceRecommendationsWithoutChangingTheTimeline(): void
     {
         $twig = $this->kernel->getContainer()->get('test.service_container')->get('twig');
@@ -233,6 +260,37 @@ trait RideCompatibilityTrait
         self::assertSame($offers, $this->rides->offers($this->date, $viewer));
     }
 
+    public function testScheduleWarningsPreserveScoreAndReservationInBothViews(): void
+    {
+        $viewer = $this->teacher();
+        $driver = $this->teacher();
+        $other = $this->teacher();
+        $late = $this->rides->propose($driver, $this->date, 'aller', '08:00', 2);
+        $early = $this->rides->propose($driver, $this->date, 'retour', '15:59', 2);
+        $exact = $this->rides->propose($other, $this->date, 'retour', '16:00', 2);
+        $midnight = $this->rides->propose($this->teacher(), $this->date, 'aller', '23:50', 2);
+        $offers = array_column($this->rides->offers($this->date, $viewer), null, 'id');
+        foreach ([$late, $early, $midnight] as $id) {
+            self::assertSame(100, $offers[$id]['score']);
+            self::assertTrue($offers[$id]['conflict']);
+            self::assertFalse($offers[$id]['recommended']);
+            self::assertTrue($offers[$id]['can_join']);
+        }
+        self::assertTrue($offers[$exact]['recommended']);
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($viewer));
+        foreach (['jour', 'planning'] as $mode) {
+            $page = $browser->request('GET', '/calendrier?vue=' . $mode . '&date=' . $this->date);
+            self::assertCount(3, $page->filter('.schedule-warning'));
+            self::assertStringContainsString('Risque de retard', $page->text());
+            self::assertStringContainsString('fin de votre dernier cours', $page->text());
+        }
+        $arrival = $this->rides->propose($other, $this->date, 'aller', '07:25', 2);
+        self::assertTrue(array_column($this->rides->offers($this->date, $viewer), null, 'id')[$arrival]['recommended']);
+        self::assertTrue($this->rides->changeReservation($viewer, $late, true));
+    }
+
     public function testNoAdeMeansNoComparisonOrRecommendation(): void
     {
         $driver = $this->teacher();
@@ -242,6 +300,7 @@ trait RideCompatibilityTrait
         self::assertNull($presence[$driver]['comparison']);
         $offers = $this->rides->offers($this->date, $absent);
         self::assertCount(1, $offers);
+        self::assertFalse($offers[0]['conflict']);
         self::assertNull($offers[0]['comparison']);
         self::assertSame(-1, $offers[0]['score']);
         self::assertFalse($offers[0]['recommended']);
