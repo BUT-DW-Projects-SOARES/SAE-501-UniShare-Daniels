@@ -88,6 +88,9 @@
             </select>
             <label for="trip-time">Heure de départ</label
             ><input id="trip-time" type="time" name="heure" value="{{ trip.heure_depart|slice(0,5) }}" required>
+            {% if trip.associated_time %}
+                {% include 'trips/_timing.html.twig' with {ride: trip} only %}
+            {% endif %}
             <label for="trip-capacity">Places proposées</label
             ><input
                 id="trip-capacity"

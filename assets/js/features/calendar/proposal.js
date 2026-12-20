@@ -1,6 +1,54 @@
 import { updateRecipients } from './recipients.js';
 
+const paris = new Intl.DateTimeFormat('fr-FR', {
+    timeZone: 'Europe/Paris',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+});
+
+function instant(date, time) {
+    if (!date || !time) return NaN;
+    const clock = time.length === 5 ? time + ':00' : time;
+    const local = Date.parse(date + 'T' + clock + 'Z');
+    if (!Number.isFinite(local)) return NaN;
+    // Comme RideRules, retenir l’heure d’hiver en cas de doublon et exclure l’heure inexistante.
+    for (const offset of [1, 2]) {
+        const timestamp = local - offset * 3600000;
+        if (paris.format(timestamp) === clock) return timestamp;
+    }
+    return NaN;
+}
+
+function warn(warning, date, departure, back) {
+    const gap = instant(date, back) - instant(date, departure);
+    warning.hidden = !(gap > 0 && gap < Number(warning.dataset.travelMinutes) * 60000);
+}
+
+function initEdits(signal) {
+    for (const warning of document.querySelectorAll('[data-associated-time]')) {
+        const form = warning.closest('form');
+        const { associatedTime, associatedDate, direction } = warning.dataset;
+        const update = () => {
+            const date = form.elements.date.value;
+            const time = form.querySelector('input[type="time"]').value;
+            if (date !== associatedDate || (form.elements.sens ?? form.elements.direction).value !== direction) {
+                warning.hidden = true;
+                return;
+            }
+            if (direction === 'aller') warn(warning, date, time, associatedTime);
+            else warn(warning, date, associatedTime, time);
+        };
+        form.addEventListener('input', update, { signal });
+        form.addEventListener('change', update, { signal });
+        form.addEventListener('reset', () => queueMicrotask(update), { signal });
+        update();
+    }
+}
+
 export function initProposal(signal) {
+    initEdits(signal);
     const dialog = document.getElementById('dialog');
     const form = document.getElementById('form');
     if (!dialog || !form) return;
@@ -56,12 +104,19 @@ export function initProposal(signal) {
         }
         form.querySelector('#' + emptyId).hidden = ranked.some((row) => !row.hidden);
     };
+    const warning = form.querySelector('[data-travel-minutes]');
     const validateTimes = () => {
         const invalidOrder =
             direction.value === 'aller_retour' &&
             departureTime.value &&
             returnTime.value &&
             returnTime.value <= departureTime.value;
+        warn(
+            warning,
+            form.elements.date.value,
+            departureTime.value,
+            direction.value === 'aller_retour' ? returnTime.value : '',
+        );
         returnTime.setCustomValidity(invalidOrder ? 'Le retour doit partir après l’aller.' : '');
     };
     const updateDirection = () => {
@@ -116,6 +171,7 @@ export function initProposal(signal) {
                     month: 'long',
                     year: 'numeric',
                 });
+                validateTimes();
                 dialog.showModal();
             },
             { signal },

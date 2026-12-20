@@ -82,7 +82,17 @@ final class AdminActionsTest extends TestCase
         $id = (int) $this->connection->lastInsertId();
         $this->tripIds[] = $id;
         $browser = new KernelBrowser($this->kernel);
+        $edit = '/admin/trajets/' . $id . '/modifier';
         $browser->loginUser($admin);
+        $page = $browser->request('GET', '/admin/trajets/' . $id);
+        $form = $page->filter('form[action="' . $edit . '"]')->form();
+        $browser->loginUser($driver);
+        $browser->submit($form);
+        self::assertSame(403, $browser->getResponse()->getStatusCode());
+
+        $browser->loginUser($admin);
+        $browser->request('POST', $edit, ['_csrf_token' => 'invalide']);
+        self::assertSame(403, $browser->getResponse()->getStatusCode());
         $page = $browser->request('GET', '/admin/trajets/' . $id);
         $browser->submit($page->selectButton('Annuler le trajet')->form());
         self::assertSame(303, $browser->getResponse()->getStatusCode());

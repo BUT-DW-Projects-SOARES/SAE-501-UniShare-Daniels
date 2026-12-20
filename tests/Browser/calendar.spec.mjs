@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test';
 
-function futureDate(mobile) {
+function futureDate(offset) {
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
     const day = new Date(today);
-    day.setUTCDate(day.getUTCDate() + 8 - day.getUTCDay() + Number(mobile));
+    day.setUTCDate(day.getUTCDate() + 8 - day.getUTCDay() + offset);
     return day.toISOString().slice(0, 10);
 }
 
@@ -38,8 +38,8 @@ test('Publier un aller-retour, réserver l’aller et consulter les statistiques
     browser,
     baseURL,
     isMobile,
-}) => {
-    const date = futureDate(isMobile);
+}, info) => {
+    const date = futureDate(info.config.projects.findIndex((project) => project.name === info.project.name));
     const path = '/calendrier?vue=jour&date=' + date;
     const comment = 'Je vous retrouve à Rotonde le ' + date;
     const note = 'Rendez-vous au parking ' + date;
@@ -137,7 +137,14 @@ test('Publier un aller-retour, réserver l’aller et consulter les statistiques
     await expect(proposal.getByLabel('Destinataire')).toHaveValue('all');
     await activate(role);
     await proposal.getByLabel('Heure de départ de l’aller').fill('07:30');
-    await proposal.getByLabel('Heure de départ du retour').fill('17:00');
+    const back = proposal.getByLabel('Heure de départ du retour');
+    const warning = proposal.locator('[data-travel-minutes]');
+    await back.fill('08:04');
+    await expect(warning).toBeVisible();
+    await back.fill('08:05');
+    await expect(warning).toBeHidden();
+    await back.fill('08:04');
+    await expect(warning).toBeVisible();
     await text.fill(note);
     await fieldsFit(proposal);
     await fits(driver);

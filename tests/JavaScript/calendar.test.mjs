@@ -13,7 +13,9 @@ registerHooks({
 });
 const { initCalendar } = await import('../../assets/js/features/calendar.js');
 const twig = readFileSync(new URL('../../templates/calendar/_proposal.html.twig', import.meta.url), 'utf8');
-const dialogHtml = twig.slice(twig.indexOf('<dialog'), twig.indexOf('</dialog>') + 9);
+const dialogHtml = twig
+    .slice(twig.indexOf('<dialog'), twig.indexOf('</dialog>') + 9)
+    .replace("{% include 'trips/_timing.html.twig' only %}", '<p data-travel-minutes="35" hidden></p>');
 
 test('grouped direction requires a distinct return time and Turbo cleans dialog and listeners', () => {
     const dom = new JSDOM(`<button data-propose="2099-11-18">Proposer</button>${dialogHtml}`);
@@ -384,4 +386,76 @@ test('both carousels work without a proposal dialog and disconnect before Turbo 
         advance();
         assert.deepEqual(moves, []);
     }
+});
+
+test('linked edits compare both directions in Paris and clear on reset', async (t) => {
+    const dom = new JSDOM();
+    t.after(() => dom.window.close());
+    for (const name of ['window', 'document', 'Event', 'AbortController']) globalThis[name] = dom.window[name];
+    for (const [direction, date, linked, safe, short] of [
+        ['aller', '2027-01-03', '08:35:00', '08:00', '08:01'],
+        ['retour', '2027-01-03', '08:00:00', '08:35', '08:34'],
+        ['retour', '2027-03-28', '01:50:00', '03:25', '03:24'],
+        ['retour', '2027-10-31', '01:50:00', '02:05', '01:55'],
+    ]) {
+        document.body.innerHTML =
+            '<form><input name="date" value="' +
+            date +
+            '"><input name="direction" value="' +
+            direction +
+            '"><input type="time" value="' +
+            safe +
+            '"><p data-travel-minutes="35" data-associated-time="' +
+            linked +
+            '" data-associated-date="' +
+            date +
+            '" data-direction="' +
+            direction +
+            '"></p></form>';
+        const controller = new AbortController();
+        initCalendar(controller.signal);
+        const warning = document.querySelector('p');
+        const field = document.querySelector('[type=time]');
+        assert.equal(warning.hidden, true);
+        field.value = short;
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        assert.equal(warning.hidden, false);
+        assert.equal(field.checkValidity(), true);
+        field.form.reset();
+        await Promise.resolve();
+        assert.equal(warning.hidden, true);
+        controller.abort();
+    }
+});
+
+test('admin edits clear the warning when changing the paired date or direction', (t) => {
+    const dom = new JSDOM(`<form>
+        <input type="date" name="date" value="2027-01-03">
+        <select name="sens"><option>aller</option><option>retour</option></select>
+        <input type="time" name="heure" value="08:01">
+        <p data-travel-minutes="35" data-associated-time="08:35:00"
+            data-associated-date="2027-01-03" data-direction="aller"></p>
+    </form>`);
+    t.after(() => dom.window.close());
+    for (const name of ['window', 'document', 'Event', 'AbortController']) globalThis[name] = dom.window[name];
+    const controller = new AbortController();
+    initCalendar(controller.signal);
+    const warning = document.querySelector('p');
+    const change = (name, value) => {
+        const input = document.forms[0].elements[name];
+        input.value = value;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    assert.equal(warning.hidden, false);
+    change('date', '2027-01-04');
+    assert.equal(warning.hidden, true);
+    change('date', '2027-01-03');
+    assert.equal(warning.hidden, false);
+    change('sens', 'retour');
+    assert.equal(warning.hidden, true);
+    change('sens', 'aller');
+    assert.equal(warning.hidden, false);
+    change('heure', '08:00');
+    assert.equal(warning.hidden, true);
+    controller.abort();
 });

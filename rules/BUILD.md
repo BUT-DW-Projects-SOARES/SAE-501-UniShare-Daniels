@@ -1,6 +1,6 @@
 # Installation, tests et livraison
 
-Version 1.2.0 | Mise à jour le 16 décembre 2026
+Version 1.3.0 | Mise à jour le 20 décembre 2026
 
 ## Git
 
@@ -34,7 +34,7 @@ Pour chaque fonctionnalité ou correction, ajouter ou adapter au moins un test p
 | Documentation | Vérifier liens, chemins, commandes et `git diff --check` |
 | PHP et configuration | `php -l` sur les fichiers PHP modifiés, `composer validate --strict`, `php tests/environment.php`, `php bin/console lint:container` |
 | Twig et interface | `php bin/console lint:twig templates`, `npm run format:check`, `npm run test:javascript`, navigation Turbo sur mobile et ordinateur |
-| Parcours Playwright | Suivre la [préparation locale](../docs/exploitation.md#parcours-playwright), puis lancer `npm run test:browser` sous Bash pour vérifier les parcours dans Chromium sur ordinateur et en émulation mobile tactile. |
+| Parcours Playwright | Suivre la [préparation locale](../docs/exploitation.md#parcours-playwright), puis lancer `npm run test:browser` sous Bash pour vérifier les parcours dans Chromium, Firefox et WebKit sur ordinateur et Chromium en émulation mobile tactile. |
 | Doctrine | `php bin/console doctrine:migrations:migrate --env=test --no-interaction` puis `php bin/console doctrine:schema:validate --env=test` |
 | Application | `php bin/console app:seed-users --env=test` pour les trois comptes, `php bin/phpunit` (ciblage avec `--filter`), `php tests/smoke.php` |
 | Publication et cron | `bash tests/Shell/install-cron.sh`, `bash tests/Shell/cron-log.sh`, `bash tests/Shell/publish.sh` |

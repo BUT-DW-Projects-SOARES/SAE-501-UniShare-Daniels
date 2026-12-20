@@ -1,0 +1,13 @@
+<p
+    role="status"
+    class="return-warning"
+    data-travel-minutes="{{ constant('App\\Service\\Covoiturage\\RideService::ESTIMATED_TRAVEL_MINUTES') }}"
+    {% if ride is defined %}
+        data-associated-time="{{ ride.associated_time }}"
+        data-associated-date="{{ ride.associated_date }}"
+        data-direction="{{ ride.sens }}"
+    {% endif %}
+    hidden
+>
+    Le retour est prévu avant l’arrivée estimée à l’IUT. Vous pouvez conserver ces horaires.
+</p>

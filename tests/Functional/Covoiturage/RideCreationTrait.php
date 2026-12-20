@@ -141,7 +141,13 @@ trait RideCreationTrait
         self::assertSame(0, (int) $offers['retour']['available']);
         self::assertFalse((bool) $offers['aller']['booked']);
         self::assertSame('17:15:00', $offers['aller']['associated_time']);
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser($this->securityUser($driver));
+        $selector = '#ride-edit-' . $ids['retour'] . ' [data-associated-time]';
+        self::assertCount(1, $browser->request('GET', '/trajets')->filter($selector));
         $this->rides->cancel($driver, $ids['aller']);
+        self::assertCount(0, $browser->request('GET', '/trajets')->filter($selector));
         self::assertSame(
             'ouvert',
             $this->database->fetchOne('SELECT statut FROM trajet WHERE id = ?', [$ids['retour']]),

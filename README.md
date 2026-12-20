@@ -42,7 +42,7 @@ Le [groupe 1](https://gitlab.unistra.fr/BUT-DW-Projects-SOARES/sae-501-groupe-1)
 | UI / Composants | Bootstrap 5, Unistra A et C, pictogrammes Unistra Symbol servis localement |
 | Asynchrone | Files persistantes MariaDB et tâches planifiées |
 | E-mails | Symfony Mailer et SMTP |
-| Tests | PHPUnit 11, tests JavaScript et Playwright sous Chromium |
+| Tests | PHPUnit 11, tests JavaScript et Playwright sous Chromium, Firefox et WebKit |
 
 ## Structure du projet
 
@@ -174,7 +174,7 @@ Ouvrir <https://127.0.0.1:8000/calendrier>. Symfony CLI sert les ressources Asse
 | `php bin/console app:ride-mails:send` | Traiter la file des courriels de covoiturage |
 | `php bin/phpunit` | Lancer les tests PHP |
 | `npm run test:javascript` | Lancer les tests JavaScript |
-| `npm run test:browser` | Tester les parcours Chromium sur ordinateur et mobile tactile après [préparation](docs/exploitation.md#parcours-playwright) |
+| `npm run test:browser` | Tester les parcours Chromium, Firefox et WebKit sur ordinateur et Chromium en émulation mobile tactile après [préparation](docs/exploitation.md#parcours-playwright) |
 
 ## Tâches planifiées (cron Plesk)
 
@@ -254,7 +254,7 @@ npm run test:javascript
 npm run format:check
 ```
 
-Les tests fonctionnels utilisent `unishare_test`. Les trois jobs de la [CI GitLab](.gitlab-ci.yml) sont `test` (PHP, migrations, conteneur Symfony et Mailer), `test:javascript` (formatage et JavaScript) et `test:browser` (Chromium sur ordinateur et mobile tactile).
+Les tests fonctionnels utilisent `unishare_test`. Les trois jobs de la [CI GitLab](.gitlab-ci.yml) sont `test` (PHP, migrations, conteneur Symfony et Mailer), `test:javascript` (formatage et JavaScript) et `test:browser` (Chromium, Firefox et WebKit sur ordinateur et Chromium en émulation mobile tactile).
 
 Avant `npm run test:browser`, suivre la [préparation Playwright](docs/exploitation.md#parcours-playwright). Le lanceur utilise une copie temporaire, une base MariaDB dédiée suffixée `_test` et le port local 8137. Les envois de courriels y sont désactivés.
 
@@ -262,11 +262,11 @@ Avant `npm run test:browser`, suivre la [préparation Playwright](docs/exploitat
 
 ### Parcours Playwright
 
-Après l’installation PHP et l’importmap, utiliser Bash, Symfony CLI et un serveur MariaDB local de test. Installer Chromium une fois puis lancer le parcours avec un compte dédié pouvant créer et supprimer ses propres bases. Remplacer les paramètres entre chevrons par les valeurs locales encodées pour une URL.
+Après l’installation PHP et l’importmap, utiliser Bash, Symfony CLI et un serveur MariaDB local de test. Installer les trois moteurs une fois puis lancer le parcours avec un compte dédié pouvant créer et supprimer ses propres bases. Remplacer les paramètres entre chevrons par les valeurs locales encodées pour une URL.
 
 ```bash
 npm ci
-npx playwright install --with-deps --only-shell chromium
+npx playwright install --with-deps --only-shell chromium firefox webkit
 DATABASE_URL='mysql://<utilisateur>:<mot-de-passe>@127.0.0.1:3306/test_unishare_browser' npm run test:browser
 ```
 

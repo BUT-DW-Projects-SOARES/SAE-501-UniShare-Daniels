@@ -20,7 +20,10 @@ export default defineConfig({
         proxy: { server: 'http://127.0.0.1:1', bypass: '127.0.0.1' },
     },
     projects: [
-        { name: 'ordinateur', use: { viewport: { width: 1440, height: 900 } } },
+        ...['chromium', 'firefox', 'webkit'].map((browserName) => ({
+            name: browserName,
+            use: { browserName, viewport: { width: 1440, height: 900 } },
+        })),
         { name: 'mobile', use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
     ],
 });

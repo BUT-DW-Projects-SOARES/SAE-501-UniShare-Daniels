@@ -150,6 +150,76 @@ trait RideReservationsTrait
         self::assertSame('ouvert', $this->rides->myRides($driver)[0]['statut']);
     }
 
+    public function testStatisticsExcludeTheFirstOfTwoClockJumpsIn1940(): void
+    {
+        $driver = $this->teacher();
+        $id = $this->rides->propose($driver, $this->date, 'aller', '08:30', 1);
+        $this->rides->changeReservation($this->teacher(), $id, true);
+        $this->database->update('trajet', ['date_locale' => '1940-02-25', 'heure_depart' => '02:30:00'], ['id' => $id]);
+        $stats = new \App\Service\Covoiturage\RideStatistics($this->database);
+        $report = $stats->report(
+            new \DateTimeImmutable('1940-02-01'),
+            new \DateTimeImmutable('1941-01-01'),
+            $driver,
+            true,
+        );
+        self::assertSame(0, $report['personalYear']['rides']);
+        self::assertSame([], $report['history']);
+    }
+
+    public function testStatisticsUseRealArrivalTimesAndWeightMonthlyTotals(): void
+    {
+        $driver = $this->teacher();
+        $passenger = $this->teacher();
+        $pair = $this->rides->proposeRoundTrip($driver, $this->date, '08:00', '08:34', 2);
+        foreach ($pair as $id) {
+            $this->rides->changeReservation($passenger, $id, true);
+        }
+        $this->rides->changeReservation($this->teacher(), $pair['aller'], true);
+        $this->database->update(
+            'trajet',
+            ['date_locale' => '2020-03-29', 'heure_depart' => '01:50:00'],
+            ['id' => $pair['aller']],
+        );
+        $this->database->update(
+            'trajet',
+            ['date_locale' => '2020-03-29', 'heure_depart' => '02:30:00'],
+            ['id' => $pair['retour']],
+        );
+        $stats = new \App\Service\Covoiturage\RideStatistics($this->database);
+        $empty = $stats->report(
+            new \DateTimeImmutable('2019-01-01'),
+            new \DateTimeImmutable('2021-01-01'),
+            $driver,
+            true,
+        );
+        self::assertSame(array_fill(0, 12, 0), $empty['personalSeries']);
+        self::assertSame([], $empty['history']);
+        self::assertNull($empty['personalYear']['averageOccupants']);
+        $march = new \DateTimeImmutable('2020-03-01');
+        $report = fn(string $now) => $stats->report($march, new \DateTimeImmutable($now), $driver, true);
+        self::assertSame(0, $report('2020-03-29T03:24:59+02:00')['personalYear']['rides']);
+        self::assertSame(1, $report('2020-03-29T03:25:00+02:00')['personalYear']['rides']);
+        self::assertSame(1, $report('2020-04-01T00:00:00+02:00')['personalYear']['rides']);
+        $this->database->update('trajet', ['date_locale' => '2020-10-25'], ['id' => $pair['retour']]);
+        self::assertSame(1, $report('2020-10-25T02:10:00+01:00')['personalYear']['rides']);
+        self::assertSame(1, $report('2020-10-25T03:04:59+01:00')['personalYear']['rides']);
+        $result = $report('2020-10-25T03:05:00+01:00');
+        self::assertSame(2.5, $result['personalYear']['averageOccupants']);
+        self::assertSame(2, $result['personalYear']['days']);
+        self::assertSame([$pair['aller']], array_keys($result['history']));
+        self::assertSame([0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0], $result['personalSeries']);
+        $this->database->update(
+            'trajet',
+            ['date_locale' => '2020-03-29', 'heure_depart' => '00:00:00'],
+            ['id' => $pair['retour']],
+        );
+        $global = $stats->report($march, new \DateTimeImmutable('2021-01-01'), $driver, false);
+        self::assertSame(1, $global['personalYear']['days']);
+        self::assertSame(2, $global['personalMonth']['rides']);
+        self::assertSame([], $global['history']);
+    }
+
     public function testStatisticsFallBackToCurrentMonthOnNullByte(): void
     {
         $now = new \DateTimeImmutable('2026-03-31 22:30:00 UTC');

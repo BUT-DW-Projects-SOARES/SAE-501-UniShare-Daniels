@@ -15,69 +15,100 @@ final class RideStatistics
     public function report(DateTimeImmutable $month, DateTimeImmutable $now, int $userId, bool $includeHistory): array
     {
         $year = $month->format('Y');
-        $monthKey = $month->format('Y-m');
-        $rows = $this->database->fetchAllAssociative(
-            "SELECT t.id, t.date_locale, t.heure_depart, t.sens, t.conducteur_id,
-                COUNT(r.id) + 1 AS occupants,
-                MAX(CASE WHEN r.passager_id = ? THEN 1 ELSE 0 END) AS participates
-             FROM trajet t JOIN reservation r ON r.trajet_id = t.id AND r.statut = 'active'
-             WHERE t.statut = 'ouvert' AND t.date_locale BETWEEN ? AND ?
-             GROUP BY t.id, t.date_locale, t.heure_depart, t.sens, t.conducteur_id
-             ORDER BY t.date_locale DESC, t.heure_depart DESC, t.id DESC",
-            [$userId, $year . '-01-01', min($year . '-12-31', $now->format('Y-m-d'))],
+        $selected = (int) $month->format('n') - 1;
+        [$finished, $params] = $this->finishedDepartures($year, $now);
+        $rides = "SELECT t.id, t.date_locale, t.heure_depart, t.sens, t.conducteur_id,
+                    COUNT(r.id) + 1 AS occupants,
+                    MAX(CASE WHEN r.passager_id = :passenger THEN 1 ELSE 0 END) AS participates
+                 FROM trajet t JOIN reservation r ON r.trajet_id = t.id AND r.statut = 'active'
+                 WHERE t.statut = 'ouvert' AND $finished
+                 GROUP BY t.id, t.date_locale, t.heure_depart, t.sens, t.conducteur_id";
+        $params += ['passenger' => $userId, 'driver' => $userId];
+        $personal = 'conducteur_id = :driver OR participates = 1';
+        $months = $this->database->fetchAllAssociative(
+            "SELECT MONTH(date_locale) AS period,
+                    COUNT(*) AS general_rides, COUNT(DISTINCT date_locale) AS general_days,
+                    SUM(occupants) AS general_occupants,
+                    SUM(mine) AS personal_rides, COUNT(DISTINCT CASE WHEN mine THEN date_locale END) AS personal_days,
+                    SUM(CASE WHEN mine THEN occupants ELSE 0 END) AS personal_occupants
+             FROM (SELECT trips.*, ($personal) AS mine FROM ($rides) trips) totals
+             GROUP BY MONTH(date_locale)",
+            $params,
         );
 
         $counts = array_fill_keys(
             ['generalMonth', 'generalYear', 'personalMonth', 'personalYear'],
-            [
-                'rides' => 0,
-                'days' => [],
-                'occupants' => 0,
-            ],
+            ['rides' => 0, 'days' => 0, 'occupants' => 0],
         );
-        $history = [];
-        $generalSeries = $personalSeries = array_fill(0, 12, 0);
-        $duration = new DateInterval('PT' . RideService::ESTIMATED_TRAVEL_MINUTES . 'M');
-        foreach ($rows as $row) {
-            $departure = RideService::departure($row['date_locale'], $row['heure_depart']);
-            if ($departure === null || $departure->add($duration) > $now) {
-                continue;
-            }
-
-            $index = (int) $departure->format('n') - 1;
-            ++$generalSeries[$index];
-            $inMonth = str_starts_with($row['date_locale'], $monthKey);
-            $personal = (int) $row['conducteur_id'] === $userId || (bool) $row['participates'];
-            $keys = ['generalYear'];
-            if ($inMonth) {
-                $keys[] = 'generalMonth';
-            }
-            if ($personal) {
-                ++$personalSeries[$index];
-                $keys[] = 'personalYear';
-                if ($inMonth) {
-                    $keys[] = 'personalMonth';
-                    if ($includeHistory) {
-                        $history[(int) $row['id']] = $row + ['companions' => []];
+        $series = ['general' => array_fill(0, 12, 0), 'personal' => array_fill(0, 12, 0)];
+        foreach ($months as $row) {
+            $index = (int) $row['period'] - 1;
+            foreach (['general', 'personal'] as $scope) {
+                $series[$scope][$index] = (int) $row[$scope . '_rides'];
+                foreach (['rides', 'days', 'occupants'] as $metric) {
+                    $value = (int) $row[$scope . '_' . $metric];
+                    $counts[$scope . 'Year'][$metric] += $value;
+                    if ($index === $selected) {
+                        $counts[$scope . 'Month'][$metric] = $value;
                     }
                 }
             }
-            foreach ($keys as $key) {
-                ++$counts[$key]['rides'];
-                $counts[$key]['days'][$row['date_locale']] = true;
-                $counts[$key]['occupants'] += (int) $row['occupants'];
-            }
-        }
-
-        if ($history) {
-            $this->addCompanions($history, $userId);
         }
         foreach ($counts as &$count) {
-            $count['days'] = count($count['days']);
             $count['averageOccupants'] = $count['rides'] ? $count['occupants'] / $count['rides'] : null;
         }
         unset($count);
-        return $counts + compact('history', 'generalSeries', 'personalSeries');
+
+        $history = [];
+        if ($includeHistory && $counts['personalMonth']['rides']) {
+            $params['first'] = $month->format('Y-m-01');
+            $params['last'] = $month->format('Y-m-t');
+            $rows = $this->database->fetchAllAssociative(
+                "$rides HAVING ($personal)
+                 ORDER BY date_locale DESC, heure_depart DESC, id DESC",
+                $params,
+            );
+            foreach ($rows as $row) {
+                $history[(int) $row['id']] = $row + ['companions' => []];
+            }
+            if ($history) {
+                $this->addCompanions($history, $userId);
+            }
+        }
+        return $counts + [
+            'history' => $history,
+            'generalSeries' => $series['general'],
+            'personalSeries' => $series['personal'],
+        ];
+    }
+
+    private function finishedDepartures(string $year, DateTimeImmutable $now): array
+    {
+        $zone = new \DateTimeZone('Europe/Paris');
+        $cutoff = $now->setTimezone($zone)->sub(new DateInterval('PT' . RideService::ESTIMATED_TRAVEL_MINUTES . 'M'));
+        $start = new DateTimeImmutable($year . '-01-01', $zone);
+        $params = ['first' => $year . '-01-01', 'last' => min($year . '-12-31', $cutoff->format('Y-m-d'))];
+        $sql = 't.date_locale BETWEEN :first AND :last AND t.heure_depart BETWEEN \'00:00:00\' AND \'23:59:59\'';
+        $offset = $start->getOffset();
+        foreach (
+            $zone->getTransitions($start->getTimestamp(), $start->modify('+1 year')->getTimestamp())
+            as $index => $transition
+        ) {
+            $delta = $transition['offset'] - $offset;
+            $offset = $transition['offset'];
+            $change = $transition['ts'];
+            if ($delta > 0) {
+                // Une année peut comporter plusieurs sauts d'heure, comme en 1940.
+                $sql .= " AND TIMESTAMP(t.date_locale, t.heure_depart) NOT BETWEEN :gapStart$index AND :gapEnd$index";
+                $params['gapStart' . $index] = gmdate('Y-m-d H:i:s', $change + $offset - $delta);
+                $params['gapEnd' . $index] = gmdate('Y-m-d H:i:s', $change + $offset - 1);
+            } elseif ($delta < 0 && $cutoff->getTimestamp() >= $change + $delta && $cutoff->getTimestamp() < $change) {
+                // RideRules interprète l'heure répétée en hiver, après la première occurrence.
+                $cutoff = $cutoff->setTimestamp($change + $delta - 1);
+            }
+        }
+        $params['cutoff'] = $cutoff->format('Y-m-d H:i:s');
+        return [$sql . ' AND TIMESTAMP(t.date_locale, t.heure_depart) <= :cutoff', $params];
     }
 
     private function addCompanions(array &$history, int $userId): void

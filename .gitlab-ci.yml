@@ -94,7 +94,7 @@ test:browser:
     - composer install --no-interaction --prefer-dist --no-progress
     - DATABASE_URL="${DATABASE_URL}?serverVersion=10.11.2-MariaDB" php bin/console importmap:install
     - npm ci --no-audit --no-fund
-    - npx playwright install --with-deps --only-shell chromium
+    - npx playwright install --with-deps --only-shell chromium firefox webkit
   script:
     - npm run test:browser
 
