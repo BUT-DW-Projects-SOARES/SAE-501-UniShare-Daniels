@@ -94,9 +94,12 @@ test:browser:
     - composer install --no-interaction --prefer-dist --no-progress
     - DATABASE_URL="${DATABASE_URL}?serverVersion=10.11.2-MariaDB" php bin/console importmap:install
     - npm ci --no-audit --no-fund
-    - npx playwright install --with-deps --only-shell chromium firefox webkit
+    - npx playwright install-deps chromium firefox webkit
+    # Les moteurs et le serveur Symfony utilisent le compte non privilégié de l’image Node.
+    - install -d -o node -g node test-results
+    - runuser -u node -- npx playwright install --only-shell chromium firefox webkit
   script:
-    - npm run test:browser
+    - runuser -u node -- npm run test:browser
 
 .plesk:
   stage: deploy
