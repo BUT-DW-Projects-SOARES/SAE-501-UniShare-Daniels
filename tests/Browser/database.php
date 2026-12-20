@@ -15,7 +15,7 @@ if (
     throw new RuntimeException('Instance navigateur refusée.');
 }
 $expected = 'test_unishare_browser_' . $id . '_test';
-$kernel = new Kernel($_SERVER['APP_ENV'], true);
+$kernel = new Kernel($_SERVER['APP_ENV'], (bool) $_SERVER['APP_DEBUG']);
 $kernel->boot();
 $db = $kernel->getContainer()->get('doctrine')->getConnection();
 $params = $db->getParams();

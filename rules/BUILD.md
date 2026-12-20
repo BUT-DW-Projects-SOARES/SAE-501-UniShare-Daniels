@@ -1,6 +1,6 @@
 # Installation, tests et livraison
 
-Version 1.6.0 | Mise à jour le 20 décembre 2026
+Version 1.7.0 | Mise à jour le 20 décembre 2026
 
 ## Git
 
@@ -44,13 +44,17 @@ Pour Playwright, définir `DATABASE_URL` avec un compte MariaDB local de test et
 
 Les trois parcours sont indépendants sur les cinq profils. Pour isoler une vérification, ajouter `-- --project=chromium --grep Modifier` ou `-- --project=chromium --grep Refuser` à `npm run test:browser`. Avec la même configuration, exécuter séparément `npm run test:load` en local pour mesurer dix vagues de trois lectures authentifiées du calendrier. Toute redirection ou réponse inattendue fait échouer la mesure.
 
+Réserver `npm run test:load:extended` à la [préparation locale](../docs/exploitation.md#mesure-locale-des-requêtes-simultanées) avec PHP-FPM, Node.js 22 et MariaDB sur `127.0.0.1`, hors CI et sans URL publique. Vérifier 8 000 lectures du calendrier puis 24 000 lectures mixtes sans erreur. Relever médiane, p95 et maximum sans seuil matériel. Exiger une réservation active et 19 refus de capacité sur chacun des cinq trajets d’une place.
+
 Le test PHPUnit `testAnnualGlobalStatisticsKeepTwelveRowsForTwelveHundredTrips` compare le volume de lignes SQL reçues (`Rows_sent`) pour 48 puis 1 200 trajets. Distinguer les résultats de l’émulation tactile et de l’arbre d’accessibilité des [essais sur appareils réels](../docs/exploitation.md#parcours-playwright).
 
 ## GitLab et Plesk
 
 GitLab exécute trois jobs de test sur les merge requests et la branche par défaut. `test` vérifie PHP 8.3, MariaDB, Symfony et Mailer. `test:javascript` contrôle le formatage et les tests JavaScript. `test:browser` exécute les parcours Playwright avec son propre service MariaDB 10.11.
 
-Les audits Composer et importmap font partie de `test` et l’audit npm de `test:javascript`. Corriger les versions signalées sans exclure d’avis. Une panne de registre demande une nouvelle vérification. Pour le contrôle importmap, le code 1 signale un avis et le code 2 un inventaire ou un registre indisponible ou invalide.
+Dans `test`, vérifier les dépendances de production avec `composer audit --locked --no-dev`, le verrou complet avec `composer audit --locked` et l’importmap avec `php tests/audit-importmap.php`. Dans `test:javascript`, lancer `npm audit`. Tout échec bloque le job. Corriger les versions signalées sans exclure d’avis. Une panne de registre demande une nouvelle vérification. Pour le contrôle importmap, le code 1 signale un avis et le code 2 un inventaire ou un registre indisponible ou invalide.
+
+Le job `test` affiche la taille de `deploy/deploy.sh` via `bash tests/Shell/deploy-size.sh`. Dès 500 lignes, examiner les responsabilités séparables. Le seuil seul ne bloque jamais le job.
 
 Le job `deploy` publie réellement sur Plesk uniquement depuis la branche par défaut du projet `61343` (main du groupe). Vérifier son résultat avant d'annoncer un déploiement.
 
