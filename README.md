@@ -175,6 +175,7 @@ Ouvrir <https://127.0.0.1:8000/calendrier>. Symfony CLI sert les ressources Asse
 | `php bin/phpunit` | Lancer les tests PHP |
 | `npm run test:javascript` | Lancer les tests JavaScript |
 | `npm run test:browser` | Tester les parcours Chromium, Firefox et WebKit sur ordinateur et Chromium et WebKit en émulation mobile tactile après [préparation](docs/exploitation.md#parcours-playwright) |
+| `npm run test:load:extended` | Vérifier hors CI 32 000 lectures HTTP et cinq courses à la dernière place avec [80 sessions locales](docs/exploitation.md#mesure-locale-des-requêtes-simultanées) |
 | `npm run test:load` | Mesurer localement 30 lectures du calendrier en trois sessions simultanées après la [même préparation](docs/exploitation.md#parcours-playwright) |
 
 ## Tâches planifiées (cron Plesk)
@@ -258,6 +259,8 @@ composer audit --locked
 npm audit
 php tests/audit-importmap.php
 ```
+
+Le job `test` affiche également la longueur de `deploy/deploy.sh` avec [le contrôle de taille](tests/Shell/deploy-size.sh). Dès 500 lignes, un avis invite à examiner les responsabilités séparables. La longueur seule ne bloque jamais la livraison.
 
 Les audits consultent les registres en ligne. Le job `test` vérifie le verrou Composer de production, puis le verrou complet et les versions npm épinglées dans `importmap.php` (extension PHP cURL). Le job `test:javascript` vérifie `package-lock.json`. Un avis ou une erreur du registre bloque le job. En cas d’indisponibilité, relancer le contrôle après rétablissement du service.
 

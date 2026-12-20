@@ -46,6 +46,7 @@ test:
     - bash tests/Shell/install-cron.sh
     - bash tests/Shell/cron-log.sh
     - bash tests/Shell/publish.sh
+    - bash tests/Shell/deploy-size.sh
     - php bin/console importmap:install
     - php bin/console cache:warmup
     - php bin/console lint:twig templates
