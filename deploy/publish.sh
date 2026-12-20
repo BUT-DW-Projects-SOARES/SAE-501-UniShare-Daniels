@@ -37,7 +37,7 @@ excludes=(
     --exclude '/.env.*'
     --exclude '/deploy.sh' --exclude '/deploy.log' --exclude '/.deployed-sha'
 )
-rsync -az --partial "${excludes[@]}" ./ "$target:$prepared/app/"
+rsync -az --chmod=go-w --partial "${excludes[@]}" ./ "$target:$prepared/app/"
 # Le processus distant possède le nettoyage dès qu'il peut modifier l'application.
 handed_off=yes
 $RSYNC_RSH "$target" "bash '$prepared/app/deploy/deploy.sh' --publish '$app' '$revision'" || {

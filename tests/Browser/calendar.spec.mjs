@@ -62,7 +62,13 @@ test('Publier un aller-retour, réserver l’aller et consulter les statistiques
         await page.goto('/calendrier');
         if (isMobile) {
             expect(page.viewportSize().width).toBe(390);
-            expect(await page.evaluate(() => navigator.maxTouchPoints)).toBeGreaterThan(0);
+            // WebKit peut signaler zéro point malgré les événements tactiles émulés.
+            const email = page.getByLabel('Adresse e-mail');
+            await email.evaluate((field) => {
+                field.addEventListener('touchstart', () => (field.dataset.touched = 'yes'), { once: true });
+            });
+            await email.tap();
+            await expect(email).toHaveAttribute('data-touched', 'yes');
         }
         await expect(page).toHaveURL(/\/connexion$/);
         await fits(page);
@@ -141,7 +147,12 @@ test('Publier un aller-retour, réserver l’aller et consulter les statistiques
     const warning = proposal.locator('[data-travel-minutes]');
     await back.fill('08:04');
     await expect(warning).toBeVisible();
+    const status = proposal.locator('[role=status]:has([data-travel-minutes])');
+    await expect(status).toHaveAttribute('aria-atomic', 'true');
+    await expect(status).toMatchAriaSnapshot(`- status:
+  - paragraph: Le retour de 08:04 précède l’arrivée estimée à l’IUT à 08:05 (aller à 07:30). Vous pouvez conserver ces horaires.`);
     await back.fill('08:05');
+    await expect(status).toHaveText('');
     await expect(warning).toBeHidden();
     await back.fill('08:04');
     await expect(warning).toBeVisible();
@@ -184,8 +195,10 @@ test('Publier un aller-retour, réserver l’aller et consulter les statistiques
         await admin.goto('/admin/trajets/' + returnId);
         const adminTime = admin.locator('#trip-time');
         const adminWarning = admin.locator('[data-associated-time]');
+        await expect(admin.locator('#trip-date, #trip-direction')).toHaveCount(0);
         await adminTime.fill('08:05');
         await expect(adminWarning).toBeHidden();
+        await expect(adminWarning).toHaveText('');
         await adminTime.fill('08:04');
         await expect(adminWarning).toBeVisible();
         await expect(adminWarning).toContainText('07:30');

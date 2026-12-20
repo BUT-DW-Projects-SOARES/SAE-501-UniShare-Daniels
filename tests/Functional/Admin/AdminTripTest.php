@@ -96,6 +96,41 @@ final class AdminTripTest extends TestCase
         self::assertNotNull($this->admin->crew($pair['aller']));
     }
 
+    public function testLinkedTripKeepsItsDateAndDirectionEvenAfterCancellation(): void
+    {
+        $admin = $this->teacher();
+        $this->db->update('utilisateur', ['role' => 'ROLE_ADMIN'], ['id' => $admin]);
+        $email = $this->db->fetchOne('SELECT email FROM utilisateur WHERE id = ?', [$admin]);
+        $pair = $this->rides->proposeRoundTrip($this->teacher(), $this->date, '08:00', '17:00', 2);
+        $browser = new KernelBrowser($this->kernel);
+        $browser->disableReboot();
+        $browser->loginUser(new User($admin, $email, 'Camille Test', 'ROLE_ADMIN', 'fixture'));
+        $path = '/admin/trajets/' . $pair['aller'];
+        foreach ([true, false] as $active) {
+            if (!$active) {
+                $this->admin->cancelTrip($pair['retour']);
+            }
+            $page = $browser->request('GET', $path);
+            self::assertCount(0, $page->filter('#trip-date, #trip-direction'));
+            self::assertCount(2, $page->filter('input[type=hidden][name=date], input[type=hidden][name=sens]'));
+            self::assertCount((int) $active, $page->filter('[data-associated-time]'));
+            $form = $page->selectButton('Enregistrer le trajet')->form();
+            foreach (
+                [
+                    ['sens' => 'retour'],
+                    ['date' => (new \DateTimeImmutable($this->date))->modify('+1 day')->format('Y-m-d')],
+                ]
+                as $tampered
+            ) {
+                $browser->request('POST', $path . '/modifier', $tampered + $form->getPhpValues());
+                self::assertStringContainsString('Les trajets liés doivent garder', $browser->followRedirect()->text());
+            }
+            $form['heure'] = $active ? '08:30' : '09:00';
+            $browser->submit($form);
+            self::assertStringContainsString('Le trajet a été modifié.', $browser->followRedirect()->text());
+        }
+    }
+
     public function testBulkDeletionRequiresAdminTokenAndConfirmation(): void
     {
         $driver = $this->teacher();

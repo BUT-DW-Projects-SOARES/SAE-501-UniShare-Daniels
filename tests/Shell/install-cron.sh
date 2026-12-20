@@ -5,6 +5,7 @@ project="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 fixture="$(mktemp -d "${TMPDIR:-/tmp}/unishare-cron-test.XXXXXXXX")"
 app="$fixture/app-sae501-unishare"
 cleanup() {
+    rm -f -- "$app/deploy/"{purge,presence}-cron.sh "$app/var/"purge-{accounts,presence}.log{,.1}
     rm -f -- "$app/deploy/cron-activity.sh" "$fixture/.unishare-activity.lock" "$fixture/.unishare-maintenance"
     rm -f -- "$fixture/.unishare-publish.lock" "$fixture/foreign.lock"
     rm -f -- "$fixture/bin/crontab" "$fixture/bin/php" "$fixture/state" "$fixture/expected" "$app/deploy/install-cron.sh" "$app/deploy/cron-log.sh" "$app/deploy/token-finalization-cron.sh" "$app/deploy/ride-mail-cron.sh" "$app/var/crontab-before-unishare.latest" "$app/var/push.log" "$app/var/ade-sync.log" "$app/var/token-finalization.log" "$app/var/ride-mails.log"
@@ -12,7 +13,7 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir -p -- "$fixture/bin" "$app/deploy" "$app/var"
-cp -- "$project/deploy/install-cron.sh" "$project/deploy/cron-log.sh" "$project/deploy/cron-activity.sh" \
+cp -- "$project/deploy/"{purge,presence}-cron.sh "$project/deploy/install-cron.sh" "$project/deploy/cron-log.sh" "$project/deploy/cron-activity.sh" \
     "$project/deploy/token-finalization-cron.sh" "$project/deploy/ride-mail-cron.sh" "$app/deploy/"
 cat >"$fixture/bin/crontab" <<'SH'
 #!/usr/bin/env bash
@@ -37,6 +38,8 @@ set -eu
 test "$APP_ENV" = prod
 test "$APP_DEBUG" = 0
 case "$*" in
+    'bin/console app:purge-comptes-non-valides --no-interaction') echo comptes ;;
+    'bin/console app:purge-presences --no-interaction') echo presences ;;
     'bin/console app:finalize-account-tokens --no-interaction') printf 'Commande de reprise exécutée.\n' ;;
     'bin/console app:ride-mails:send --no-interaction') printf 'Relance des courriels exécutée.\n' ;;
     *) exit 1 ;;
@@ -70,7 +73,24 @@ test "$(cat "$CRON_STATE")" = '0 4 * * * /usr/local/bin/other-project-task'
 flock -u 8
 exec 8>&-
 
+printf '%s\n' '15 3 * * * old >> old.log 2>&1 # unishare-accounts-purge' '*/5 * * * * old >> old.log 2>&1 # unishare-presence-purge' >>"$CRON_STATE"
 bash "$app/deploy/install-cron.sh"
+for task in accounts presence; do
+    entry="$(grep -F "# unishare-$task-purge" "$CRON_STATE")"
+    [[ "$entry" != *">>"* ]]
+    if [ "$task" = accounts ]; then
+        [[ "$entry" = '15 3 * * * '* ]]
+        expected=comptes
+    else
+        [[ "$entry" = '*/5 * * * * '* ]]
+        expected=presences
+    fi
+    log="$app/var/purge-$task.log"
+    truncate -s 1048576 "$log"
+    bash -c "$(cut -d ' ' -f6- <<< "$entry")"
+    grep -Fxq "$expected" "$log"
+    test "$(wc -c < "$log.1")" -eq 1048576
+done
 cp -- "$CRON_STATE" "$fixture/expected"
 exec 9>>"$fixture/.unishare-publish.lock"
 flock -x 9

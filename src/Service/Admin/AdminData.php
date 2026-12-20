@@ -64,9 +64,9 @@ final class AdminData
         return $this->tripsService->cancelTrip($id);
     }
 
-    public function editTrip(int $id, string $date, string $direction, string $time, int $capacity): void
+    public function editTrip(int $id, string $date, string $direction, string $time, int $capacity): bool
     {
-        $this->tripsService->editTrip($id, $date, $direction, $time, $capacity);
+        return $this->tripsService->editTrip($id, $date, $direction, $time, $capacity);
     }
 
     public function deleteTrip(int $id): void

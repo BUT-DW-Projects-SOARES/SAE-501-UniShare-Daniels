@@ -64,6 +64,11 @@ fi
 exec bash -ec "$2"
 SH
 
+chmod 777 "$sandbox/source" "$sandbox/source/public" "$sandbox/source/deploy/deploy.sh"
+chmod 666 "$sandbox/source/code.txt" "$sandbox/source/public/new.txt"
+touch "$sandbox/source/private" "$sandbox/source/same"
+chmod 600 "$sandbox/source/private"
+chmod 666 "$sandbox/source/same"
 cat >"$shims/rsync" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -83,6 +88,8 @@ case "$source:$target" in
         fi
         ;;
     */.unishare-prepare.*/app/:"$active")
+        test "$(stat -c %a "$source")" = 755
+        test "$(stat -c %a "$source/code.txt")" = 644
         test -f "$PUBLISH_TEST_DIRECTORY/migration-done"
         test -f "$PUBLISH_TEST_DIRECTORY/vhost/.unishare-maintenance"
         if flock -n -s "$PUBLISH_TEST_DIRECTORY/vhost/.unishare-activity.lock" true; then exit 41; fi
@@ -311,6 +318,9 @@ reset_active() {
     printf '%s\n' lets-encrypt >"$web/.well-known/proof"
     printf '%s\n' 'MAILTO=""' '* * * * * /bin/other' '* * * * * /bin/previous-mail # unishare-ride-mail-send' \
         '* * * * * /bin/previous-push # unishare-push-send' >"$sandbox/crontab-original"
+    touch "$live/same"
+    chmod 666 "$live/same"
+    chmod 777 "$live" "$web"
     cp "$sandbox/crontab-original" "$sandbox/crontab"
 }
 
@@ -328,6 +338,9 @@ assert_state_kept() {
 }
 
 assert_old_release() {
+    test "$(stat -c %a "$live/same")" = 666
+    test "$(stat -c %a "$live")" = 777
+    test "$(stat -c %a "$web")" = 777
     test "$(cat "$live/code.txt")" = old-code
     test "$(cat "$live/retired.txt")" = old-retired
     test "$(cat "$live/vendor/vendor.txt")" = old-vendor
@@ -450,6 +463,13 @@ reset_active
 bash deploy/publish.sh fixture "$live" "$revision"
 test "$(cat "$PUBLISH_TEST_LOG")" = "$(printf '%s\n' staging composer cache importmap assets warmup base migration runtime publication activation)"
 test "$(cat "$live/.deployed-sha")" = "$revision"
+for path in "$live" "$web" "$live/public" "$live/deploy/deploy.sh"; do
+    test "$(stat -c %a "$path")" = 755
+done
+for path in "$live/code.txt" "$live/same" "$web/new.txt"; do
+    test "$(stat -c %a "$path")" = 644
+done
+test "$(stat -c %a "$live/private")" = 600
 test "$(cat "$live/code.txt")" = new-code
 test "$(cat "$web/new.txt")" = new-public
 test "$(cat "$web/.htaccess")" = new-htaccess

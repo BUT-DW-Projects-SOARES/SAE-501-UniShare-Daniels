@@ -118,6 +118,17 @@ final class AdminActionsTest extends TestCase
         $page = $browser->request('GET', '/admin/trajets/' . $id);
         $form = $page->filter('form[action="' . $edit . '"]')->form();
         $time = fn() => $this->connection->fetchOne('SELECT heure_depart FROM trajet WHERE id = ?', [$id]);
+        self::assertCount(1, $page->filter('#trip-date'));
+        self::assertCount(1, $page->filter('#trip-direction'));
+        $browser->submit($form);
+        $page = $browser->followRedirect();
+        self::assertStringContainsString('Aucune modification du trajet.', $page->text());
+        self::assertSame(
+            0,
+            (int) $this->connection->fetchOne('SELECT COUNT(*) FROM notification WHERE utilisateur_id = ?', [
+                $driver->getId(),
+            ]),
+        );
         $form['heure'] = '08:15';
         $browser->loginUser($driver);
         $browser->submit($form);
@@ -134,6 +145,7 @@ final class AdminActionsTest extends TestCase
         self::assertSame(303, $browser->getResponse()->getStatusCode());
         self::assertSame('08:15:00', $time());
         $page = $browser->followRedirect();
+        self::assertStringContainsString('Le trajet a été modifié.', $page->text());
         $browser->submit($page->selectButton('Annuler le trajet')->form());
         self::assertSame(303, $browser->getResponse()->getStatusCode());
         self::assertSame('annule', $this->connection->fetchOne('SELECT statut FROM trajet WHERE id = ?', [$id]));

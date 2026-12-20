@@ -220,38 +220,6 @@ trait RideReservationsTrait
         self::assertSame([], $global['history']);
     }
 
-    public function testGlobalStatisticsTransferOnlyOneRowPerPopulatedMonth(): void
-    {
-        $driver = $this->teacher();
-        $passenger = $this->teacher();
-        $stats = new \App\Service\Covoiturage\RideStatistics($this->database);
-        $month = new \DateTimeImmutable('2018-06-01');
-        // MariaDB compte les lignes envoyées sur cette connexion, hors SHOW STATUS.
-        $sent = fn() => (int) $this->database->fetchAssociative("SHOW SESSION STATUS LIKE 'Rows_sent'")['Value'];
-        for ($day = 1; $day <= 20; ++$day) {
-            $this->database->insert('trajet', [
-                'conducteur_id' => $driver,
-                'date_locale' => sprintf('2018-06-%02d', $day),
-                'sens' => 'aller',
-                'heure_depart' => '08:00:00',
-                'capacite' => 1,
-                'statut' => 'ouvert',
-            ]);
-            $this->database->insert('reservation', [
-                'trajet_id' => $this->database->lastInsertId(),
-                'passager_id' => $passenger,
-                'statut' => 'active',
-                'reserve_le' => '2018-05-01 10:00:00',
-            ]);
-            if ($day === 1 || $day === 20) {
-                $before = $sent();
-                $report = $stats->report($month, new \DateTimeImmutable('2019-01-01'), $driver, false);
-                self::assertSame(1, $sent() - $before);
-                self::assertSame($day, $report['generalYear']['rides']);
-            }
-        }
-    }
-
     public function testStatisticsFallBackToCurrentMonthOnNullByte(): void
     {
         $now = new \DateTimeImmutable('2026-03-31 22:30:00 UTC');

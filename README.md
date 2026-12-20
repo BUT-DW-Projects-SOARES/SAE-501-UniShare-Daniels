@@ -174,7 +174,7 @@ Ouvrir <https://127.0.0.1:8000/calendrier>. Symfony CLI sert les ressources Asse
 | `php bin/console app:ride-mails:send` | Traiter la file des courriels de covoiturage |
 | `php bin/phpunit` | Lancer les tests PHP |
 | `npm run test:javascript` | Lancer les tests JavaScript |
-| `npm run test:browser` | Tester les parcours Chromium, Firefox et WebKit sur ordinateur et Chromium en émulation mobile tactile après [préparation](docs/exploitation.md#parcours-playwright) |
+| `npm run test:browser` | Tester les parcours Chromium, Firefox et WebKit sur ordinateur et Chromium et WebKit en émulation mobile tactile après [préparation](docs/exploitation.md#parcours-playwright) |
 
 ## Tâches planifiées (cron Plesk)
 
@@ -254,7 +254,7 @@ npm run test:javascript
 npm run format:check
 ```
 
-Les tests fonctionnels utilisent `unishare_test`. Les trois jobs de la [CI GitLab](.gitlab-ci.yml) sont `test` (PHP, migrations, conteneur Symfony et Mailer), `test:javascript` (formatage et JavaScript) et `test:browser` (Chromium, Firefox et WebKit sur ordinateur et Chromium en émulation mobile tactile).
+Les tests fonctionnels utilisent `unishare_test`. Les trois jobs de la [CI GitLab](.gitlab-ci.yml) sont `test` (PHP, migrations, conteneur Symfony et Mailer), `test:javascript` (formatage et JavaScript) et `test:browser` (Chromium, Firefox et WebKit sur ordinateur et Chromium et WebKit en émulation mobile tactile).
 
 Avant `npm run test:browser`, suivre la [préparation Playwright](docs/exploitation.md#parcours-playwright). Le lanceur utilise une copie temporaire, une base MariaDB dédiée suffixée `_test` et le port local 8137. Les envois de courriels y sont désactivés.
 

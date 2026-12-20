@@ -24,6 +24,9 @@ export default defineConfig({
             name: browserName,
             use: { browserName, viewport: { width: 1440, height: 900 } },
         })),
-        { name: 'mobile', use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
+        ...['chromium', 'webkit'].map((browserName) => ({
+            name: browserName + '-mobile',
+            use: { browserName, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+        })),
     ],
 });

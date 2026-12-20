@@ -32,22 +32,30 @@ function warn(warning, date, departure, back) {
     const start = instant(date, departure);
     const end = instant(date, back);
     const arrival = start + Number(warning.dataset.travelMinutes) * 60000;
-    warning.hidden = !(end > start && end < arrival);
-    if (warning.hidden) return;
-    warning.querySelector('[data-outbound]').textContent = displayTime.format(start);
-    warning.querySelector('[data-return]').textContent = displayTime.format(end);
-    warning.querySelector('[data-arrival]').textContent = displayTime.format(arrival);
+    const message =
+        end > start && end < arrival
+            ? `Le retour de ${displayTime.format(end)} précède l’arrivée estimée à l’IUT à ${displayTime.format(arrival)} (aller à ${displayTime.format(start)}). Vous pouvez conserver ces horaires.`
+            : '';
+    setWarning(warning, message);
+}
+
+function setWarning(warning, message) {
+    // Une seule mutation par annonce, même quand input et change se suivent.
+    warning.hidden = !message;
+    if (warning.textContent !== message) warning.textContent = message;
 }
 
 function initEdits(signal) {
     for (const warning of document.querySelectorAll('[data-associated-time]')) {
         const form = warning.closest('form');
         const { associatedTime, associatedDate, direction } = warning.dataset;
+        let cleared = false;
         const update = () => {
+            if (cleared) return;
             const date = form.elements.date.value;
             const time = form.querySelector('input[type="time"]').value;
             if (date !== associatedDate || (form.elements.sens ?? form.elements.direction).value !== direction) {
-                warning.hidden = true;
+                setWarning(warning, '');
                 return;
             }
             if (direction === 'aller') warn(warning, date, time, associatedTime);
@@ -56,6 +64,12 @@ function initEdits(signal) {
         form.addEventListener('input', update, { signal });
         form.addEventListener('change', update, { signal });
         form.addEventListener('reset', () => queueMicrotask(update), { signal });
+        const clear = () => {
+            cleared = true;
+            setWarning(warning, '');
+        };
+        document.addEventListener('turbo:before-cache', clear, { signal });
+        signal?.addEventListener('abort', clear, { once: true });
         update();
     }
 }
