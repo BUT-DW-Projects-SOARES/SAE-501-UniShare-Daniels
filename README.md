@@ -253,7 +253,13 @@ php bin/phpunit
 npm ci
 npm run test:javascript
 npm run format:check
+composer audit --locked --no-dev
+composer audit --locked
+npm audit
+php tests/audit-importmap.php
 ```
+
+Les audits consultent les registres en ligne. Le job `test` vérifie le verrou Composer de production, puis le verrou complet et les versions npm épinglées dans `importmap.php` (extension PHP cURL). Le job `test:javascript` vérifie `package-lock.json`. Un avis ou une erreur du registre bloque le job. En cas d’indisponibilité, relancer le contrôle après rétablissement du service.
 
 Les tests fonctionnels utilisent `unishare_test`. Les trois jobs de la [CI GitLab](.gitlab-ci.yml) sont `test` (PHP, migrations, conteneur Symfony et Mailer), `test:javascript` (formatage et JavaScript) et `test:browser` (Chromium, Firefox et WebKit sur ordinateur et Chromium et WebKit en émulation mobile tactile).
 

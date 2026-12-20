@@ -75,6 +75,7 @@ trait AccountProfileTrait
         $client->request('GET', '/compte/photo/' . $user->getId());
         self::assertResponseIsSuccessful();
         self::assertResponseHeaderSame('Content-Type', 'image/png');
+        self::assertResponseHeaderSame('Content-Security-Policy', "default-src 'none'");
         self::assertResponseHeaderSame('X-Content-Type-Options', 'nosniff');
         self::assertStringContainsString('no-store', $client->getResponse()->headers->get('Cache-Control'));
         self::assertNotFalse(getimagesizefromstring($client->getResponse()->getContent()));

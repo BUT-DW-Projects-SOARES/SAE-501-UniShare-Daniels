@@ -1,6 +1,6 @@
 # Installation, tests et livraison
 
-Version 1.5.0 | Mise à jour le 20 décembre 2026
+Version 1.6.0 | Mise à jour le 20 décembre 2026
 
 ## Git
 
@@ -33,6 +33,7 @@ Pour chaque fonctionnalité ou correction, ajouter ou adapter au moins un test p
 | --- | --- |
 | Documentation | Vérifier liens, chemins, commandes et `git diff --check` |
 | PHP et configuration | `php -l` sur les fichiers PHP modifiés, `composer validate --strict`, `php tests/environment.php`, `php bin/console lint:container` |
+| Dépendances | `composer audit --locked --no-dev`, `composer audit --locked`, `php tests/audit-importmap.php` (cURL), `npm audit` |
 | Twig et interface | `php bin/console lint:twig templates`, `npm run format:check`, `npm run test:javascript`, navigation Turbo sur mobile et ordinateur |
 | Parcours Playwright | Suivre la [préparation locale](../docs/exploitation.md#parcours-playwright), puis lancer `npm run test:browser` sous Bash pour vérifier les parcours dans Chromium, Firefox et WebKit sur ordinateur et Chromium et WebKit en émulation mobile tactile. |
 | Doctrine | `php bin/console doctrine:migrations:migrate --env=test --no-interaction` puis `php bin/console doctrine:schema:validate --env=test` |
@@ -48,6 +49,8 @@ Le test PHPUnit `testAnnualGlobalStatisticsKeepTwelveRowsForTwelveHundredTrips` 
 ## GitLab et Plesk
 
 GitLab exécute trois jobs de test sur les merge requests et la branche par défaut. `test` vérifie PHP 8.3, MariaDB, Symfony et Mailer. `test:javascript` contrôle le formatage et les tests JavaScript. `test:browser` exécute les parcours Playwright avec son propre service MariaDB 10.11.
+
+Les audits Composer et importmap font partie de `test` et l’audit npm de `test:javascript`. Corriger les versions signalées sans exclure d’avis. Une panne de registre demande une nouvelle vérification. Pour le contrôle importmap, le code 1 signale un avis et le code 2 un inventaire ou un registre indisponible ou invalide.
 
 Le job `deploy` publie réellement sur Plesk uniquement depuis la branche par défaut du projet `61343` (main du groupe). Vérifier son résultat avant d'annoncer un déploiement.
 

@@ -41,6 +41,12 @@ function controls(driver, baseURL, isMobile) {
         else await locator.click();
     };
     async function login(page, user) {
+        await page.exposeFunction('reportCsp', (directive) => errors.push('CSP ' + directive));
+        await page.addInitScript(() => {
+            document.addEventListener('securitypolicyviolation', (event) => {
+                window.reportCsp(event.effectiveDirective + ' ' + event.blockedURI.split(':')[0]);
+            });
+        });
         page.on('pageerror', (error) => errors.push(error.message));
         page.on('response', (response) => {
             if (response.status() >= 500) errors.push(response.status() + ' ' + new URL(response.url()).pathname);
