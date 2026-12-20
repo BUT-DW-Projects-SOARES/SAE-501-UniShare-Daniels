@@ -264,6 +264,8 @@ Le job `test` affiche également la longueur de `deploy/deploy.sh` avec [le cont
 
 Les audits consultent les registres en ligne. Le job `test` vérifie le verrou Composer de production, puis le verrou complet et les versions npm épinglées dans `importmap.php` (extension PHP cURL). Le job `test:javascript` vérifie `package-lock.json`. Un avis ou une erreur du registre bloque le job. En cas d’indisponibilité, relancer le contrôle après rétablissement du service.
 
+Chaque lundi à 8 h (heure de Paris), la [planification GitLab du groupe](docs/exploitation.md#audit-hebdomadaire) lance uniquement `audit:dependencies` sur `main`, même sans nouveau commit. Pour reproduire les quatre contrôles sans mise à jour, lancer `bash tests/Shell/audit-dependencies.sh`. Le journal détaille chaque résultat. Pour recevoir les échecs par courriel, le propriétaire de la planification peut cocher `Pipeline fails` dans ses notifications personnalisées du projet.
+
 Les tests fonctionnels utilisent `unishare_test`. Les trois jobs de la [CI GitLab](.gitlab-ci.yml) sont `test` (PHP, migrations, conteneur Symfony et Mailer), `test:javascript` (formatage et JavaScript) et `test:browser` (Chromium, Firefox et WebKit sur ordinateur et Chromium et WebKit en émulation mobile tactile).
 
 Avant `npm run test:browser`, suivre la [préparation Playwright](docs/exploitation.md#parcours-playwright). Le lanceur utilise une copie temporaire, une base MariaDB dédiée suffixée `_test` et le port local 8137. Les envois de courriels y sont désactivés.
