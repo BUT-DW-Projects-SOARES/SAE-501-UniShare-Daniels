@@ -120,14 +120,14 @@ final class AdminTripController extends AbstractAdminController
     {
         $this->checkToken($request, 'admin_trip_edit_' . $id);
         try {
-            $this->data->editTrip(
+            $changed = $this->data->editTrip(
                 $id,
                 $request->request->getString('date'),
                 $request->request->getString('sens'),
                 $request->request->getString('heure'),
                 $request->request->getInt('capacite'),
             );
-            $this->flash($request, 'success', 'Le trajet a été modifié et ses participants ont été avertis.');
+            $this->flash($request, 'success', $changed ? 'Le trajet a été modifié.' : 'Aucune modification du trajet.');
         } catch (AdminOperationException $exception) {
             $this->flash($request, 'error', $exception->getMessage());
         }

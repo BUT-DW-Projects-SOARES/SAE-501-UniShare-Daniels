@@ -65,27 +65,33 @@
         >
             <h3>Modifier le trajet</h3>
             <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin_trip_edit_' ~ trip.id) }}">
-            <label for="trip-date">Date</label
-            ><input id="trip-date" type="date" name="date" value="{{ trip.date_locale }}" required>
-            <label for="trip-direction">Sens</label>
-            <select id="trip-direction" name="sens">
-                <option
-                    value="aller"
-                    {% if trip.sens == 'aller' %}
-                        selected
-                    {% endif %}
-                >
-                    Aller
-                </option>
-                <option
-                    value="retour"
-                    {% if trip.sens == 'retour' %}
-                        selected
-                    {% endif %}
-                >
-                    Retour
-                </option>
-            </select>
+            {% if trip.associated_id %}
+                <p>Les trajets aller et retour associés gardent la même date et leur sens.</p>
+                <input type="hidden" name="date" value="{{ trip.date_locale }}">
+                <input type="hidden" name="sens" value="{{ trip.sens }}">
+            {% else %}
+                <label for="trip-date">Date</label
+                ><input id="trip-date" type="date" name="date" value="{{ trip.date_locale }}" required>
+                <label for="trip-direction">Sens</label>
+                <select id="trip-direction" name="sens">
+                    <option
+                        value="aller"
+                        {% if trip.sens == 'aller' %}
+                            selected
+                        {% endif %}
+                    >
+                        Aller
+                    </option>
+                    <option
+                        value="retour"
+                        {% if trip.sens == 'retour' %}
+                            selected
+                        {% endif %}
+                    >
+                        Retour
+                    </option>
+                </select>
+            {% endif %}
             <label for="trip-time">Heure de départ</label
             ><input id="trip-time" type="time" name="heure" value="{{ trip.heure_depart|slice(0,5) }}" required>
             {% if trip.associated_time %}

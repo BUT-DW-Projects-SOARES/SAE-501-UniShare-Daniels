@@ -1,14 +1,12 @@
-<p
-    role="status"
-    class="return-warning"
-    data-travel-minutes="{{ constant('App\\Service\\Covoiturage\\RideService::ESTIMATED_TRAVEL_MINUTES') }}"
-    {% if ride is defined %}
-        data-associated-time="{{ ride.associated_time }}"
-        data-associated-date="{{ ride.associated_date }}"
-        data-direction="{{ ride.sens }}"
-    {% endif %}
-    hidden
->
-    Le retour de <span data-return></span> précède l’arrivée estimée à l’IUT à <span data-arrival></span> (aller à
-    <span data-outbound></span>). Vous pouvez conserver ces horaires.
-</p>
+<div role="status" aria-live="polite" aria-atomic="true">
+    <p
+        class="return-warning"
+        data-travel-minutes="{{ constant('App\\Service\\Covoiturage\\RideService::ESTIMATED_TRAVEL_MINUTES') }}"
+        {% if ride is defined %}
+            data-associated-time="{{ ride.associated_time }}"
+            data-associated-date="{{ ride.associated_date }}"
+            data-direction="{{ ride.sens }}"
+        {% endif %}
+        hidden
+    ></p>
+</div>

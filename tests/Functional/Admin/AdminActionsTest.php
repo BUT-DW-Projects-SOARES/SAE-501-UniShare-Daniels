@@ -118,6 +118,27 @@ final class AdminActionsTest extends TestCase
         $page = $browser->request('GET', '/admin/trajets/' . $id);
         $form = $page->filter('form[action="' . $edit . '"]')->form();
         $time = fn() => $this->connection->fetchOne('SELECT heure_depart FROM trajet WHERE id = ?', [$id]);
+        $passenger = $this->account('ROLE_ENSEIGNANT', true);
+        $this->connection->insert('reservation', [
+            'trajet_id' => $id,
+            'passager_id' => $passenger->getId(),
+            'statut' => 'active',
+            'reserve_le' => (new \DateTimeImmutable())->format('Y-m-d H:i:s'),
+        ]);
+        $deliveries = fn() => $this->connection->fetchAllAssociative(
+            'SELECT n.id, n.utilisateur_id, m.notification_id AS mail, p.id AS push
+             FROM notification n LEFT JOIN ride_mail_outbox m ON m.notification_id = n.id
+             LEFT JOIN push_outbox p ON p.notification_id = n.id
+             WHERE n.utilisateur_id IN (?, ?) ORDER BY n.id, p.id',
+            [$driver->getId(), $passenger->getId()],
+        );
+        $before = $deliveries();
+        self::assertCount(1, $page->filter('#trip-date'));
+        self::assertCount(1, $page->filter('#trip-direction'));
+        $browser->submit($form);
+        $page = $browser->followRedirect();
+        self::assertStringContainsString('Aucune modification du trajet.', $page->text());
+        self::assertSame($before, $deliveries());
         $form['heure'] = '08:15';
         $browser->loginUser($driver);
         $browser->submit($form);
@@ -134,6 +155,7 @@ final class AdminActionsTest extends TestCase
         self::assertSame(303, $browser->getResponse()->getStatusCode());
         self::assertSame('08:15:00', $time());
         $page = $browser->followRedirect();
+        self::assertStringContainsString('Le trajet a été modifié.', $page->text());
         $browser->submit($page->selectButton('Annuler le trajet')->form());
         self::assertSame(303, $browser->getResponse()->getStatusCode());
         self::assertSame('annule', $this->connection->fetchOne('SELECT statut FROM trajet WHERE id = ?', [$id]));

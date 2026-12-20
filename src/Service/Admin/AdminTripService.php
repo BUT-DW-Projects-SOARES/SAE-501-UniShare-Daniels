@@ -99,10 +99,12 @@ final class AdminTripService
         $trip = $this->connection->fetchAssociative(
             <<<'SQL'
             SELECT t.id, u.id AS conducteur_id, (u.avatar IS NOT NULL) AS has_avatar, t.date_locale, t.sens, t.heure_depart, t.capacite, t.statut,
-                   paired.heure_depart AS associated_time, paired.date_locale AS associated_date,
+                   paired.id AS associated_id,
+                   CASE WHEN paired.statut = 'ouvert' THEN paired.heure_depart END AS associated_time,
+                   CASE WHEN paired.statut = 'ouvert' THEN paired.date_locale END AS associated_date,
                    CONCAT(u.prenom, ' ', u.nom) AS conducteur
             FROM trajet t
-            LEFT JOIN trajet paired ON paired.groupe_aller_retour = t.groupe_aller_retour AND paired.id <> t.id AND paired.statut = 'ouvert'
+            LEFT JOIN trajet paired ON paired.groupe_aller_retour = t.groupe_aller_retour AND paired.id <> t.id
             INNER JOIN utilisateur u ON u.id = t.conducteur_id
             WHERE t.id = ?
             SQL
@@ -188,10 +190,10 @@ final class AdminTripService
         }
     }
 
-    public function editTrip(int $id, string $date, string $direction, string $time, int $capacity): void
+    public function editTrip(int $id, string $date, string $direction, string $time, int $capacity): bool
     {
         try {
-            $this->rides->edit($id, $date, $direction, $time, $capacity);
+            return $this->rides->edit($id, $date, $direction, $time, $capacity);
         } catch (\DomainException | RetryableException $error) {
             throw new AdminOperationException(
                 $error instanceof \DomainException

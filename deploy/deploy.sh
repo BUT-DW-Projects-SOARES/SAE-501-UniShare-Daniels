@@ -324,7 +324,8 @@ if [ "${1:-}" = --publish ]; then
     (
         umask 022
         mkdir -p -- "$app"
-        rsync -ac --delete-delay --delay-updates "${release_excludes[@]}" "$prepared/" "$app/"
+        # Les sauvegardes et restaurations conservent leurs modes exacts.
+        rsync -ac --chmod=go-w --delete-delay --delay-updates "${release_excludes[@]}" "$prepared/" "$app/"
         if [ "$had_env" = no ] && [ ! -e "$app/.env" ] && [ ! -L "$app/.env" ]; then
             env_candidate="$(mktemp "$app/.deployment-env.XXXXXXXX")"
             install -m 600 "$prepared/.env" "$env_candidate"
@@ -455,7 +456,7 @@ php deploy/check-runtime.php
 phase="publication du docroot"
 stage="$(mktemp -d "$app/var/docroot.XXXXXXXX")"
 trap 'rm -rf -- "$stage"' EXIT
-rsync -a "$app/public/" "$stage/"
+rsync -a --chmod=go-w "$app/public/" "$stage/"
 chmod 755 "$stage"
 test "$(head -n 1 deploy/index.php | tr -d '\r')" = '<?php'
 {
@@ -475,7 +476,7 @@ chmod 644 "$stage/index.php"
 install -m 644 deploy/.htaccess "$stage/.htaccess"
 install -d "$web"
 install_access_file "$stage/.htaccess" "$web/.htaccess" "$proof"
-rsync -ac --delete-delay --delay-updates --exclude '/.user.ini' --exclude '/.well-known/' \
+rsync -ac --chmod=go-w --delete-delay --delay-updates --exclude '/.user.ini' --exclude '/.well-known/' \
     --exclude '/.htaccess' "$stage/" "$web/"
 
 phase="vérification HTTP"
