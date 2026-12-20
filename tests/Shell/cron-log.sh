@@ -14,6 +14,15 @@ mkdir -p -- "$app/var"
 write_log() {
     bash -c 'set -euo pipefail; APP_DIR="$1"; source "$2"; unishare_cron_log "$APP_DIR/var/$3.log"; printf "%s\n" "$4"' _ "$app" "$project/deploy/cron-log.sh" "$1" "$2"
 }
+# Le verrou de rotation doit être libéré avant la commande qui produit les traces.
+bash -c 'APP_DIR="$1"; source "$2"; unishare_cron_log "$APP_DIR/var/push.log"; flock -n -x "$APP_DIR/var" true' _ "$app" "$project/deploy/cron-log.sh"
+unsafe="$app/var/purge-accounts.log"
+ln -s "$app/var/push.log" "$unsafe"
+if write_log purge-accounts refused; then exit 1; fi
+unlink "$unsafe"
+mkdir "$unsafe.1"
+if write_log purge-accounts refused; then exit 1; fi
+rmdir "$unsafe.1"
 for task in purge-accounts purge-presence push ade-sync token-finalization ride-mails; do
     head -c 1048576 /dev/zero > "$app/var/$task.log"
     write_log "$task" first

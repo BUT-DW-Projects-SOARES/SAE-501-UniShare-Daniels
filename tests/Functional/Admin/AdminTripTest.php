@@ -106,7 +106,12 @@ final class AdminTripTest extends TestCase
         $browser->disableReboot();
         $browser->loginUser(new User($admin, $email, 'Camille Test', 'ROLE_ADMIN', 'fixture'));
         $path = '/admin/trajets/' . $pair['aller'];
+        $legs = fn() => $this->db->fetchAllAssociative(
+            'SELECT date_locale, sens, heure_depart FROM trajet WHERE id IN (?, ?) ORDER BY sens',
+            [$pair['aller'], $pair['retour']],
+        );
         foreach ([true, false] as $active) {
+            $before = $legs();
             if (!$active) {
                 $this->admin->cancelTrip($pair['retour']);
             }
@@ -117,17 +122,22 @@ final class AdminTripTest extends TestCase
             $form = $page->selectButton('Enregistrer le trajet')->form();
             foreach (
                 [
-                    ['sens' => 'retour'],
+                    // Isoler le refus du sens en choisissant une heure postérieure au retour.
+                    ['sens' => 'retour', 'heure' => '18:00'],
                     ['date' => (new \DateTimeImmutable($this->date))->modify('+1 day')->format('Y-m-d')],
                 ]
                 as $tampered
             ) {
                 $browser->request('POST', $path . '/modifier', $tampered + $form->getPhpValues());
                 self::assertStringContainsString('Les trajets liés doivent garder', $browser->followRedirect()->text());
+                self::assertSame($before, $legs());
             }
-            $form['heure'] = $active ? '08:30' : '09:00';
+            $hour = $active ? '08:30' : '09:00';
+            $form['heure'] = $hour;
             $browser->submit($form);
             self::assertStringContainsString('Le trajet a été modifié.', $browser->followRedirect()->text());
+            $before[0]['heure_depart'] = $hour . ':00';
+            self::assertSame($before, $legs());
         }
     }
 

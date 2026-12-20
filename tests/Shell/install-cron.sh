@@ -73,6 +73,9 @@ test "$(cat "$CRON_STATE")" = '0 4 * * * /usr/local/bin/other-project-task'
 flock -u 8
 exec 8>&-
 
+ln -s "$fixture/state" "$app/var/purge-accounts.log"
+if bash "$app/deploy/install-cron.sh"; then exit 1; fi
+unlink "$app/var/purge-accounts.log"
 printf '%s\n' '15 3 * * * old >> old.log 2>&1 # unishare-accounts-purge' '*/5 * * * * old >> old.log 2>&1 # unishare-presence-purge' >>"$CRON_STATE"
 bash "$app/deploy/install-cron.sh"
 for task in accounts presence; do

@@ -20,8 +20,12 @@ activity_lock="$vhost/.unishare-activity.lock"
 [ ! -L "$activity_lock" ] && { [ ! -e "$activity_lock" ] || [ -f "$activity_lock" ]; } || exit 1
 touch -- "$activity_lock"
 chmod 644 "$activity_lock"
-touch "$app/var/purge-accounts.log" "$app/var/purge-presence.log" "$app/var/push.log" "$app/var/ade-sync.log" "$app/var/token-finalization.log" "$app/var/ride-mails.log"
-chmod 600 "$app/var/purge-accounts.log" "$app/var/purge-presence.log" "$app/var/push.log" "$app/var/ade-sync.log" "$app/var/token-finalization.log" "$app/var/ride-mails.log"
+source "$app/deploy/cron-log.sh"
+for log in "$app/var/"{purge-accounts,purge-presence,push,ade-sync,token-finalization,ride-mails}.log; do
+    unishare_check_log "$log"
+    touch -- "$log"
+    chmod 600 -- "$log"
+done
 php_bin="$(command -v php)"
 before="$(mktemp "$app/var/crontab-before.XXXXXXXX")"
 after="$(mktemp "$app/var/crontab-after.XXXXXXXX")"

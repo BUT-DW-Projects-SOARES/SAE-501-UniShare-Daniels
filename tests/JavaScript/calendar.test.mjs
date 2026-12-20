@@ -440,34 +440,31 @@ test('linked edits compare both directions in Paris and clear on reset', async (
     }
 });
 
-test('admin edits clear the warning when changing the paired date or direction', (t) => {
+test('linked admin edits announce once for input and change', (t) => {
     const dom = new JSDOM(`<form>
-        <input type="date" name="date" value="2027-01-03">
-        <select name="sens"><option>aller</option><option>retour</option></select>
-        <input type="time" name="heure" value="08:01">
-        <p data-travel-minutes="35" data-associated-time="08:35:00"
-            data-associated-date="2027-01-03" data-direction="aller"></p>
+        <input type="hidden" name="date" value="2027-01-03">
+        <input type="hidden" name="sens" value="aller">
+        <input type="time" name="heure" value="08:00">
+        <div role="status"><p data-travel-minutes="35" data-associated-time="08:35:00"
+            data-associated-date="2027-01-03" data-direction="aller" hidden></p></div>
     </form>`);
     t.after(() => dom.window.close());
     for (const name of ['window', 'document', 'Event', 'AbortController']) globalThis[name] = dom.window[name];
     const controller = new AbortController();
     initCalendar(controller.signal);
     const warning = document.querySelector('p');
-    const change = (name, value) => {
-        const input = document.forms[0].elements[name];
-        input.value = value;
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-    };
+    const field = document.forms[0].elements.heure;
+    const observer = new dom.window.MutationObserver(() => {});
+    observer.observe(warning, { childList: true, characterData: true, subtree: true });
+    field.value = '08:01';
+    for (const type of ['input', 'change']) field.dispatchEvent(new Event(type, { bubbles: true }));
+    assert.equal(observer.takeRecords().length, 1);
+    observer.disconnect();
     assert.equal(warning.hidden, false);
-    change('date', '2027-01-04');
+    assert.match(warning.textContent, /08:36/);
+    field.value = '08:00';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
     assert.equal(warning.hidden, true);
-    change('date', '2027-01-03');
-    assert.equal(warning.hidden, false);
-    change('sens', 'retour');
-    assert.equal(warning.hidden, true);
-    change('sens', 'aller');
-    assert.equal(warning.hidden, false);
-    change('heure', '08:00');
-    assert.equal(warning.hidden, true);
+    assert.equal(warning.textContent, '');
     controller.abort();
 });

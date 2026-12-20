@@ -145,7 +145,9 @@ test('Publier un aller-retour, réserver l’aller et consulter les statistiques
     await proposal.getByLabel('Heure de départ de l’aller').fill('07:30');
     const back = proposal.getByLabel('Heure de départ du retour');
     const warning = proposal.locator('[data-travel-minutes]');
+    await back.focus();
     await back.fill('08:04');
+    await expect(back).toBeFocused();
     await expect(warning).toBeVisible();
     const status = proposal.locator('[role=status]:has([data-travel-minutes])');
     await expect(status).toHaveAttribute('aria-atomic', 'true');
@@ -203,6 +205,12 @@ test('Publier un aller-retour, réserver l’aller et consulter les statistiques
         await expect(adminWarning).toBeVisible();
         await expect(adminWarning).toContainText('07:30');
         await expect(adminWarning).toContainText('08:05');
+        await activate(admin.getByRole('link', { name: 'Retour aux trajets' }));
+        await expect(admin).toHaveURL(/\/admin\/trajets$/);
+        await admin.goBack();
+        await expect(adminWarning).toBeVisible();
+        await adminTime.fill('08:05');
+        await expect(admin.locator('[role=status]:has([data-associated-time])')).toHaveText('');
     } finally {
         await admin.close();
     }

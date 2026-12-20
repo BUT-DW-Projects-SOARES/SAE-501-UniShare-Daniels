@@ -16,7 +16,7 @@ shims="$sandbox/vhost/.phpenv/shims"
 mkdir -p "$sandbox/source/deploy" "$sandbox/source/public" "$shims"
 export PATH="$shims:$PATH"
 cp "$root/deploy/publish.sh" "$root/deploy/deploy.sh" "$root/deploy/install-cron.sh" "$root/deploy/index.php" \
-    "$root/deploy/cron-activity.sh" \
+    "$root/deploy/cron-activity.sh" "$root/deploy/cron-log.sh" \
     "$sandbox/source/deploy/"
 printf '%s\n' new-code >"$sandbox/source/code.txt"
 printf '%s\n' new-public >"$sandbox/source/public/new.txt"
@@ -172,10 +172,13 @@ case "$*" in
         if [ "$stage" = yes ]; then
             printf '%s\n' assets >>"$PUBLISH_TEST_LOG"
             test "${PUBLISH_TEST_FAIL:-}" != assets
+            touch generated.txt
+            chmod 666 generated.txt
         fi
         mkdir -p public/assets/styles
         rm -f -- public/assets/old.css
         printf '%s\n' new-compiled >public/assets/styles/style-new.css
+        chmod 666 public/assets/styles/style-new.css
         ;;
     'bin/console cache:warmup --no-interaction')
         if [ "$stage" = yes ]; then printf '%s\n' warmup >>"$PUBLISH_TEST_LOG"; fi
@@ -466,7 +469,7 @@ test "$(cat "$live/.deployed-sha")" = "$revision"
 for path in "$live" "$web" "$live/public" "$live/deploy/deploy.sh"; do
     test "$(stat -c %a "$path")" = 755
 done
-for path in "$live/code.txt" "$live/same" "$web/new.txt"; do
+for path in "$live/generated.txt" "$web/assets/styles/style-new.css" "$live/code.txt" "$live/same" "$web/new.txt"; do
     test "$(stat -c %a "$path")" = 644
 done
 test "$(stat -c %a "$live/private")" = 600
