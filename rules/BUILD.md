@@ -1,6 +1,6 @@
 # Installation, tests et livraison
 
-Version 1.7.0 | Mise à jour le 20 décembre 2026
+Version 1.8.0 | Mise à jour le 20 décembre 2026
 
 ## Git
 
@@ -50,9 +50,11 @@ Le test PHPUnit `testAnnualGlobalStatisticsKeepTwelveRowsForTwelveHundredTrips` 
 
 ## GitLab et Plesk
 
-GitLab exécute trois jobs de test sur les merge requests et la branche par défaut. `test` vérifie PHP 8.3, MariaDB, Symfony et Mailer. `test:javascript` contrôle le formatage et les tests JavaScript. `test:browser` exécute les parcours Playwright avec son propre service MariaDB 10.11.
+Hors planification, GitLab exécute trois jobs de test sur les merge requests et la branche par défaut. `test` vérifie PHP 8.3, MariaDB, Symfony et Mailer. `test:javascript` contrôle le formatage et les tests JavaScript. `test:browser` exécute les parcours Playwright avec son propre service MariaDB 10.11.
 
 Dans `test`, vérifier les dépendances de production avec `composer audit --locked --no-dev`, le verrou complet avec `composer audit --locked` et l’importmap avec `php tests/audit-importmap.php`. Dans `test:javascript`, lancer `npm audit`. Tout échec bloque le job. Corriger les versions signalées sans exclure d’avis. Une panne de registre demande une nouvelle vérification. Pour le contrôle importmap, le code 1 signale un avis et le code 2 un inventaire ou un registre indisponible ou invalide.
+
+Réserver la source `schedule` au seul job `audit:dependencies` sur `main` du groupe `61343`. Exclure explicitement cette source des tests, de la publication et de la recette. Vérifier `bash tests/Shell/test-audit-dependencies.sh` puis `bash tests/Shell/audit-dependencies.sh` et contrôler que les verrous restent intacts. Conserver les quatre résultats même en cas d’échec. Gérer la [planification unique du lundi à 8 h, heure de Paris](../docs/exploitation.md#audit-hebdomadaire) après fusion et contrôle du pipeline normal. Laisser au propriétaire le choix des courriels d’échec.
 
 Le job `test` affiche la taille de `deploy/deploy.sh` via `bash tests/Shell/deploy-size.sh`. Dès 500 lignes, examiner les responsabilités séparables. Le seuil seul ne bloque jamais le job.
 

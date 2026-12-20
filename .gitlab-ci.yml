@@ -7,8 +7,31 @@ variables:
 
 .php-and-js-rules:
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+.composer:
+  before_script: &install-composer
+    - curl -fsSL https://getcomposer.org/installer -o /tmp/composer-setup.php
+    - curl -fsSL https://composer.github.io/installer.sig -o /tmp/composer.sig
+    - >-
+      php -r 'exit(hash_file("sha384", "/tmp/composer-setup.php") === trim(file_get_contents("/tmp/composer.sig")) ? 0 : 1);'
+    - php /tmp/composer-setup.php --install-dir=/usr/local/bin --filename=composer
+
+audit:dependencies:
+  stage: test
+  image: node:24-trixie
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_PROJECT_ID == "61343" && $CI_COMMIT_BRANCH == "main"'
+  before_script:
+    - unset PLESK_SSH_KEY PLESK_KNOWN_HOSTS
+    - unset UNISHARE_QA_APP_DIR UNISHARE_QA_EMAIL UNISHARE_QA_ADE_URL UNISHARE_QA_PUBLIC_URL UNISHARE_QA_DATABASE
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends php-cli php-curl
+    - *install-composer
+  script:
+    - bash tests/Shell/audit-dependencies.sh
 
 test:
   extends: .php-and-js-rules
@@ -28,11 +51,7 @@ test:
     - apt-get update -qq && apt-get install -y -qq git unzip curl ca-certificates libonig-dev libicu-dev libpng-dev libjpeg62-turbo-dev libwebp-dev libcurl4-openssl-dev rsync util-linux
     - docker-php-ext-configure gd --with-jpeg --with-webp
     - docker-php-ext-install pdo_mysql mbstring intl gd curl bcmath
-    - curl -fsSL https://getcomposer.org/installer -o /tmp/composer-setup.php
-    - curl -fsSL https://composer.github.io/installer.sig -o /tmp/composer.sig
-    - >-
-      php -r 'exit(hash_file("sha384", "/tmp/composer-setup.php") === trim(file_get_contents("/tmp/composer.sig")) ? 0 : 1);'
-    - php /tmp/composer-setup.php --install-dir=/usr/local/bin --filename=composer
+    - *install-composer
     - composer install --no-interaction --prefer-dist --no-progress
   script:
     - composer check-platform-reqs
@@ -43,6 +62,7 @@ test:
     - find src config public deploy tests migrations -name '*.php' -print0 | xargs -0 -r -n1 php -l
     - find deploy -type f -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
     - php tests/environment.php
+    - bash tests/Shell/test-audit-dependencies.sh
     - bash tests/Shell/install-cron.sh
     - bash tests/Shell/cron-log.sh
     - bash tests/Shell/publish.sh
@@ -142,6 +162,8 @@ deploy:
     name: production
     url: https://soares.etu.mmi-unistra.fr/SAE-501-Plateforme-De-Covoiturage-Des-Enseignants-Groupe-1/
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PROJECT_ID == "61343"'
 
 qa:isolated:
@@ -180,4 +202,6 @@ qa:isolated:
       APP_ENV=prod APP_DEBUG=0 php deploy/test-production.php all "$4" reset-keep-demo "$5" "$6" "$7"
       REMOTE
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PROJECT_ID == "61343" && $UNISHARE_QA == "1"'
