@@ -46,4 +46,9 @@ touch started
 symfony server:start --no-workers --no-tls --listen-ip=127.0.0.1 --port=8137 -d
 [[ $(curl --noproxy '*' -fsS --max-time 5 "$APP_PUBLIC_URL/instance.php") == "$BROWSER_ID" ]]
 cd "$root"
+export BROWSER_LOAD=0
+if [[ ${1:-} == --load ]]; then
+    export BROWSER_LOAD=1
+    set -- --project=chromium
+fi
 node_modules/.bin/playwright test --config tests/Browser/playwright.config.mjs "$@"

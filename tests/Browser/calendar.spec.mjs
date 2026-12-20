@@ -1,36 +1,9 @@
 import { test, expect } from '@playwright/test';
 
-function futureDate(offset) {
-    const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
-    const day = new Date(today);
-    day.setUTCDate(day.getUTCDate() + 8 - day.getUTCDay() + offset);
-    return day.toISOString().slice(0, 10);
-}
+import { button, controls, fieldsFit, fits, futureDate } from './calendar.mjs';
 
-function button(scope, name) {
-    return scope.getByRole('button', { name, exact: true });
-}
-
-async function fits(page) {
-    await expect
-        .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
-        .toBeLessThanOrEqual(0);
-}
-
-async function fieldsFit(dialog) {
-    await expect(dialog).toBeVisible();
-    expect(
-        await dialog.evaluate((el) => {
-            const bounds = el.getBoundingClientRect();
-            if (bounds.left < 0 || bounds.right > innerWidth) return ['Modale hors écran'];
-            return [...el.querySelectorAll('input,select,textarea,button')]
-                .filter((field) => {
-                    const rect = field.getBoundingClientRect();
-                    return rect.width && (rect.left < bounds.left - 1 || rect.right > bounds.right + 1);
-                })
-                .map((field) => field.name || field.textContent.trim());
-        }),
-    ).toEqual([]);
+function scenarioDay(info, scenario) {
+    return futureDate(scenario * 7 + info.config.projects.findIndex((project) => project.name === info.project.name));
 }
 
 test('Publier un aller-retour, réserver l’aller et consulter les statistiques', async ({
@@ -39,52 +12,11 @@ test('Publier un aller-retour, réserver l’aller et consulter les statistiques
     baseURL,
     isMobile,
 }, info) => {
-    const date = futureDate(info.config.projects.findIndex((project) => project.name === info.project.name));
+    const date = scenarioDay(info, 0);
     const path = '/calendrier?vue=jour&date=' + date;
     const comment = 'Je vous retrouve à Rotonde le ' + date;
     const note = 'Rendez-vous au parking ' + date;
-    const errors = [];
-    const activate = async (locator) => {
-        await expect(locator).toBeVisible();
-        if (isMobile) await locator.tap();
-        else await locator.click();
-    };
-    async function login(page, user) {
-        page.on('pageerror', (error) => errors.push(error.message));
-        page.on('response', (response) => {
-            if (response.status() >= 500) errors.push(response.status() + ' ' + new URL(response.url()).pathname);
-        });
-        await page.context().route('**/*', (route) => {
-            if (new URL(route.request().url()).origin === baseURL) return route.continue();
-            errors.push('Requête externe bloquée');
-            return route.abort();
-        });
-        await page.goto('/calendrier');
-        if (isMobile) {
-            expect(page.viewportSize().width).toBe(390);
-            // WebKit peut signaler zéro point malgré les événements tactiles émulés.
-            const email = page.getByLabel('Adresse e-mail');
-            await email.evaluate((field) => {
-                field.addEventListener('touchstart', () => (field.dataset.touched = 'yes'), { once: true });
-            });
-            await email.tap();
-            await expect(email).toHaveAttribute('data-touched', 'yes');
-        }
-        await expect(page).toHaveURL(/\/connexion$/);
-        await fits(page);
-        await page.getByLabel('Adresse e-mail').fill(user + '@sae501.fr');
-        await page.getByLabel('Mot de passe', { exact: true }).fill('demo1234');
-        await activate(button(page, 'Se connecter'));
-        await expect(page.getByRole('heading', { name: 'Calendrier' })).toBeVisible();
-        await fits(page);
-    }
-    async function confirm(message) {
-        const dialog = driver.getByRole('dialog', { name: 'Confirmer l’action' });
-        await expect(dialog).toContainText(message);
-        await fieldsFit(dialog);
-        await activate(button(dialog, 'Confirmer'));
-    }
-
+    const { errors, activate, login, confirm, leg } = controls(driver, baseURL, isMobile);
     if (process.env.CI) console.log('Connexion du conducteur');
     await login(driver, 'florian.seitz');
     for (const url of ['/notifications', '/trajets']) {
@@ -163,11 +95,6 @@ test('Publier un aller-retour, réserver l’aller et consulter les statistiques
     await fits(driver);
     await activate(button(proposal, 'Enregistrer le covoiturage'));
     await confirm('Publier ce covoiturage ?');
-    const leg = (page, name) =>
-        page
-            .locator('article')
-            .filter({ has: page.getByRole('heading', { name, exact: true }) })
-            .filter({ hasNot: page.locator('article') });
     for (const direction of ['Aller', 'Retour']) {
         await expect(leg(driver, direction)).toContainText(note);
         await expect(leg(driver, direction)).toContainText('Vous conduisez');
@@ -271,5 +198,45 @@ test('Publier un aller-retour, réserver l’aller et consulter les statistiques
     await expect(driver).toHaveURL(/\/connexion$/);
     await driver.goto('/calendrier');
     await expect(driver).toHaveURL(/\/connexion$/);
+    expect(errors).toEqual([]);
+});
+
+test('Modifier l’aller après annulation du retour', async ({ page, baseURL, isMobile }, info) => {
+    const { errors, activate, login, confirm, leg } = controls(page, baseURL, isMobile);
+    await login(page, 'florian.seitz');
+    const path = '/calendrier?vue=jour&date=' + scenarioDay(info, 1);
+    await page.goto(path);
+    await activate(button(page, 'Créer un covoiturage'));
+    const proposal = page.getByRole('dialog', { name: 'Créer un covoiturage' });
+    await activate(proposal.getByRole('radio', { name: 'J’ai une voiture' }));
+    await proposal.getByLabel('Heure de départ de l’aller').fill('08:00');
+    await proposal.getByLabel('Heure de départ du retour').fill('17:00');
+    await activate(button(proposal, 'Enregistrer le covoiturage'));
+    await confirm('Publier ce covoiturage ?');
+    await activate(button(leg(page, 'Retour'), 'Supprimer le trajet'));
+    await confirm('Annuler ce trajet ?');
+    await expect(button(page, 'Supprimer le trajet')).toHaveCount(1);
+    await activate(button(page, 'Modifier le trajet'));
+    const edit = page.locator('.ride-edit').getByRole('dialog');
+    await expect(edit.locator('[data-associated-time]')).toHaveCount(0);
+    await edit.getByLabel('Heure de départ').fill('18:00');
+    await activate(button(edit, 'Enregistrer le trajet'));
+    await confirm('Enregistrer les modifications de ce trajet ?');
+    await expect(page).toHaveURL(/\/trajets(\?|$)/);
+    await page.goto(path);
+    const departure = page.locator('.ride-departure time');
+    await expect(departure).toHaveAttribute('datetime', '18:00');
+    expect(errors).toEqual([]);
+});
+
+test('Refuser l’administration à un enseignant', async ({ page, baseURL, isMobile }, info) => {
+    const { errors, login } = controls(page, baseURL, isMobile);
+    await login(page, 'daniels.soares');
+    const response = await page.request.get('/admin/trajets', { maxRedirects: 0 });
+    expect(response.status()).toBe(403);
+    const date = scenarioDay(info, 2);
+    await page.goto('/calendrier?vue=jour&date=' + date);
+    await expect(page.locator('#week-range time')).toHaveAttribute('datetime', date);
+    await expect(button(page, 'Créer un covoiturage')).toBeVisible();
     expect(errors).toEqual([]);
 });

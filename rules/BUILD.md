@@ -1,6 +1,6 @@
 # Installation, tests et livraison
 
-Version 1.4.0 | Mise à jour le 20 décembre 2026
+Version 1.5.0 | Mise à jour le 20 décembre 2026
 
 ## Git
 
@@ -40,6 +40,8 @@ Pour chaque fonctionnalité ou correction, ajouter ou adapter au moins un test p
 | Publication et cron | `bash tests/Shell/install-cron.sh`, `bash tests/Shell/cron-log.sh`, `bash tests/Shell/publish.sh` |
 
 Pour Playwright, définir `DATABASE_URL` avec un compte MariaDB local de test et le nom de base `test_unishare_browser`, sans paramètres. Laisser le port `8137` libre. Le [lanceur](../tests/Browser/run.sh) crée une base temporaire unique suffixée `_test`, démarre Symfony sans workers avec la messagerie désactivée, puis arrête le serveur et supprime cette base à la fin du test.
+
+Les trois parcours sont indépendants sur les cinq profils. Pour isoler une vérification, ajouter `-- --project=chromium --grep Modifier` ou `-- --project=chromium --grep Refuser` à `npm run test:browser`. Avec la même configuration, exécuter séparément `npm run test:load` en local pour mesurer dix vagues de trois lectures authentifiées du calendrier. Toute redirection ou réponse inattendue fait échouer la mesure.
 
 Le test PHPUnit `testAnnualGlobalStatisticsKeepTwelveRowsForTwelveHundredTrips` compare le volume de lignes SQL reçues (`Rows_sent`) pour 48 puis 1 200 trajets. Distinguer les résultats de l’émulation tactile et de l’arbre d’accessibilité des [essais sur appareils réels](../docs/exploitation.md#parcours-playwright).
 

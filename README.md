@@ -175,6 +175,7 @@ Ouvrir <https://127.0.0.1:8000/calendrier>. Symfony CLI sert les ressources Asse
 | `php bin/phpunit` | Lancer les tests PHP |
 | `npm run test:javascript` | Lancer les tests JavaScript |
 | `npm run test:browser` | Tester les parcours Chromium, Firefox et WebKit sur ordinateur et Chromium et WebKit en émulation mobile tactile après [préparation](docs/exploitation.md#parcours-playwright) |
+| `npm run test:load` | Mesurer localement 30 lectures du calendrier en trois sessions simultanées après la [même préparation](docs/exploitation.md#parcours-playwright) |
 
 ## Tâches planifiées (cron Plesk)
 
@@ -269,6 +270,8 @@ npm ci
 npx playwright install --with-deps --only-shell chromium firefox webkit
 DATABASE_URL='mysql://<utilisateur>:<mot-de-passe>@127.0.0.1:3306/test_unishare_browser' npm run test:browser
 ```
+
+Chaque profil exécute trois parcours indépendants. Ils couvrent la réservation, la modification de l’aller après annulation du retour et le refus d’accès à l’administration pour un enseignant. Une annulation libère l’horaire de l’autre trajet, qui conserve sa date et son sens.
 
 La commande crée une base temporaire par exécution. Elle peut être relancée sans réinitialiser les données de PHPUnit. Voir [l’isolation et les contrôles du navigateur](docs/exploitation.md#parcours-playwright).
 
