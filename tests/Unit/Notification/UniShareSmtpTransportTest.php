@@ -54,7 +54,7 @@ final class UniShareSmtpTransportTest extends TestCase
         $transport->setRequireTls($requireTls);
         if (!$accepted) {
             $this->expectException(TransportException::class);
-            $this->expectExceptionMessage('chiffrement requis');
+            $this->expectExceptionMessage('TLS required');
         }
 
         $transport->start();

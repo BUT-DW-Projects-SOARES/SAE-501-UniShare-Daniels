@@ -8,7 +8,9 @@
         <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('images/favicon-unistra-32px.png') }}">
         <meta name="turbo-cache-control" content="no-cache">
         <meta name="view-transition" content="same-origin">
-        {{ importmap('app') }}
+        {% set nonce = app.request.attributes.get('_csp_nonce') %}
+        <meta name="csp-nonce" nonce="{{ nonce }}">
+        {{ importmap('app', { nonce: nonce }) }}
     </head>
     <body
         data-controller="app"
